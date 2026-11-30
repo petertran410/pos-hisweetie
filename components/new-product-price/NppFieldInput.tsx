@@ -17,6 +17,7 @@ import type {
 } from "@/lib/types/new-product-price";
 import type { NppFieldDef } from "./fields";
 import { toDateInput } from "./draft";
+import { NppFactoryInput } from "./NppFactoryInput";
 import { OemCustomersInput } from "./OemCustomersInput";
 import { MisaItemDropdown } from "@/components/products/MisaItemDropdown";
 import { newProductPriceApi } from "@/lib/api/new-product-price";
@@ -90,8 +91,10 @@ export function NppFieldValue({
   }
 }
 
-const INPUT =
-  "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
+const FIELD =
+  "w-full border border-gray-200 rounded-lg px-3 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
+// Mọi ô một dòng cao 42px, bằng SearchableSelect variant="form"
+const INPUT = `${FIELD} h-[42px]`;
 
 /** Số hợp lệ hoặc null (ô số đang trống trả về NaN/null). */
 export const num = (v: unknown): number | null =>
@@ -152,7 +155,7 @@ export function NppFieldInput({
           value={(v as string) ?? ""}
           onChange={(e) => set(f.key, e.target.value)}
           rows={3}
-          className={`${INPUT} resize-none`}
+          className={`${FIELD} py-2 resize-none`}
         />
       );
     case "money":
@@ -189,6 +192,7 @@ export function NppFieldInput({
         <DatePickerInput
           value={toDateInput(v)}
           onChange={(d) => set(f.key, d || null)}
+          className={`${INPUT} flex items-center justify-between bg-white text-left transition-colors hover:border-gray-400`}
         />
       );
     case "parent":
@@ -321,37 +325,15 @@ export function NppFieldInput({
         />
       );
     }
-    case "factory": {
-      const supplierId = get("supplierId") as number | null;
-      // Có NCC → chỉ hiện nhà máy của NCC đó (và nhà máy chưa gắn NCC)
-      const list = (reference?.factories ?? []).filter(
-        (m) => !supplierId || !m.supplierId || m.supplierId === supplierId,
-      );
+    case "factory":
       return (
-        <SearchableSelect
-          variant="form"
-          clearable
-          options={list.map((m) => ({
-            value: String(m.id),
-            label: [m.name, m.code && `(${m.code})`, m.currency]
-              .filter(Boolean)
-              .join(" · "),
-          }))}
-          value={v ? String(v) : ""}
-          onChange={(x) => {
-            const id = x ? Number(x) : null;
-            set(f.key, id);
-            const fac = (reference?.factories ?? []).find((m) => m.id === id);
-            if (fac?.supplierId) set("supplierId", fac.supplierId);
-          }}
-          placeholder={
-            ticket?.supplierFactory && !ticket.factoryId
-              ? `${ticket.supplierFactory} (từ Lark — chọn lại)`
-              : "Chọn nhà máy"
-          }
+        <NppFactoryInput
+          get={get}
+          set={set}
+          ticket={ticket}
+          reference={reference}
         />
       );
-    }
     case "misa":
       // Giống "Liên kết Misa" ở form sản phẩm: chọn từ danh mục vật tư Misa
       return (
@@ -371,7 +353,7 @@ export function NppFieldInput({
       );
     case "computed":
       return (
-        <div className="px-3 py-2 text-sm bg-gray-50 rounded-lg border border-gray-200">
+        <div className="flex h-[42px] items-center px-3 text-sm bg-gray-50 rounded-lg border border-gray-200">
           {fmtMoney(
             goodsPriceVnd({
               goodsPrice: num(get("goodsPrice")),
