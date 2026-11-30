@@ -1,3 +1,4 @@
+import type { CarrierBrief } from "@/lib/carriers/deliveryChoice";
 import { apiClient } from "@/lib/config/api";
 import type { Consignment, ConsignmentFilters } from "../types/consignment";
 import { CONSIGNMENT_STATUS_KEY } from "../types/consignment";
@@ -78,6 +79,8 @@ export const consignmentsApi = {
         status: number;
         statusValue?: string;
         customer: { id: number; name: string } | null;
+        deliveryMode?: "direct" | "carrier" | null;
+        deliveryCarrier?: CarrierBrief | null;
       }>;
       total: number;
       page: number;

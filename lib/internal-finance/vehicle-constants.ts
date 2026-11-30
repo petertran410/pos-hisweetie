@@ -38,7 +38,19 @@ export const FUEL_RECENT_MONTHS = 2;
 export const VEHICLE_TYPE_LABELS: Record<string, string> = {
   CAR: "Ô tô",
   MOTORBIKE: "Xe máy",
+  PICKUP: "Bán tải",
+  TRUCK_SMALL: "Tải nhỏ",
+  TRUCK_LARGE: "Tải lớn",
 };
+
+/** Loại xe + biển số, vd "Tải nhỏ · 29K - 053.80" (phiếu loading) */
+export function vehicleText(
+  vehicle?: { vehicleType: string; plate: string } | null
+) {
+  if (!vehicle) return "";
+  const type = VEHICLE_TYPE_LABELS[vehicle.vehicleType] || vehicle.vehicleType;
+  return `${type} · ${vehicle.plate}`;
+}
 
 export const FUEL_TYPE_LABELS: Record<string, string> = {
   GASOLINE: "Xăng",

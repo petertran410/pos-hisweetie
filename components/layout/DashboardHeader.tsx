@@ -158,6 +158,7 @@ export function DashboardHeader() {
       { label: "Trả hàng", href: "/don-hang/tra-hang" },
       { label: "Cấn trừ công nợ", href: "/don-hang/can-tru-cong-no" },
       { label: "Báo đơn", href: "/don-hang/bao-don" },
+      { label: "Tracking", href: "/don-hang/tracking" },
     ],
     [],
   );
@@ -191,6 +192,7 @@ export function DashboardHeader() {
       { label: "Hợp đồng", href: "/khach-hang/hop-dong" },
       { label: "Báo giá", href: "/khach-hang/bao-gia" },
       { label: "Theo dõi công nợ", href: "/khach-hang/theo-doi-cong-no" },
+      { label: "Chành xe", href: "/khach-hang/chanh-xe" },
     ],
     [],
   );

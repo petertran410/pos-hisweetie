@@ -1,10 +1,15 @@
 import { apiClient } from "@/lib/config/api";
 import type { InvoiceCustomer, InvoiceListWarnings, InvoicePaymentNote } from "@/lib/types/invoice";
 import type { ColdCargoWarning } from "@/lib/types/cold-cargo-warning";
+import type { CarrierBrief } from "@/lib/carriers/deliveryChoice";
 
 export interface Invoice extends ColdCargoWarning {
   id: number;
   code: string;
+  /** Giao hàng: direct | carrier (deliveryCarrier); null = chứng từ trước khi có tính năng */
+  deliveryMode?: "direct" | "carrier" | null;
+  deliveryCarrierId?: number | null;
+  deliveryCarrier?: CarrierBrief | null;
   customerId?: number;
   branchId?: number;
   soldById?: number;
@@ -145,6 +150,9 @@ export interface CreateInvoiceFromOrderRequest {
   shippingFee?: number;
   paymentNoteType?: "cash" | "transfer";
   paymentType?: "cash" | "transfer";
+  /** Giao hàng: không gửi = kế thừa từ đơn */
+  deliveryMode?: "direct" | "carrier" | null;
+  deliveryCarrierId?: number | null;
 }
 
 export const invoicesApi = {
@@ -213,6 +221,8 @@ export const invoicesApi = {
       shippingFee,
       paymentNoteType,
       paymentType,
+      deliveryMode,
+      deliveryCarrierId,
     } = params;
     return apiClient.post(`/invoices/from-order/${orderId}`, {
       additionalPayment: additionalPayment || 0,
@@ -228,6 +238,7 @@ export const invoicesApi = {
       ...(shippingFee != null ? { shippingFee } : {}),
       ...(paymentNoteType ? { paymentNoteType } : {}),
       ...(paymentType ? { paymentType } : {}),
+      ...(deliveryMode !== undefined ? { deliveryMode, deliveryCarrierId } : {}),
     });
   },
   /** Route POS có rule khách PREPAID + Không công nợ phải trả đủ trên đơn. */
@@ -249,6 +260,8 @@ export const invoicesApi = {
       shippingFee,
       paymentNoteType,
       paymentType,
+      deliveryMode,
+      deliveryCarrierId,
     } = params;
     return apiClient.post(`/invoices/pos/from-order/${orderId}`, {
       additionalPayment: additionalPayment || 0,
@@ -264,6 +277,7 @@ export const invoicesApi = {
       ...(shippingFee != null ? { shippingFee } : {}),
       ...(paymentNoteType ? { paymentNoteType } : {}),
       ...(paymentType ? { paymentType } : {}),
+      ...(deliveryMode !== undefined ? { deliveryMode, deliveryCarrierId } : {}),
     });
   },
   getInvoicesForReturnOrder: (params: {

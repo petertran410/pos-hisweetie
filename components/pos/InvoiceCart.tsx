@@ -19,6 +19,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MultiPaymentModal } from "./MultiPaymentModal";
 import { DeliveryAddressDropdown } from "./DeliveryAddressDropdown";
+import { DeliveryCarrierSelect } from "./DeliveryCarrierSelect";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { UnitPicker } from "./UnitPicker";
 import { LoadingButton } from "@/components/ui/LoadingButton";
@@ -589,6 +590,15 @@ export function InvoiceCart({
                   onSelect={(addr) => onSelectAddress?.(addr)}
                 />
               )}
+
+            <DeliveryCarrierSelect
+              customerId={selectedCustomer.id ?? null}
+              branchId={selectedBranch?.id}
+              value={deliveryInfo.choice}
+              onChange={(choice) =>
+                onDeliveryInfoChange({ ...deliveryInfo, choice })
+              }
+            />
 
             <div className="border rounded-xl shadow-sm p-2 lg:p-3 space-y-1.5 lg:space-y-2">
               <div className="flex items-center gap-1.5">

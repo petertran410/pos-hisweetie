@@ -1,3 +1,5 @@
+import type { CarrierBrief } from "@/lib/carriers/deliveryChoice";
+
 export interface ConsignmentItem {
   id: number;
   consignmentId: number;
@@ -23,6 +25,10 @@ export interface ConsignmentItem {
 export interface Consignment {
   id: number;
   code: string;
+  /** Giao hàng: direct | carrier (deliveryCarrier); null = phiếu trước khi có tính năng */
+  deliveryMode?: "direct" | "carrier" | null;
+  deliveryCarrierId?: number | null;
+  deliveryCarrier?: CarrierBrief | null;
   customerId?: number;
   branchId?: number;
   soldById?: number;

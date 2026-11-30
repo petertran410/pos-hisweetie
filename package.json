@@ -48,6 +48,7 @@
     "sweetalert2": "^11.26.17",
     "tailwind-merge": "^2.2.0",
     "tinymce": "^8.4.0",
+    "trackasia-gl": "2.0.1",
     "xlsx": "^0.18.5",
     "xlsx-js-style": "^1.2.0",
     "zod": "^3.23.0",

@@ -8,9 +8,11 @@ import { toast } from "sonner";
 
 interface DocumentScannerProps {
   branchId: number;
-  documentType: "invoice" | "consignment";
+  /** "any": nhận cả hóa đơn lẫn phiếu ký gửi (phiếu loading) */
+  documentType: "invoice" | "consignment" | "any";
   packingType: "packing-slip" | "packing-hang" | "packing-loading";
-  selectedIds: number[];
+  /** Chứng từ đã chọn; documentType "any" → khoá dạng `${kind}:${id}` */
+  selectedIds: (number | string)[];
   onDocument: (document: ScannedDocument) => void;
   onClose: () => void;
 }
@@ -197,7 +199,7 @@ export function DocumentScanner({
                 payload,
                 packingType
               );
-              if (document.kind !== documentType) {
+              if (documentType !== "any" && document.kind !== documentType) {
                 toast.error(
                   documentType === "invoice"
                     ? "QR này là phiếu ký gửi"
@@ -205,7 +207,13 @@ export function DocumentScanner({
                 );
               } else if (document.branchId !== branchId) {
                 toast.error("Chứng từ không thuộc chi nhánh đang chọn");
-              } else if (selectedIdsRef.current.includes(document.id)) {
+              } else if (
+                selectedIdsRef.current.includes(
+                  documentType === "any"
+                    ? `${document.kind}:${document.id}`
+                    : document.id
+                )
+              ) {
                 toast.info(`${document.code} đã được chọn`);
               } else {
                 onDocumentRef.current(document);

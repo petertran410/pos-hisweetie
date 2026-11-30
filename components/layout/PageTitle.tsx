@@ -23,6 +23,7 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/don-hang/tra-hang", title: "Trả hàng" },
   { prefix: "/don-hang/can-tru-cong-no", title: "Cấn trừ công nợ" },
   { prefix: "/don-hang/bao-don", title: "Báo đơn" },
+  { prefix: "/don-hang/tracking", title: "Tracking" },
 
   // Sản phẩm
   { prefix: "/san-pham/danh-sach", title: "Danh sách hàng hóa" },
@@ -62,6 +63,7 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/khach-hang/hop-dong", title: "Hợp đồng" },
   { prefix: "/khach-hang/bao-gia", title: "Báo giá" },
   { prefix: "/khach-hang/theo-doi-cong-no", title: "Theo dõi công nợ" },
+  { prefix: "/khach-hang/chanh-xe", title: "Chành xe" },
   { prefix: "/khach-hang", title: "Khách hàng" },
 
   // Tài chính

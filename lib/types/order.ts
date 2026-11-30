@@ -1,6 +1,7 @@
 import { CustomerAddress } from "./customer";
 import { PaymentNote, type InvoiceListWarnings } from "./invoice";
 import type { DebtRuleType } from "@/lib/api/debt-tracking";
+import type { CarrierBrief } from "@/lib/carriers/deliveryChoice";
 
 export const ORDER_STATUS = {
   PENDING: 1,
@@ -34,6 +35,10 @@ export const ORDER_STATUS_NUMBER_TO_STRING: Record<number, string> = {
 export interface Order {
   id: number;
   code: string;
+  /** Giao hàng: direct | carrier (deliveryCarrier); null = chứng từ trước khi có tính năng */
+  deliveryMode?: "direct" | "carrier" | null;
+  deliveryCarrierId?: number | null;
+  deliveryCarrier?: CarrierBrief | null;
   customerId?: number;
   branchId?: number;
   soldById?: number;

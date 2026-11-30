@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { printEntity, printConsignmentReturn } from "@/lib/utils/print";
 import { printTemplatesApi } from "@/lib/api/print-templates";
 import { CodeLink } from "../shared/CodeLink";
+import { deliveryChoiceText } from "@/lib/carriers/deliveryChoice";
 import { CancelConsignmentModal } from "./CancelConsignmentModal";
 import { CreateInvoiceFromConsignmentModal } from "./CreateInvoiceFromConsignmentModal";
 import { CreateConsignmentReturnModal } from "./CreateConsignmentReturnModal";
@@ -213,6 +214,12 @@ export function ConsignmentDetailRow({
               <span className="text-gray-500 w-32">Người tạo:</span>
               <span>{consignment.creator?.name || "-"}</span>
             </div>
+            {deliveryChoiceText(consignment) && (
+              <div className="flex gap-2">
+                <span className="text-gray-500 w-32 shrink-0">Giao hàng:</span>
+                <span>{deliveryChoiceText(consignment)}</span>
+              </div>
+            )}
           </div>
           <div className="space-y-2">
             {/* Trạng thái — dropdown (Phiếu tạm ↔ Đã xác nhận) */}

@@ -21,6 +21,10 @@ import {
 import { ProductSearchDropdown } from "@/components/pos/ProductSearchDropdown";
 import { OrderItemsList } from "@/components/pos/OrderItemsList";
 import { ConsignmentCart } from "./ConsignmentCart";
+import {
+  deliveryChoiceFromDoc,
+  deliveryChoicePayload,
+} from "@/lib/carriers/deliveryChoice";
 import { X } from "lucide-react";
 
 interface ConsignmentFormProps {
@@ -116,6 +120,7 @@ export function ConsignmentForm({ consignment }: ConsignmentFormProps) {
     );
     if (consignment.delivery) {
       setDeliveryInfo({
+        choice: deliveryChoiceFromDoc(consignment),
         receiver: consignment.delivery.receiver || "",
         contactNumber: consignment.delivery.contactNumber || "",
         detailAddress: consignment.delivery.address || "",
@@ -127,6 +132,11 @@ export function ConsignmentForm({ consignment }: ConsignmentFormProps) {
         width: Number(consignment.delivery.width) || 10,
         height: Number(consignment.delivery.height) || 10,
         noteForDriver: consignment.delivery.noteForDriver || "",
+      });
+    } else {
+      setDeliveryInfo({
+        ...EMPTY_DELIVERY,
+        choice: deliveryChoiceFromDoc(consignment),
       });
     }
   }, [consignment]);
@@ -310,6 +320,7 @@ export function ConsignmentForm({ consignment }: ConsignmentFormProps) {
         discount: Number(it.discount) || 0,
         note: it.note || "",
       })),
+      ...deliveryChoicePayload(deliveryInfo.choice),
       delivery: {
         receiver: deliveryInfo.receiver,
         contactNumber: deliveryInfo.contactNumber,
@@ -397,6 +408,7 @@ export function ConsignmentForm({ consignment }: ConsignmentFormProps) {
           onShippingFeeChange={setShippingFee}
           deliveryInfo={deliveryInfo}
           onDeliveryInfoChange={setDeliveryInfo}
+          branchId={branchId}
           onSelectAddress={handleSelectAddress}
           selectedAddressId={selectedAddressId}
           soldById={soldById}

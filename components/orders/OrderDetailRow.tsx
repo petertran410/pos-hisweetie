@@ -40,6 +40,7 @@ import { CodeLink } from "../shared/CodeLink";
 import { LineTypeBadge, PromotionLineName } from "../shared/LineTypeBadge";
 import Swal from "sweetalert2";
 import { findAddressFromDelivery } from "@/lib/utils/customer-address";
+import { deliveryChoiceText } from "@/lib/carriers/deliveryChoice";
 import { formatMonthYear } from "@/components/ui/DatePickerInput";
 
 const getOrderStatusBadgeColor = (status: number) => {
@@ -655,6 +656,15 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
                       </div>
                     </div>
 
+                    {deliveryChoiceText(order) && (
+                      <div className="mb-2 flex items-start gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
+                        <Truck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                        <span className="text-gray-500">Giao hàng:</span>
+                        <span className="min-w-0 text-gray-900">
+                          {deliveryChoiceText(order)}
+                        </span>
+                      </div>
+                    )}
                     {order.delivery && (
                       <div className="space-y-2">
                         <DeliveryInfoCard

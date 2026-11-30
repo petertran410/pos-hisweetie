@@ -1,4 +1,5 @@
 import type { DebtRuleType } from "@/lib/api/debt-tracking";
+import type { CarrierBrief } from "@/lib/carriers/deliveryChoice";
 
 export interface Customer {
   id: number;
@@ -15,6 +16,8 @@ export interface Customer {
   comments?: string;
   customerTypeId?: number;
   branchId?: number;
+  /** Chành xe khách gắn (GET /customers/:id): ★ mặc định trước */
+  carrierLinks?: { isDefault: boolean; carrier: CarrierBrief }[];
   totalPurchased: number;
   totalDebt: number;
   debtPolicy?: {
