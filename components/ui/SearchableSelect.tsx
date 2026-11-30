@@ -23,7 +23,10 @@ interface SearchableSelectProps {
   size?: "sm" | "md";
   /** "form": cao 42px, chữ 14px, viền sáng khi mở — khớp ô nhập trong các form mới */
   variant?: "default" | "form";
-  footer?: React.ReactNode;
+  /** Chân danh sách; dạng hàm nhận chữ đang tìm và hàm đóng danh sách. */
+  footer?:
+    | React.ReactNode
+    | ((ctx: { search: string; close: () => void }) => React.ReactNode);
   clearable?: boolean;
 }
 
@@ -76,10 +79,11 @@ export function SearchableSelect({
   );
 
   useEffect(() => {
+    // Panel chỉ render sau khi tính xong vị trí (pos) → focus khi đã có panel.
     if (isOpen && searchInputRef.current) {
       searchInputRef.current.focus();
     }
-  }, [isOpen]);
+  }, [isOpen, !!pos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Mở danh sách dài (vd 34 tỉnh) → cuộn tới mục đang chọn
   useEffect(() => {
@@ -106,13 +110,22 @@ export function SearchableSelect({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleSelect = (optionValue: string) => {
-    if (disabled) return;
-    onChange(optionValue);
+  const close = () => {
     setIsOpen(false);
     setSearchQuery("");
     setHighlightedIndex(-1);
   };
+
+  const handleSelect = (optionValue: string) => {
+    if (disabled) return;
+    onChange(optionValue);
+    close();
+  };
+
+  const footerNode =
+    typeof footer === "function"
+      ? footer({ search: searchQuery.trim(), close })
+      : footer;
 
   const handleButtonClick = () => {
     if (disabled) return;
@@ -260,7 +273,7 @@ export function SearchableSelect({
                 </div>
               )}
             </div>
-            {footer && <div className="border-t p-2">{footer}</div>}
+            {footerNode && <div className="border-t p-2">{footerNode}</div>}
           </div>,
           document.body,
         )}

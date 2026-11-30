@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import type { Factory } from "@/lib/api/factories";
 import { newProductPriceApi } from "@/lib/api/new-product-price";
 import { useAuthStore } from "@/lib/store/auth";
 import { NPP_STAGE_LABEL } from "@/lib/new-product-price/constants";
@@ -9,6 +10,7 @@ import type {
   NppConfigInput,
   NppDecision,
   NppListParams,
+  NppReference,
   NppTicketDetail,
   NppUpdateInput,
 } from "@/lib/types/new-product-price";
@@ -61,6 +63,31 @@ export function useNewProductPriceReference() {
     enabled: ready,
     staleTime: 5 * 60_000,
   });
+}
+
+/** Nhà máy vừa tạo hiện ngay trong ô chọn, không chờ tải lại danh mục. */
+export function useAddNppFactory() {
+  const qc = useQueryClient();
+  return (f: Factory) => {
+    qc.setQueryData<NppReference>(["new-product-price-reference"], (old) =>
+      old
+        ? {
+            ...old,
+            factories: [
+              ...old.factories.filter((m) => m.id !== f.id),
+              {
+                id: f.id,
+                code: f.code ?? null,
+                name: f.name,
+                supplierId: f.supplierId ?? null,
+                currency: f.currency ?? null,
+              },
+            ].sort((a, b) => a.name.localeCompare(b.name, "vi")),
+          }
+        : old,
+    );
+    qc.invalidateQueries({ queryKey: ["new-product-price-reference"] });
+  };
 }
 
 export function useNewProductPriceConfig(enabled = true) {

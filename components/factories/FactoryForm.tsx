@@ -18,7 +18,7 @@ import {
   useFactory,
   useUpdateFactory,
 } from "@/lib/hooks/useFactories";
-import { FactoryPayload } from "@/lib/api/factories";
+import { Factory, FactoryPayload } from "@/lib/api/factories";
 import { MoqInput } from "./MoqInput";
 import { basisOfUnit } from "@/lib/utils/moq";
 import { toast } from "sonner";
@@ -29,6 +29,15 @@ interface FactoryFormProps {
   mode: "create" | "edit";
   factoryId?: number;
   onClose?: () => void;
+  /** Giá trị điền sẵn khi tạo mới (vd: mở từ ô chọn nhà máy trên phiếu). */
+  defaults?: Partial<FactoryPayload>;
+  /**
+   * Danh sách NCC màn hình gọi đã có sẵn. Có truyền → không gọi API NCC, để
+   * người có quyền nhà máy nhưng không có quyền xem NCC vẫn chọn được.
+   */
+  suppliers?: { id: number; name: string; code?: string | null }[];
+  /** Gọi sau khi lưu thành công, ngay trước khi đóng form. */
+  onSaved?: (factory: Factory) => void;
 }
 
 const INPUT_CLASS =
@@ -52,15 +61,26 @@ const STRATEGIC_LEVELS = [
   { value: "TRIAL", label: "Thử nghiệm" },
 ];
 
-export function FactoryForm({ mode, factoryId, onClose }: FactoryFormProps) {
+export function FactoryForm({
+  mode,
+  factoryId,
+  onClose,
+  defaults,
+  suppliers,
+  onSaved,
+}: FactoryFormProps) {
   const router = useRouter();
   const { data: existing, isLoading: loadingFactory } = useFactory(
     mode === "edit" ? factoryId : undefined
   );
-  const { data: suppliersData } = useSuppliers({
-    pageSize: 500,
-    isActive: true,
-  });
+  const { data: suppliersData } = useSuppliers(
+    {
+      pageSize: 500,
+      isActive: true,
+    },
+    { enabled: !suppliers }
+  );
+  const supplierList = suppliers ?? suppliersData?.data ?? [];
   const createFactory = useCreateFactory();
   const updateFactory = useUpdateFactory();
   const [mounted, setMounted] = useState(false);
@@ -86,6 +106,7 @@ export function FactoryForm({ mode, factoryId, onClose }: FactoryFormProps) {
     moqIncrement: undefined,
     productionLeadtimeDays: undefined,
     paymentTerm: "",
+    ...defaults,
   });
 
   useEffect(() => {
@@ -173,11 +194,11 @@ export function FactoryForm({ mode, factoryId, onClose }: FactoryFormProps) {
     };
 
     try {
-      if (mode === "create") {
-        await createFactory.mutateAsync(payload);
-      } else {
-        await updateFactory.mutateAsync({ id: factoryId!, data: payload });
-      }
+      const saved =
+        mode === "create"
+          ? await createFactory.mutateAsync(payload)
+          : await updateFactory.mutateAsync({ id: factoryId!, data: payload });
+      onSaved?.(saved);
       closeForm();
     } catch {
       // Hook hiển thị thông báo lỗi.
@@ -240,13 +261,11 @@ export function FactoryForm({ mode, factoryId, onClose }: FactoryFormProps) {
                         supplierId: supplierId || undefined,
                       })
                     }
-                    options={
-                      suppliersData?.data?.map((supplier) => ({
-                        value: supplier.id,
-                        label: supplier.name,
-                        sublabel: supplier.code || undefined,
-                      })) ?? []
-                    }
+                    options={supplierList.map((supplier) => ({
+                      value: supplier.id,
+                      label: supplier.name,
+                      sublabel: supplier.code || undefined,
+                    }))}
                     placeholder="Chọn nhà cung cấp"
                     emptyLabel="— Chưa gắn —"
                     searchPlaceholder="Tìm tên hoặc mã nhà cung cấp..."
