@@ -7,19 +7,19 @@ import type {
   KpiSaleFilters,
   KpiSaleOptions,
 } from "@/lib/api/analytics-kpi-sale";
-import { MONTH_OPTIONS } from "./kpiFormat";
+import { currentMonthFilter, kpiMonthOptions } from "./kpiFormat";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 import { formatDate, formatNumber } from "@/lib/utils";
 
 /**
- * Bộ lọc chung của KPI Sale (slicer Power BI): Năm, Tháng, Nhân viên
- * (dim_user[given_name]). `extra` = các slicer riêng của từng trang.
+ * Bộ lọc chung của KPI Sale: Năm, Tháng (mặc định tháng hiện tại, chỉ có từ 11/2026),
+ * dòng KPI. `extra` = các slicer riêng của từng trang.
  */
 export function KpiSaleFilters<F extends KpiSaleFilters>({
   filters,
   onChange,
   options,
-  userLabel = "Người Bán",
+  userLabel = "Dòng KPI",
   showMonths = true,
   extra,
   hasExtra = false,
@@ -39,7 +39,16 @@ export function KpiSaleFilters<F extends KpiSaleFilters>({
     .slice()
     .reverse()
     .map((y) => ({ key: String(y), label: `Năm ${y}` }));
-  const dirty = hasExtra || !!filters.months?.length || !!filters.users?.length;
+  const now = currentMonthFilter();
+  const isDefault =
+    filters.year === now.year &&
+    (!showMonths || filters.months?.join() === now.months.join());
+  const dirty = hasExtra || !isDefault || !!filters.users?.length;
+  const setYear = (year: number) =>
+    set({
+      year,
+      months: showMonths && year === now.year ? now.months : undefined,
+    } as Partial<F>);
 
   return (
     <div className="dt-panel p-4 space-y-3">
@@ -47,13 +56,13 @@ export function KpiSaleFilters<F extends KpiSaleFilters>({
         <AnalyticsSelect
           options={yearOptions}
           value={String(filters.year)}
-          onChange={(k) => set({ year: Number(k) } as Partial<F>)}
+          onChange={(k) => setYear(Number(k))}
           className="w-36"
         />
         {showMonths && (
           <div className="w-44">
             <FilterMultiSelect
-              options={MONTH_OPTIONS}
+              options={kpiMonthOptions(filters.year, options?.rulesFrom)}
               values={(filters.months ?? []).map(String)}
               onChange={(vals) =>
                 set({
@@ -95,7 +104,7 @@ export function KpiSaleFilters<F extends KpiSaleFilters>({
                 ? onReset()
                 : onChange({
                     ...filters,
-                    months: undefined,
+                    ...now,
                     users: undefined,
                   })
             }

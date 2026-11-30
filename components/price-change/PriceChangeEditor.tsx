@@ -119,12 +119,6 @@ export function draftBlockReason(d: PcDraft): string | null {
   return null;
 }
 
-/** Có đổi giá vốn (→ cần CEO duyệt) theo bản nháp. */
-export function draftHasCost(d: PcDraft): boolean {
-  const branchIds = d.branchIds.map(Number);
-  return d.rows.some((r) => branchIds.some((id) => r.costs[id] != null));
-}
-
 const TH =
   "px-3 py-2.5 text-left text-xs font-medium text-gray-500 uppercase tracking-wide whitespace-nowrap";
 
@@ -276,8 +270,7 @@ export function PriceChangeEditor({
           </div>
         </div>
         <p className="mt-2 text-xs text-gray-500">
-          Có đổi giá vốn → Kế toán trưởng rồi CEO duyệt; chỉ đổi giá bán → Kế
-          toán trưởng duyệt. Sau đó Phòng Dữ Liệu áp dụng lên POS.
+          Kế toán trưởng duyệt → CEO duyệt → Phòng Dữ Liệu áp dụng lên POS.
         </p>
       </FormSection>
 

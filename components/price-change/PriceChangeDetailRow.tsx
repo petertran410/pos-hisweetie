@@ -20,6 +20,7 @@ import {
   PC_STATUS_COLOR,
   PC_STATUS_LABEL,
   fmtDateTime,
+  shownStatus,
 } from "@/lib/price-change/constants";
 import type { PcTicketDetail } from "@/lib/types/price-change";
 import { stageMilestones } from "./stage-milestones";
@@ -121,6 +122,7 @@ export function PriceChangeDetailRow({
   ];
   const products = ticket.items.filter((i) => i.productId);
   const shown = products.slice(0, 3);
+  const status = shownStatus(ticket);
 
   return (
     <tr>
@@ -150,10 +152,12 @@ export function PriceChangeDetailRow({
                       className={`ml-2 px-2 py-0.5 rounded text-xs font-medium ${PC_STAGE_COLOR[ticket.stage]}`}>
                       {PC_STAGE_LABEL[ticket.stage]}
                     </span>
-                    <span
-                      className={`px-2 py-0.5 rounded text-xs font-medium ${PC_STATUS_COLOR[ticket.status]}`}>
-                      {PC_STATUS_LABEL[ticket.status]}
-                    </span>
+                    {status && (
+                      <span
+                        className={`px-2 py-0.5 rounded text-xs font-medium ${PC_STATUS_COLOR[status]}`}>
+                        {PC_STATUS_LABEL[status]}
+                      </span>
+                    )}
                     {shown.length > 0 && (
                       <span className="ml-2 text-sm text-gray-600">
                         Sản phẩm:{" "}

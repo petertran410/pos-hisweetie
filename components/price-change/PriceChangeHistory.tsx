@@ -5,6 +5,7 @@ import { ArrowRight, MessageCircle } from "lucide-react";
 import { usePcActions } from "@/lib/hooks/usePriceChange";
 import { LoadingButton } from "@/components/ui/LoadingButton";
 import { formatNumber } from "@/lib/utils";
+import { noDirectMessageText } from "@/lib/utils/lark-recipients";
 import { PC_STAGE_LABEL, fmtDateTime } from "@/lib/price-change/constants";
 import type {
   PcDeliveryStatus,
@@ -85,7 +86,7 @@ function EventBody({ e }: { e: PcEvent }) {
         )}
         {recipients.length === 0 && (
           <span className="text-xs text-gray-400">
-            Không có người nhận (chưa cấu hình nhóm duyệt)
+            {noDirectMessageText(data)}
           </span>
         )}
         {recipients.map((r) => (

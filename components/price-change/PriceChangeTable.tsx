@@ -18,6 +18,7 @@ import {
   PC_STATUS_COLOR,
   PC_STATUS_LABEL,
   fmtDate,
+  shownStatus,
 } from "@/lib/price-change/constants";
 import type { PcFilters, PcListRow } from "@/lib/types/price-change";
 import { stageMilestones } from "./stage-milestones";
@@ -119,12 +120,17 @@ const DEFAULT_COLUMNS: ColumnConfig<PcListRow>[] = [
     label: "Trạng thái",
     visible: true,
     width: "120px",
-    render: (t) => (
-      <span
-        className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${PC_STATUS_COLOR[t.status]}`}>
-        {PC_STATUS_LABEL[t.status]}
-      </span>
-    ),
+    render: (t) => {
+      const status = shownStatus(t);
+      return status ? (
+        <span
+          className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${PC_STATUS_COLOR[status]}`}>
+          {PC_STATUS_LABEL[status]}
+        </span>
+      ) : (
+        "-"
+      );
+    },
   },
   {
     key: "createdBy",

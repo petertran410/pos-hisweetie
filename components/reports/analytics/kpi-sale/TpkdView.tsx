@@ -5,7 +5,7 @@ import { KpiCard } from "@/components/dashboard/KpiCard";
 import { Panel } from "@/components/reports/analytics/shared/AnalyticsCharts";
 import type { KpiSaleIncome } from "@/lib/api/analytics-kpi-sale";
 import { KpiMatrix, type MatrixMeasure, type MatrixRow } from "./KpiMatrix";
-import { BLANK, num, pct, rateColor, ty } from "./kpiFormat";
+import { BLANK, num, pct, periodLabel, rateColor, ty } from "./kpiFormat";
 import { buildMix } from "./SaleIncomeView";
 
 /**
@@ -73,7 +73,7 @@ export function TpkdView({ data }: { data: KpiSaleIncome }) {
     <div className="space-y-3">
       <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(208px,1fr))]">
         <KpiCard
-          name="Kế hoạch (cả phòng)"
+          name={`Kế hoạch ${periodLabel(data.period)} (cả phòng)`}
           value={ty(t.kpi)}
           icon={<Target className="w-[18px] h-[18px]" />}
           iconBg="#E3EEF0"

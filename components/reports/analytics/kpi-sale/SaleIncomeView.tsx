@@ -14,7 +14,7 @@ import type {
   KpiUser,
 } from "@/lib/api/analytics-kpi-sale";
 import { KpiMatrix, type MatrixMeasure, type MatrixRow } from "./KpiMatrix";
-import { BLANK, fmtDate, num, pct, ty } from "./kpiFormat";
+import { BLANK, fmtDate, num, pct, periodLabel, ty } from "./kpiFormat";
 
 /** Trang Sale Income: 4 thẻ + Bảng Thu Nhập + Bảng Cơ Cấu Sản Phẩm. */
 export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
@@ -23,7 +23,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
     <div className="space-y-3">
       <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(208px,1fr))]">
         <KpiCard
-          name="KPI Tháng Này"
+          name={`KPI ${periodLabel(data.period)}`}
           value={ty(data.cards.kpi)}
           icon={<Target className="w-[18px] h-[18px]" />}
           iconBg="#E3EEF0"
@@ -31,7 +31,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
           accent="#1A5F6A"
         />
         <KpiCard
-          name="Doanh Thu Tháng Này"
+          name={`Doanh Thu ${periodLabel(data.period)}`}
           value={ty(data.cards.revenue)}
           icon={<TrendingUp className="w-[18px] h-[18px]" />}
           iconBg="#E0F6F9"
@@ -59,7 +59,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
 
       <Panel
         title="Bảng Thu Nhập"
-        subtitle="KPI tháng, doanh số thực tế và còn lại theo nhân viên phụ trách khách">
+        subtitle="KPI tháng, doanh số thực tế và còn lại theo dòng KPI">
         <IncomeTable data={data} />
       </Panel>
 
@@ -76,7 +76,7 @@ export function IncomeTable({ data }: { data: KpiSaleIncome }) {
   const columns: AnalyticsColumn<
     Partial<KpiIncomeRow> & { kpi: number | null }
   >[] = [
-    { key: "name", label: "Nhân Viên" },
+    { key: "name", label: "Dòng KPI" },
     { key: "ym", label: "Tháng", align: "center" },
     {
       key: "kpi",

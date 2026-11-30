@@ -55,12 +55,12 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "teams",
     label: "Team sale",
-    hint: "Chỉ hoá đơn của nhân viên thuộc team có bật “Tính là sale” mới được đưa vào báo cáo.",
+    hint: "Chỉ hoá đơn của nhân viên thuộc team có bật “Tính là sale” mới được đưa vào báo cáo. Riêng Kinh Doanh, Định Kì từ 01/11/2026: hoá đơn khớp quy tắc tính KPI (tab KPI Sale), team là team của nhân viên gắn dòng KPI.",
   },
   {
     key: "members",
     label: "Nhân viên theo team",
-    hint: "Gán nhân viên vào team. Nhân viên chưa có team sẽ không được tính số liệu.",
+    hint: "Gán nhân viên vào team. Nhân viên chưa có team sẽ không được tính số liệu. Kinh Doanh, Định Kì từ 01/11/2026 chỉ cần nhân viên gắn dòng KPI có team.",
   },
   {
     key: "groups",
@@ -95,7 +95,7 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "kpi-sale",
     label: "KPI Sale",
-    hint: "Chỉ tiêu doanh số theo nhân viên / tháng và theo nhóm hàng, quy tắc gán khách cho sale, quy tắc thu nhập (báo cáo KPI Sale, Định Kì).",
+    hint: "Quy tắc tính KPI (từ 01/11/2026), chốt tháng, chỉ tiêu doanh số theo nhân viên / tháng và theo nhóm hàng, quy tắc thu nhập (báo cáo KPI Sale, Kinh Doanh, Định Kì, Hằng Tuần).",
   },
   {
     key: "dinh-ki",

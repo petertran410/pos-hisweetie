@@ -50,8 +50,7 @@ export function PriceChangeDecisionModal({
   const close = () => {
     if (!mutation.isPending) onClose();
   };
-  const next =
-    kind === "KTT" && ticket.hasCost ? "CEO duyệt" : "Phòng Dữ Liệu áp dụng";
+  const next = kind === "KTT" ? "CEO duyệt" : "Phòng Dữ Liệu áp dụng";
 
   return createPortal(
     <div

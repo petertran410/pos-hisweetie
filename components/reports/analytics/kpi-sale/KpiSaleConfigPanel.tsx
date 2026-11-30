@@ -11,29 +11,42 @@ import {
   type KpiIncomeRule,
   type KpiProductMap,
   type KpiProductTarget,
-  type KpiRepRule,
   type KpiRevenueTarget,
 } from "@/lib/api/analytics-kpi-sale";
 import {
   useKpiConfigList,
   useKpiConfigMutation,
   useKpiConfigOptions,
+  useKpiUnits,
 } from "@/lib/hooks/useAnalyticsKpiSale";
+import { KpiLocksPanel } from "./KpiLocksPanel";
+import { KpiRulesPanel } from "./KpiRulesPanel";
 import { fmtDate, num } from "./kpiFormat";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 import { formatNumber, formatNumberInput, parseNumberInput } from "@/lib/utils";
 
-// Cấu hình Phân tích › KPI Sale (quyền reports:analytics_config): chỉ tiêu
+// Cấu hình Phân tích › KPI Sale (quyền reports:analytics_config): quy tắc tính KPI, chốt
+// tháng, chỉ tiêu
 // doanh số / nhóm hàng, người đại diện của khách, điều kiện tính thu nhập,
 // gộp mã hàng. Thay các bảng "Enter data" và quy tắc viết cứng của Power BI.
 
-type Tab = KpiConfigTable;
+type Tab = KpiConfigTable | "rules" | "locks";
 
 const TABS: { key: Tab; label: string; hint: string }[] = [
   {
+    key: "rules",
+    label: "Quy tắc tính KPI",
+    hint: "Áp dụng cho hoá đơn từ 01/11/2026. Trong MỘT điều kiện, các ô phải đúng cùng lúc (VÀ). Nhiều điều kiện trong một dòng KPI thì đúng một điều kiện là được tính (HOẶC). Một hoá đơn chỉ tính cho một dòng, dòng xếp trên thắng; không khớp dòng nào thì không vào KPI của ai và không vào KPI phòng.",
+  },
+  {
+    key: "locks",
+    label: "Chốt tháng",
+    hint: "Chỉ chốt được khi tháng đã kết thúc và đã khai quy tắc tính KPI. Chốt tháng là lưu lại từng hoá đơn thuộc dòng KPI nào: sau đó sửa khách, Sale PIC, nhóm khách hay quy tắc không làm đổi. Tiền vẫn đọc từ hoá đơn nên huỷ / sửa hoá đơn thì số vẫn đổi. Hoá đơn phát sinh sau khi chốt tính theo quy tắc hiện tại.",
+  },
+  {
     key: "revenue-targets",
     label: "Chỉ tiêu doanh số",
-    hint: "KPI doanh số theo nhân viên / tháng (kpi_sale_by_revenue). Mã nhân viên = phần trước @ của email.",
+    hint: "KPI doanh số theo tháng và lương cơ bản. Nhập KPI nhanh hơn ở ngay từng dòng trong tab Quy tắc tính KPI.",
   },
   {
     key: "product-targets",
@@ -41,14 +54,9 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
     hint: "KPI theo nhóm hàng 2026 (kpi_sale_by_product) — dùng cho Bảng Cơ Cấu Sản Phẩm. % Hiệu Quả của Bảng Thu Nhập dùng KPI tháng.",
   },
   {
-    key: "rep-rules",
-    label: "Người đại diện",
-    hint: "Khách thuộc nhóm khách mang tên mã sale (Sale PIC) → xét quy tắc theo thứ tự nhỏ trước, khớp quy tắc đầu tiên thì dừng; không khớp: lấy chính Sale PIC; khách không thuộc nhóm nào: noname. Hiệu lực tính theo ngày mua của hoá đơn (dùng khi bàn giao khách).",
-  },
-  {
     key: "income-rules",
     label: "Tính thu nhập",
-    hint: "Dòng hàng được tính thu nhập (“Có”) khi người đại diện, loại khách, loại hàng và nhóm hàng 2026 khớp một dòng.",
+    hint: "Dòng hàng được tính thu nhập (“Có”) khi dòng KPI, loại khách, loại hàng và nhóm hàng 2026 khớp một dòng.",
   },
   {
     key: "product-maps",
@@ -63,7 +71,7 @@ const iconBtn =
   "p-1.5 rounded-md hover:bg-gray-100 text-gray-500 disabled:opacity-40";
 
 export function KpiSaleConfigPanel() {
-  const [tab, setTab] = useState<Tab>("revenue-targets");
+  const [tab, setTab] = useState<Tab>("rules");
   const current = TABS.find((t) => t.key === tab)!;
   const { data: opts } = useKpiConfigOptions();
   return (
@@ -90,9 +98,10 @@ export function KpiSaleConfigPanel() {
         <p className="text-[12.5px]" style={{ color: "var(--dt-text-muted)" }}>
           {current.hint}
         </p>
+        {tab === "rules" && <KpiRulesPanel />}
+        {tab === "locks" && <KpiLocksPanel />}
         {tab === "revenue-targets" && <RevenueTargets opts={opts} />}
         {tab === "product-targets" && <ProductTargets opts={opts} />}
-        {tab === "rep-rules" && <RepRules opts={opts} />}
         {tab === "income-rules" && <IncomeRules opts={opts} />}
         {tab === "product-maps" && <ProductMaps />}
       </div>
@@ -404,14 +413,14 @@ const toOpts = (list: string[] = []) =>
   list.map((v) => ({ value: v, label: v }));
 
 function useUserOptions(opts?: KpiConfigOptions) {
-  return useMemo(
-    () =>
-      (opts?.users ?? []).map((u) => ({
-        value: u.code,
-        label: `${u.name} (${u.code})`,
-      })),
-    [opts],
-  );
+  const { data } = useKpiUnits();
+  return useMemo(() => {
+    const unit = new Map((data?.units ?? []).map((u) => [u.code, u.name]));
+    return (opts?.users ?? []).map((u) => ({
+      value: u.code,
+      label: `${unit.get(u.code) ?? u.name} (${u.code})`,
+    }));
+  }, [opts, data]);
 }
 
 function YearPicker({
@@ -593,77 +602,6 @@ function ProductTargets({ opts }: { opts?: KpiConfigOptions }) {
   );
 }
 
-function RepRules({ opts }: { opts?: KpiConfigOptions }) {
-  const users = useUserOptions(opts);
-  const { data, isLoading } = useKpiConfigList<KpiRepRule>("rep-rules", () =>
-    kpiSaleApi.listRepRules(),
-  );
-  const fields: Field[] = [
-    {
-      key: "priority",
-      label: "Thứ tự",
-      kind: "int",
-      required: true,
-      width: 80,
-    },
-    {
-      key: "salePic",
-      label: "Sale PIC (nhóm khách)",
-      kind: "select",
-      options: toOpts(opts?.customerGroups),
-      required: true,
-      width: 160,
-    },
-    {
-      key: "customerType",
-      label: "Loại khách",
-      kind: "select",
-      options: toOpts(opts?.customerTypes),
-      emptyLabel: "Tất cả",
-      width: 130,
-    },
-    {
-      key: "region",
-      label: "Vùng",
-      kind: "select",
-      options: toOpts(opts?.regions),
-      emptyLabel: "Tất cả",
-      width: 120,
-    },
-    {
-      key: "saleCode",
-      label: "Người đại diện",
-      kind: "select",
-      options: users,
-      required: true,
-      width: 190,
-    },
-    { key: "validFrom", label: "Từ ngày", kind: "date", width: 140 },
-    { key: "validTo", label: "Đến ngày", kind: "date", width: 140 },
-    { key: "note", label: "Ghi chú", kind: "text", width: 200 },
-  ];
-  const rows = data ?? [];
-  return (
-    <ConfigTable<KpiRepRule>
-      table="rep-rules"
-      rows={rows}
-      loading={isLoading}
-      fields={fields}
-      activeKey="isActive"
-      blank={() => ({
-        priority: rows.reduce((m, r) => Math.max(m, r.priority), 0) + 10,
-        salePic: null,
-        customerType: null,
-        region: null,
-        saleCode: null,
-        validFrom: null,
-        validTo: null,
-        note: "",
-      })}
-    />
-  );
-}
-
 function IncomeRules({ opts }: { opts?: KpiConfigOptions }) {
   const users = useUserOptions(opts);
   const { data, isLoading } = useKpiConfigList<KpiIncomeRule>(
@@ -673,7 +611,7 @@ function IncomeRules({ opts }: { opts?: KpiConfigOptions }) {
   const fields: Field[] = [
     {
       key: "saleCode",
-      label: "Người đại diện",
+      label: "Dòng KPI",
       kind: "select",
       options: users,
       required: true,
