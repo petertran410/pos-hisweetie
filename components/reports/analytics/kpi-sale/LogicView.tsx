@@ -10,8 +10,8 @@ import {
 import type {
   KpiIncomeRule,
   KpiProductMap,
-  KpiRepRule,
   KpiSaleLogic,
+  KpiUnitView,
 } from "@/lib/api/analytics-kpi-sale";
 import { useReportAccess } from "@/lib/permissions/reportPermissions";
 import { KpiMatrix, type MatrixMeasure, type MatrixRow } from "./KpiMatrix";
@@ -19,7 +19,7 @@ import { BLANK, fmtDate, num, pct } from "./kpiFormat";
 
 /**
  * Trang Logic: trong Power BI trang này chỉ còn bộ lọc (các bảng bị ẩn). Ở đây
- * hiển thị các quy tắc tính KPI đang áp dụng (trước viết cứng trong DAX / SQL)
+ * hiển thị quy tắc tính KPI (từ 01/11/2026), các quy tắc tính KPI đang áp dụng (trước viết cứng trong DAX / SQL)
  * và doanh số tách theo người đại diện × loại khách × loại hàng.
  */
 export function LogicView({ data }: { data: KpiSaleLogic }) {
@@ -27,24 +27,23 @@ export function LogicView({ data }: { data: KpiSaleLogic }) {
   return (
     <div className="space-y-3">
       <Panel
-        title="Doanh số theo người đại diện và điều kiện tính thu nhập"
-        subtitle="Bấm vào người đại diện để xem theo loại khách · loại hàng">
+        title="Doanh số theo dòng KPI và điều kiện tính thu nhập"
+        subtitle="Bấm vào dòng KPI để xem theo loại khách · loại hàng">
         <SplitMatrix data={data} />
       </Panel>
 
-      <div className="grid gap-3 xl:grid-cols-2">
-        <Panel
-          title="Người đại diện của khách"
-          subtitle="Khách thuộc nhóm khách mang tên mã sale (Sale PIC) → xét quy tắc theo thứ tự; không khớp: lấy Sale PIC; không có Sale PIC: noname"
-          right={has("reports:analytics_config") ? <ConfigLink /> : null}>
-          <RepRules rules={data.repRules} />
-        </Panel>
-        <Panel
-          title="Điều kiện tính thu nhập"
-          subtitle="Dòng hàng “Có” tính thu nhập khi người đại diện, loại khách, loại hàng và nhóm hàng 2026 khớp một dòng dưới đây">
-          <IncomeRules rules={data.incomeRules} />
-        </Panel>
-      </div>
+      <Panel
+        title="Quy tắc tính KPI"
+        subtitle={`Hoá đơn từ ${fmtDate(data.rulesFrom)}: xét từ trên xuống, khớp dòng nào trước thì tính cho dòng đó; không khớp dòng nào: không tính cho ai`}
+        right={has("reports:analytics_config") ? <ConfigLink /> : null}>
+        <KpiUnits units={data.kpiUnits} />
+      </Panel>
+
+      <Panel
+        title="Điều kiện tính thu nhập"
+        subtitle="Dòng hàng “Có” tính thu nhập khi nhân viên gắn dòng KPI, loại khách, loại hàng và nhóm hàng 2026 khớp một dòng dưới đây">
+        <IncomeRules rules={data.incomeRules} />
+      </Panel>
 
       <Panel
         title="Gộp mã hàng & loại trừ"
@@ -85,7 +84,9 @@ function SplitMatrix({ data }: { data: KpiSaleLogic }) {
     if (!e) {
       const label = r.code
         ? r.name
-          ? `${r.name} (${r.code})`
+          ? r.code === UNMATCHED
+            ? r.name
+            : `${r.name} (${r.code})`
           : r.code
         : `${BLANK} — hoá đơn không có khách`;
       e = { row: { key, label, cells: {} }, kids: [] };
@@ -111,7 +112,7 @@ function SplitMatrix({ data }: { data: KpiSaleLogic }) {
     .sort((a, b) => (b.cells[""]?.revenue ?? 0) - (a.cells[""]?.revenue ?? 0));
   return (
     <KpiMatrix
-      rowHeader="Người đại diện › Loại khách · Loại hàng"
+      rowHeader="Dòng KPI › Loại khách · Loại hàng"
       groups={[]}
       measures={measures}
       rows={rows}
@@ -120,18 +121,43 @@ function SplitMatrix({ data }: { data: KpiSaleLogic }) {
   );
 }
 
-const any = (v: string | null) => v ?? "Tất cả";
+/** Mã của hoá đơn không khớp quy tắc nào (KPI_UNMATCHED ở backend). */
+const UNMATCHED = "__chua_khop__";
 
-function RepRules({ rules }: { rules: KpiRepRule[] }) {
-  const columns: AnalyticsColumn<KpiRepRule>[] = [
-    { key: "priority", label: "Thứ tự", align: "center" },
-    { key: "salePic", label: "Sale PIC" },
+type UnitRuleRow = KpiUnitView["rules"][number] & {
+  unit: string;
+  order: number | null;
+};
+
+function KpiUnits({ units }: { units: KpiUnitView[] }) {
+  const rows: UnitRuleRow[] = units.flatMap((u, i) =>
+    u.rules.map((r, j) => ({
+      ...r,
+      unit: j ? "hoặc" : u.name,
+      order: j ? null : i + 1,
+    })),
+  );
+  const list = (v: unknown) => (v as string[]).join(" / ") || any(null);
+  const columns: AnalyticsColumn<UnitRuleRow>[] = [
+    { key: "order", label: "Thứ tự", align: "center" },
     {
-      key: "customerType",
-      label: "Loại khách",
-      format: (v) => any(v as string | null),
+      key: "unit",
+      label: "Dòng KPI",
+      format: (v, r) =>
+        r.order ? <b>{String(v)}</b> : <span>{String(v)}</span>,
     },
-    { key: "region", label: "Vùng", format: (v) => any(v as string | null) },
+    { key: "sellers", label: "Người bán", format: list },
+    { key: "salePics", label: "Sale PIC", format: list },
+    {
+      key: "groups",
+      label: "Nhóm khách",
+      format: (_, r) =>
+        [
+          ...r.groups,
+          ...r.groupNameContains.map((s) => `nhóm có chữ “${s}”`),
+        ].join(" / ") || any(null),
+    },
+    { key: "nameContains", label: "Tên khách chứa", format: list },
     {
       key: "validFrom",
       label: "Hiệu lực",
@@ -140,29 +166,26 @@ function RepRules({ rules }: { rules: KpiRepRule[] }) {
           ? `${r.validFrom ? fmtDate(r.validFrom) : "…"} – ${r.validTo ? fmtDate(r.validTo) : "…"}`
           : "Luôn",
     },
-    {
-      key: "saleCode",
-      label: "Người đại diện",
-      format: (v) => <b>{String(v)}</b>,
-    },
   ];
   return (
     <AnalyticsTable
       columns={columns}
-      rows={rules}
+      rows={rows}
       rowKey={(r) => r.id}
       maxHeight={360}
-      empty="Chưa có quy tắc — mọi khách là noname"
+      empty="Chưa khai quy tắc — chưa hoá đơn nào được tính KPI"
     />
   );
 }
+
+const any = (v: string | null) => v ?? "Tất cả";
 
 function IncomeRules({ rules }: { rules: KpiIncomeRule[] }) {
   const list = (v: unknown) => (v as string[]).join(", ");
   const columns: AnalyticsColumn<KpiIncomeRule>[] = [
     {
       key: "saleCode",
-      label: "Người đại diện",
+      label: "Dòng KPI (nhân viên)",
       format: (v) => <b>{String(v)}</b>,
     },
     { key: "customerTypes", label: "Loại khách", format: list },

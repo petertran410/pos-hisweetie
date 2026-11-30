@@ -9,6 +9,7 @@ import {
   UpdatedAt,
 } from "@/components/reports/analytics/kpi-sale/KpiSaleFilters";
 import { LogicView } from "@/components/reports/analytics/kpi-sale/LogicView";
+import { currentMonthFilter } from "@/components/reports/analytics/kpi-sale/kpiFormat";
 import type { KpiSaleFilters as Filters } from "@/lib/api/analytics-kpi-sale";
 import {
   useKpiSaleLogic,
@@ -17,9 +18,7 @@ import {
 
 // Phân tích › KPI Sale › Logic (thay trang Power BI cùng tên).
 export default function Page() {
-  const [filters, setFilters] = useState<Filters>({
-    year: new Date().getFullYear(),
-  });
+  const [filters, setFilters] = useState<Filters>(currentMonthFilter);
   const { data: options } = useKpiSaleOptions();
   const { data, isLoading, isFetching, error } = useKpiSaleLogic(filters);
 

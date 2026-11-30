@@ -64,3 +64,23 @@ export const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
   value: String(i + 1),
   label: `Tháng ${String(i + 1).padStart(2, "0")}`,
 }));
+
+/** "Tháng 11/2026", hoặc "2 Tháng" khi xem nhiều tháng. */
+export function periodLabel(p: { year: number; months: number[] }): string {
+  return p.months.length === 1
+    ? `Tháng ${p.months[0]}/${p.year}`
+    : `${formatNumber(p.months.length)} Tháng`;
+}
+
+/** Bộ lọc mặc định của các trang KPI Sale: tháng hiện tại. */
+export function currentMonthFilter(): { year: number; months: number[] } {
+  const now = new Date();
+  return { year: now.getFullYear(), months: [now.getMonth() + 1] };
+}
+
+/** Các tháng có số KPI Sale của một năm (từ ngày rulesFrom). */
+export function kpiMonthOptions(year: number, rulesFrom = "2026-11-01") {
+  const from =
+    Number(rulesFrom.slice(0, 4)) * 100 + Number(rulesFrom.slice(5, 7));
+  return MONTH_OPTIONS.filter((m) => year * 100 + Number(m.value) >= from);
+}

@@ -108,7 +108,7 @@ function ExpectedMatrix({ data }: { data: KpiSaleDaily }) {
     .sort((a, b) => (a.key || "~").localeCompare(b.key || "~", "vi"));
   return (
     <KpiMatrix
-      rowHeader="Nhân Viên › Nhóm Hàng"
+      rowHeader="Dòng KPI › Nhóm Hàng"
       groups={[]}
       measures={measures}
       rows={rows}
@@ -127,7 +127,7 @@ function DetailTable({
   onPage: (page: number) => void;
 }) {
   const columns: AnalyticsColumn<KpiDailyRow>[] = [
-    { key: "pic", label: "Nhân Viên PIC" },
+    { key: "pic", label: "Dòng KPI" },
     { key: "seller", label: "Người Bán" },
     { key: "code", label: "Mã Hóa Đơn" },
     {

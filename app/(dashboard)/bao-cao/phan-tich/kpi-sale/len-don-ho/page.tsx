@@ -10,6 +10,7 @@ import {
   UpdatedAt,
 } from "@/components/reports/analytics/kpi-sale/KpiSaleFilters";
 import { OrderOnBehalfView } from "@/components/reports/analytics/kpi-sale/OrderOnBehalfView";
+import { currentMonthFilter } from "@/components/reports/analytics/kpi-sale/kpiFormat";
 import type { KpiSaleOrderFilters } from "@/lib/api/analytics-kpi-sale";
 import {
   useKpiSaleOptions,
@@ -22,7 +23,7 @@ const NO_SALE_PIC = "__none__";
 // Phân tích › KPI Sale › Lên Đơn Hộ (thay trang Power BI cùng tên).
 export default function Page() {
   const [filters, setFilters] = useState<KpiSaleOrderFilters>({
-    year: new Date().getFullYear(),
+    ...currentMonthFilter(),
     page: 1,
     pageSize: 100,
   });
@@ -45,7 +46,7 @@ export default function Page() {
         options={options}
         hasExtra={!!filters.salePics?.length || !!filters.search}
         onReset={() =>
-          setFilters({ year: filters.year, page: 1, pageSize: 100 })
+          setFilters({ ...currentMonthFilter(), page: 1, pageSize: 100 })
         }
         extra={
           <FilterMultiSelect

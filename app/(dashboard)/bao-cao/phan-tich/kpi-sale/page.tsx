@@ -9,6 +9,7 @@ import {
   UpdatedAt,
 } from "@/components/reports/analytics/kpi-sale/KpiSaleFilters";
 import { SaleIncomeView } from "@/components/reports/analytics/kpi-sale/SaleIncomeView";
+import { currentMonthFilter } from "@/components/reports/analytics/kpi-sale/kpiFormat";
 import type { KpiSaleFilters as Filters } from "@/lib/api/analytics-kpi-sale";
 import {
   useKpiSaleIncome,
@@ -17,9 +18,7 @@ import {
 
 // Phân tích › KPI Sale › Sale Income (thay trang Power BI cùng tên).
 export default function Page() {
-  const [filters, setFilters] = useState<Filters>({
-    year: new Date().getFullYear(),
-  });
+  const [filters, setFilters] = useState<Filters>(currentMonthFilter);
   const { data: options } = useKpiSaleOptions();
   const { data, isLoading, isFetching, error } = useKpiSaleIncome(filters);
 
