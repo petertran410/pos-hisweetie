@@ -151,3 +151,26 @@ export async function uploadPackingLoadingImages(
     errors: result.errors ?? [],
   };
 }
+
+export interface LoadingVehicleOption {
+  id: number;
+  plate: string;
+  label: string;
+  vehicleType: string;
+}
+
+/** Xe chọn được cho phiếu loading: xe đang dùng của chi nhánh */
+export function useLoadingVehicleOptions(branchId: number) {
+  return useQuery<LoadingVehicleOption[]>({
+    queryKey: ["packing-loading-vehicle-options", branchId],
+    queryFn: async () => {
+      const res = await fetch(
+        `${API_URL}/packing-loadings/vehicle-options?branchId=${branchId}`,
+        { headers: getAuthHeaders() }
+      );
+      if (!res.ok) throw new Error("Không tải được danh sách xe");
+      return res.json();
+    },
+    enabled: branchId > 0,
+  });
+}

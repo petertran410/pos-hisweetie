@@ -6,6 +6,20 @@ import { apiClient } from "@/lib/config/api";
 import { useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+/** "10.80123, 106.63456" (copy từ Google Maps) → toạ độ; trống → null; sai định dạng → undefined */
+function parseCoords(
+  text: string
+): { latitude: number; longitude: number } | null | undefined {
+  const t = text.trim();
+  if (!t) return null;
+  const m = t.match(/^(-?\d+(?:\.\d+)?)\s*[,;\s]\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return undefined;
+  const latitude = Number(m[1]);
+  const longitude = Number(m[2]);
+  if (Math.abs(latitude) > 90 || Math.abs(longitude) > 180) return undefined;
+  return { latitude, longitude };
+}
+
 interface BranchFormModalProps {
   branch?: any;
   onClose: () => void;
@@ -26,11 +40,18 @@ export function BranchFormModal({ branch, onClose }: BranchFormModalProps) {
     transferLeadtimeNormalMin: undefined as number | undefined,
     transferLeadtimeNormalMax: undefined as number | undefined,
   });
+  const [coords, setCoords] = useState("");
+  const parsedCoords = parseCoords(coords);
 
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: (data: typeof formData) => {
+    mutationFn: (
+      data: typeof formData & {
+        latitude: number | null;
+        longitude: number | null;
+      }
+    ) => {
       if (branch) {
         return apiClient.put(`/branches/${branch.id}`, data);
       }
@@ -64,12 +85,27 @@ export function BranchFormModal({ branch, onClose }: BranchFormModalProps) {
         transferLeadtimeNormalMin: branch.transferLeadtimeNormalMin ?? undefined,
         transferLeadtimeNormalMax: branch.transferLeadtimeNormalMax ?? undefined,
       });
+      setCoords(
+        branch.latitude != null && branch.longitude != null
+          ? `${branch.latitude}, ${branch.longitude}`
+          : ""
+      );
     }
   }, [branch]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    mutation.mutate(formData);
+    if (parsedCoords === undefined) {
+      toast.error(
+        "Toạ độ không đúng định dạng: vĩ độ, kinh độ (vd 10.80123, 106.63456)"
+      );
+      return;
+    }
+    mutation.mutate({
+      ...formData,
+      latitude: parsedCoords?.latitude ?? null,
+      longitude: parsedCoords?.longitude ?? null,
+    });
   };
 
   return (
@@ -163,6 +199,49 @@ export function BranchFormModal({ branch, onClose }: BranchFormModalProps) {
                 rows={3}
                 placeholder="Nhập địa chỉ chi nhánh"
               />
+            </div>
+
+            <div>
+              <label
+                htmlFor="branchCoords"
+                className="block text-sm font-medium mb-1">
+                Toạ độ kho
+              </label>
+              <input
+                id="branchCoords"
+                type="text"
+                inputMode="decimal"
+                value={coords}
+                onChange={(e) => setCoords(e.target.value)}
+                aria-invalid={parsedCoords === undefined}
+                aria-describedby="branchCoordsHelp"
+                className={`w-full px-3 py-2 border rounded-lg ${parsedCoords === undefined ? "border-red-500" : ""}`}
+                placeholder="Vĩ độ, kinh độ — vd 10.80123, 106.63456"
+              />
+              <p id="branchCoordsHelp" className="mt-1 text-xs text-gray-500">
+                {parsedCoords === undefined ? (
+                  <span className="text-red-600">
+                    Sai định dạng: nhập vĩ độ, kinh độ (vd 10.80123, 106.63456).
+                  </span>
+                ) : (
+                  <>
+                    Google Maps: chuột phải vào vị trí kho → bấm dòng toạ độ để
+                    sao chép, rồi dán vào đây.
+                    {parsedCoords && (
+                      <>
+                        {" "}
+                        <a
+                          href={`https://www.google.com/maps?q=${parsedCoords.latitude},${parsedCoords.longitude}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-brand hover:underline">
+                          Xem trên bản đồ
+                        </a>
+                      </>
+                    )}
+                  </>
+                )}
+              </p>
             </div>
 
             <div className="flex items-center gap-2">

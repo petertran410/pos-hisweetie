@@ -1,13 +1,25 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { X, Camera, Upload, ChevronDown, QrCode, Loader2 } from "lucide-react";
+import {
+  X,
+  Camera,
+  Upload,
+  ChevronDown,
+  QrCode,
+  Loader2,
+  Truck,
+} from "lucide-react";
 import { useImageUploader } from "@/lib/hooks/useImageUploader";
 import { useBranches } from "@/lib/hooks/useBranches";
 import { useInvoicesForPacking } from "@/lib/hooks/useInvoices";
 import { useConsignmentsForPacking } from "@/lib/hooks/useConsignments";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
-import { uploadPackingLoadingImages } from "@/lib/hooks/usePackingLoadings";
+import {
+  uploadPackingLoadingImages,
+  useLoadingVehicleOptions,
+} from "@/lib/hooks/usePackingLoadings";
+import { vehicleText } from "@/lib/internal-finance/vehicle-constants";
 import { QrUploadModal } from "@/components/shared/QrUploadModal";
 import { DocumentScanner } from "@/components/shared/DocumentScanner";
 import { useBranchStore } from "@/lib/store/branch";
@@ -18,6 +30,11 @@ import { ColdCargoSelectionWarning } from "@/components/shared/ColdCargoBadge";
 import type { ColdCargoItem } from "@/lib/types/cold-cargo-warning";
 import type { InvoicePaymentNote } from "@/lib/types/invoice";
 import { CashNoteBadge } from "@/components/packing-slips/CashNoteBadge";
+import {
+  carrierLine,
+  type CarrierBrief,
+  type DeliveryMode,
+} from "@/lib/carriers/deliveryChoice";
 
 interface PackingLoadingFormProps {
   packingLoading?: PackingLoading;
@@ -26,6 +43,40 @@ interface PackingLoadingFormProps {
   preselectedInvoiceIds?: number[];
   preselectedBranchId?: number | null;
   enableDocumentQrScanner?: boolean;
+}
+
+type DocKind = "invoice" | "consignment";
+const docKey = (kind: DocKind, id: number) => `${kind}:${id}`;
+
+type CarrierDoc = {
+  deliveryMode?: DeliveryMode | null;
+  deliveryCarrier?: CarrierBrief | null;
+};
+/** Chành của chứng từ giao tới chành (null = giao tận nơi / chứng từ cũ chưa chọn) */
+const carrierOf = (d: CarrierDoc) =>
+  d.deliveryMode === "carrier" ? (d.deliveryCarrier ?? null) : null;
+const carrierTitle = (d: CarrierDoc) => {
+  const c = carrierOf(d);
+  return c
+    ? `Giao tới chành ${c.code} — ${carrierLine(c)}${c.destinationArea ? ` (đi ${c.destinationArea})` : ""}`
+    : undefined;
+};
+
+/** Dòng chành dưới tên khách: mã · tên · bến bãi · địa chỉ nhận · tuyến */
+function CarrierLine({ doc }: { doc: CarrierDoc }) {
+  const c = carrierOf(doc);
+  if (!c) return null;
+  return (
+    <div
+      className="flex items-center gap-1 text-xs text-amber-700 min-w-0"
+      title={carrierTitle(doc)}>
+      <Truck className="w-3.5 h-3.5 shrink-0" aria-hidden />
+      <span className="truncate">
+        Chành {c.code} · {carrierLine(c)}
+        {c.destinationArea ? ` · đi ${c.destinationArea}` : ""}
+      </span>
+    </div>
+  );
 }
 
 export function PackingLoadingForm({
@@ -48,9 +99,43 @@ export function PackingLoadingForm({
   const [loadingById, setLoadingById] = useState(
     packingLoading?.loadingById || 0
   );
-  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<number[]>(
-    packingLoading?.invoices?.map((i) => i.invoiceId) || preselectedInvoiceIds
+  const [vehicleId, setVehicleId] = useState(packingLoading?.vehicleId || 0);
+  const vehicleOptions = useLoadingVehicleOptions(branchId);
+  // Đổi chi nhánh → bỏ xe không thuộc chi nhánh mới
+  useEffect(() => {
+    if (
+      vehicleId &&
+      vehicleOptions.data &&
+      !vehicleOptions.data.some((v) => v.id === vehicleId)
+    )
+      setVehicleId(0);
+  }, [vehicleId, vehicleOptions.data]);
+  // 1 phiếu loading chứa được cả hóa đơn lẫn phiếu ký gửi → khoá chọn `${kind}:${id}` (id 2 bảng có thể trùng)
+  const [selectedKeys, setSelectedKeys] = useState<string[]>(() =>
+    packingLoading?.invoices?.length
+      ? packingLoading.invoices.map((i) =>
+          i.consignmentId
+            ? docKey("consignment", i.consignmentId)
+            : docKey("invoice", i.invoiceId ?? 0)
+        )
+      : preselectedInvoiceIds.map((id) => docKey("invoice", id))
   );
+  // Phiếu ký gửi đã xuất kho lúc tạo loading → không thêm / bớt khi sửa phiếu
+  const lockedKeys = useMemo(
+    () =>
+      new Set(
+        (packingLoading?.invoices ?? [])
+          .filter((i) => i.consignmentId)
+          .map((i) => docKey("consignment", i.consignmentId!))
+      ),
+    [packingLoading]
+  );
+  // Ảnh phiếu chỉ có ký gửi → folder ky-gui (như trước); có hóa đơn → loading
+  const imageFolder =
+    selectedKeys.length > 0 &&
+    selectedKeys.every((k) => k.startsWith("consignment:"))
+      ? "ky-gui"
+      : "loading";
 
   useEffect(() => {
     if (
@@ -70,14 +155,8 @@ export function PackingLoadingForm({
     preselectedBranchId,
   ]);
 
-  // Loại chứng từ để loading: hóa đơn hoặc phiếu ký gửi.
-  const [docType, setDocType] = useState<"invoice" | "consignment">(
-    packingLoading?.invoices?.some((i: any) => i.consignmentId)
-      ? "consignment"
-      : "invoice"
-  );
-
   type InvoiceLite = {
+    kind: DocKind;
     id: number;
     code: string;
     grandTotal: number;
@@ -89,20 +168,40 @@ export function PackingLoadingForm({
     coldItemCount?: number;
     coldItems?: ColdCargoItem[];
     paymentNote?: InvoicePaymentNote | null;
+    /** Giao tới chành → hiện chành dưới tên khách */
+    deliveryMode?: DeliveryMode | null;
+    deliveryCarrier?: CarrierBrief | null;
   };
   const [selectedInvoiceCache, setSelectedInvoiceCache] = useState<
-    Record<number, InvoiceLite>
+    Record<string, InvoiceLite>
   >(() => {
-    const init: Record<number, InvoiceLite> = {};
-    packingLoading?.invoices?.forEach((i: any) => {
-      if (i.invoice) {
-        init[i.invoiceId] = {
+    const init: Record<string, InvoiceLite> = {};
+    packingLoading?.invoices?.forEach((i) => {
+      // Chứng từ trong phiếu luôn cùng chi nhánh phiếu
+      const branchId = packingLoading.branchId ?? null;
+      if (i.consignment) {
+        init[docKey("consignment", i.consignment.id)] = {
+          kind: "consignment",
+          id: i.consignment.id,
+          code: i.consignment.code,
+          grandTotal: i.consignment.grandTotal,
+          branchId,
+          purchaseDate: i.consignment.consignDate,
+          customer: i.consignment.customer ?? null,
+          deliveryMode: i.consignment.deliveryMode ?? null,
+          deliveryCarrier: i.consignment.deliveryCarrier ?? null,
+        };
+      } else if (i.invoice) {
+        init[docKey("invoice", i.invoice.id)] = {
+          kind: "invoice",
           id: i.invoice.id,
           code: i.invoice.code,
           grandTotal: i.invoice.grandTotal,
-          branchId: i.invoice.branchId ?? null,
+          branchId,
           purchaseDate: i.invoice.purchaseDate ?? null,
           customer: i.invoice.customer ?? null,
+          deliveryMode: i.invoice.deliveryMode ?? null,
+          deliveryCarrier: i.invoice.deliveryCarrier ?? null,
         };
       }
     });
@@ -129,11 +228,7 @@ export function PackingLoadingForm({
     removeImage,
   } = useImageUploader(
     // Ảnh ký gửi lưu sang folder ky-gui riêng, không lẫn với báo đơn hóa đơn.
-    (files) =>
-      uploadPackingLoadingImages(
-        files,
-        docType === "consignment" ? "ky-gui" : "loading"
-      ),
+    (files) => uploadPackingLoadingImages(files, imageFolder),
     packingLoading?.images?.map((img) => img.imageUrl) || []
   );
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -147,6 +242,7 @@ export function PackingLoadingForm({
   };
 
   const addScannedDocument = (document: {
+    kind: DocKind;
     id: number;
     code: string;
     grandTotal: number;
@@ -158,8 +254,9 @@ export function PackingLoadingForm({
     coldItems?: ColdCargoItem[];
     paymentNote?: InvoicePaymentNote | null;
   }) => {
-    setSelectedInvoiceCache((prev) => ({ ...prev, [document.id]: document }));
-    setSelectedInvoiceIds((prev) => [...prev, document.id]);
+    const key = docKey(document.kind, document.id);
+    setSelectedInvoiceCache((prev) => ({ ...prev, [key]: document }));
+    setSelectedKeys((prev) => [...prev, key]);
     setInvoiceSearch("");
   };
 
@@ -186,7 +283,6 @@ export function PackingLoadingForm({
       excludeDelivered: true,
       packingType: "loading",
     },
-    docType === "invoice",
   );
 
   const { data: consignmentsData } = useConsignmentsForPacking(
@@ -195,13 +291,19 @@ export function PackingLoadingForm({
       pageSize: 100,
       search: debouncedInvoiceSearch || undefined,
     },
-    docType === "consignment",
   );
 
-  const availableInvoices =
-    docType === "consignment"
-      ? (consignmentsData?.data as any[]) || []
-      : invoicesData?.data || [];
+  const availableInvoices: InvoiceLite[] = [
+    ...(invoicesData?.data || []).map((inv) => ({
+      ...inv,
+      kind: "invoice" as const,
+    })),
+    ...((consignmentsData?.data as any[]) || []).map((c) => ({
+      ...c,
+      kind: "consignment" as const,
+      purchaseDate: c.consignDate ?? null,
+    })),
+  ];
   const selectedBranch = branches?.find((b) => b.id === branchId);
   const selectedLoadingBy = users?.find((u) => u.id === loadingById);
   const activeBranches = useMemo(
@@ -241,16 +343,29 @@ export function PackingLoadingForm({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const toggleInvoice = (invoiceId: number) => {
-    if (selectedInvoiceIds.includes(invoiceId)) {
-      setSelectedInvoiceIds(
-        selectedInvoiceIds.filter((id) => id !== invoiceId)
-      );
+  const toggleInvoice = (key: string) => {
+    if (selectedKeys.includes(key)) {
+      if (lockedKeys.has(key)) {
+        toast.error(
+          "Phiếu ký gửi đã xuất kho khi tạo loading, không bỏ được khi sửa"
+        );
+        return;
+      }
+      setSelectedKeys(selectedKeys.filter((k) => k !== key));
       setInvoiceSearch("");
     } else {
-      const invoice = availableInvoices.find((inv) => inv.id === invoiceId);
+      const invoice = availableInvoices.find(
+        (inv) => docKey(inv.kind, inv.id) === key
+      );
       if (invoice) {
+        if (packingLoading && invoice.kind === "consignment") {
+          toast.error(
+            "Không thêm phiếu ký gửi khi sửa loading — tạo phiếu loading mới"
+          );
+          return;
+        }
         const cached: InvoiceLite = {
+          kind: invoice.kind,
           id: invoice.id,
           code: invoice.code,
           grandTotal: invoice.grandTotal,
@@ -262,26 +377,28 @@ export function PackingLoadingForm({
           coldItemCount: invoice.coldItemCount,
           coldItems: invoice.coldItems,
           paymentNote: invoice.paymentNote ?? null,
+          deliveryMode: invoice.deliveryMode ?? null,
+          deliveryCarrier: invoice.deliveryCarrier ?? null,
         };
-        if (selectedInvoiceIds.length === 0) {
+        if (selectedKeys.length === 0) {
           setBranchId(invoice.branchId || 0);
           setSelectedInvoiceCache((prev) => ({
             ...prev,
-            [invoiceId]: cached,
+            [key]: cached,
           }));
-          setSelectedInvoiceIds([...selectedInvoiceIds, invoiceId]);
+          setSelectedKeys([...selectedKeys, key]);
           setInvoiceSearch("");
         } else {
-          const firstInvoice = selectedInvoiceCache[selectedInvoiceIds[0]];
+          const firstInvoice = selectedInvoiceCache[selectedKeys[0]];
           if (firstInvoice?.branchId !== invoice.branchId) {
-            toast.error("Chỉ được chọn hóa đơn cùng chi nhánh");
+            toast.error("Chỉ được chọn chứng từ cùng chi nhánh");
             return;
           }
           setSelectedInvoiceCache((prev) => ({
             ...prev,
-            [invoiceId]: cached,
+            [key]: cached,
           }));
-          setSelectedInvoiceIds([...selectedInvoiceIds, invoiceId]);
+          setSelectedKeys([...selectedKeys, key]);
           setInvoiceSearch("");
         }
       }
@@ -292,7 +409,7 @@ export function PackingLoadingForm({
   const [isSaving, setIsSaving] = useState(false);
 
   const resetForNextSlip = () => {
-    setSelectedInvoiceIds([]);
+    setSelectedKeys([]);
     setSelectedInvoiceCache({});
     setNumberOfPackages(0);
     setNote("");
@@ -320,12 +437,13 @@ export function PackingLoadingForm({
       return;
     }
 
-    if (selectedInvoiceIds.length === 0) {
-      toast.error(
-        docType === "consignment"
-          ? "Vui lòng chọn ít nhất 1 phiếu ký gửi"
-          : "Vui lòng chọn ít nhất 1 hóa đơn"
-      );
+    if (!vehicleId) {
+      toast.error("Vui lòng chọn xe");
+      return;
+    }
+
+    if (selectedKeys.length === 0) {
+      toast.error("Vui lòng chọn ít nhất 1 hóa đơn hoặc phiếu ký gửi");
       return;
     }
 
@@ -334,12 +452,16 @@ export function PackingLoadingForm({
       return;
     }
 
+    const idsOf = (kind: DocKind) =>
+      selectedKeys
+        .filter((k) => k.startsWith(`${kind}:`))
+        .map((k) => Number(k.slice(kind.length + 1)));
     const data = {
       branchId,
-      ...(docType === "consignment"
-        ? { consignmentIds: selectedInvoiceIds }
-        : { invoiceIds: selectedInvoiceIds }),
+      invoiceIds: idsOf("invoice"),
+      consignmentIds: idsOf("consignment"),
       loadingById,
+      vehicleId,
       numberOfPackages,
       note,
       imageUrls: images,
@@ -358,8 +480,8 @@ export function PackingLoadingForm({
     }
   };
 
-  const selectedInvoices = selectedInvoiceIds
-    .map((id) => selectedInvoiceCache[id])
+  const selectedInvoices = selectedKeys
+    .map((key) => selectedInvoiceCache[key])
     .filter(Boolean);
 
   // Server đã filter theo search; client không cần filter lại
@@ -398,27 +520,6 @@ export function PackingLoadingForm({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="space-y-4">
-            <div className="flex gap-2">
-              {(["invoice", "consignment"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    if (t === docType) return;
-                    setDocType(t);
-                    setSelectedInvoiceIds([]);
-                    setSelectedInvoiceCache({});
-                    setInvoiceSearch("");
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${
-                    docType === t
-                      ? "bg-brand text-white border-brand"
-                      : "bg-white text-gray-600 hover:bg-gray-50"
-                  }`}>
-                  {t === "invoice" ? "Hóa đơn" : "Phiếu ký gửi"}
-                </button>
-              ))}
-            </div>
             <div ref={loadingByDropdownRef} className="relative">
               <label className="block text-sm font-medium mb-2">
                 Người loading <span className="text-red-500">*</span>
@@ -500,9 +601,9 @@ export function PackingLoadingForm({
                       <div
                         key={branch.id}
                         onClick={() => {
-                          if (selectedInvoiceIds.length > 0) {
+                          if (selectedKeys.length > 0) {
                             toast.error(
-                              "Không thể đổi chi nhánh khi đã chọn hóa đơn"
+                              "Không thể đổi chi nhánh khi đã chọn chứng từ"
                             );
                             return;
                           }
@@ -520,9 +621,49 @@ export function PackingLoadingForm({
               </div>
             </div>
 
+            <div>
+              <label
+                htmlFor="loadingVehicle"
+                className="block text-sm font-medium mb-2">
+                Xe <span className="text-red-500">*</span>
+              </label>
+              <select
+                id="loadingVehicle"
+                value={vehicleId || ""}
+                onChange={(e) => setVehicleId(Number(e.target.value) || 0)}
+                disabled={!branchId || vehicleOptions.isLoading}
+                className="w-full border rounded px-3 py-3 sm:py-2 text-base sm:text-sm bg-white disabled:bg-gray-50 disabled:text-gray-400">
+                <option value="">
+                  {!branchId
+                    ? "Chọn chi nhánh trước"
+                    : vehicleOptions.isLoading
+                      ? "Đang tải danh sách xe…"
+                      : "Chọn xe"}
+                </option>
+                {vehicleOptions.data?.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {vehicleText(v)}
+                  </option>
+                ))}
+              </select>
+              {branchId > 0 &&
+                (vehicleOptions.error ? (
+                  <p className="mt-1 text-xs text-red-600">
+                    {(vehicleOptions.error as Error).message}
+                  </p>
+                ) : (
+                  vehicleOptions.data?.length === 0 && (
+                    <p className="mt-1 text-xs text-red-600">
+                      Chi nhánh này chưa có xe đang dùng (thêm ở Tài chính → Xe
+                      cộ → Danh sách xe).
+                    </p>
+                  )
+                ))}
+            </div>
+
             <div ref={invoiceDropdownRef} className="relative">
               <label className="block text-sm font-medium mb-2">
-                <span>{docType === "consignment" ? "Phiếu ký gửi" : "Hóa đơn"} <span className="text-red-500">*</span></span>
+                <span>Hóa đơn / Phiếu ký gửi <span className="text-red-500">*</span></span>
                 {enableDocumentQrScanner && branchId > 0 && (
                   <button type="button" onClick={() => setShowDocumentScanner(true)} className="ml-2 inline-flex items-center gap-1 text-brand text-xs">
                     <QrCode className="w-4 h-4" /> Quét QR
@@ -532,33 +673,47 @@ export function PackingLoadingForm({
               <div
                 className="w-full border rounded px-3 py-2 min-h-[42px] cursor-text flex flex-wrap gap-2 items-center"
                 onClick={() => setShowInvoiceDropdown(true)}>
-                {selectedInvoices.map((invoice) => (
-                  <span
-                    key={invoice.id}
-                    className="inline-flex items-center gap-1 bg-brand-soft text-brand-dark px-2 py-1 rounded text-sm">
-                    {invoice.code}
-                    <CashNoteBadge
-                      note={invoice.paymentNote}
-                      className="ml-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleInvoice(invoice.id);
-                      }}
-                      className="hover:bg-brand-soft rounded-full w-4 h-4 flex items-center justify-center">
-                      ×
-                    </button>
-                  </span>
-                ))}
+                {selectedInvoices.map((invoice) => {
+                  const key = docKey(invoice.kind, invoice.id);
+                  return (
+                    <span
+                      key={key}
+                      title={carrierTitle(invoice)}
+                      className="inline-flex items-center gap-1 bg-brand-soft text-brand-dark px-2 py-1 rounded text-sm">
+                      {invoice.code}
+                      {carrierOf(invoice) && (
+                        <Truck
+                          className="w-3.5 h-3.5 text-amber-700"
+                          aria-label="Giao tới chành"
+                        />
+                      )}
+                      <CashNoteBadge
+                        note={invoice.paymentNote}
+                        className="ml-1"
+                      />
+                      {!lockedKeys.has(key) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleInvoice(key);
+                          }}
+                          className="hover:bg-brand-soft rounded-full w-4 h-4 flex items-center justify-center">
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
                 <input
                   type="text"
                   value={invoiceSearch}
                   onChange={(e) => setInvoiceSearch(e.target.value)}
                   onFocus={() => setShowInvoiceDropdown(true)}
                   placeholder={
-                    selectedInvoices.length === 0 ? "Chọn hóa đơn" : ""
+                    selectedInvoices.length === 0
+                      ? "Chọn hóa đơn / phiếu ký gửi"
+                      : ""
                   }
                   className="flex-1 outline-none min-w-[120px] bg-transparent"
                 />
@@ -568,14 +723,35 @@ export function PackingLoadingForm({
                 <div className="absolute z-50 left-0 right-0 mt-1 bg-white border rounded-lg shadow-lg max-h-[300px] overflow-y-auto">
                   {filteredInvoices.length > 0 ? (
                     <div className="p-2">
-                      {filteredInvoices.map((invoice) => (
+                      {filteredInvoices.map((invoice, idx) => {
+                        const key = docKey(invoice.kind, invoice.id);
+                        const groupStart =
+                          idx === 0 ||
+                          filteredInvoices[idx - 1].kind !== invoice.kind;
+                        return (
+                        <div key={key}>
+                        {groupStart && (
+                          <div className="px-3 pt-2 pb-1 text-xs font-semibold uppercase text-gray-400">
+                            {invoice.kind === "invoice"
+                              ? "Hóa đơn"
+                              : "Phiếu ký gửi"}
+                            {invoice.kind === "consignment" &&
+                              packingLoading &&
+                              " — không thêm khi sửa loading"}
+                          </div>
+                        )}
                         <label
-                          key={invoice.id}
                           className="flex items-center gap-3 px-3 py-2 rounded hover:bg-gray-50 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={selectedInvoiceIds.includes(invoice.id)}
-                            onChange={() => toggleInvoice(invoice.id)}
+                            checked={selectedKeys.includes(key)}
+                            disabled={
+                              lockedKeys.has(key) ||
+                              (!!packingLoading &&
+                                invoice.kind === "consignment" &&
+                                !selectedKeys.includes(key))
+                            }
+                            onChange={() => toggleInvoice(key)}
                             className="cursor-pointer"
                           />
                           <div className="flex-1 min-w-0">
@@ -585,6 +761,7 @@ export function PackingLoadingForm({
                             <div className="text-xs text-gray-500 truncate">
                               {invoice.customer?.name}
                             </div>
+                            <CarrierLine doc={invoice} />
                             {typeof invoice.packingCount === "number" && (
                               <div className="text-xs text-gray-400">
                                 Đã loading {invoice.packingCount} lần
@@ -593,11 +770,13 @@ export function PackingLoadingForm({
                             <CashNoteBadge note={invoice.paymentNote} />
                           </div>
                         </label>
-                      ))}
+                        </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="p-4 text-center text-gray-500 text-sm">
-                      Không tìm thấy hóa đơn
+                      Không tìm thấy hóa đơn / phiếu ký gửi
                     </div>
                   )}
                 </div>
@@ -781,9 +960,9 @@ export function PackingLoadingForm({
       {enableDocumentQrScanner && showDocumentScanner && branchId > 0 && (
         <DocumentScanner
           branchId={branchId}
-          documentType={docType}
+          documentType="any"
           packingType="packing-loading"
-          selectedIds={selectedInvoiceIds}
+          selectedIds={selectedKeys}
           onDocument={addScannedDocument}
           onClose={() => setShowDocumentScanner(false)}
         />
@@ -791,7 +970,7 @@ export function PackingLoadingForm({
 
       {showQrModal && (
         <QrUploadModal
-          subfolder={docType === "consignment" ? "ky-gui" : "loading"}
+          subfolder={imageFolder}
           onUploaded={handleQrUploaded}
           onClose={() => setShowQrModal(false)}
         />

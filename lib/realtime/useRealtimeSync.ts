@@ -5,6 +5,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import { io, type Socket } from "socket.io-client";
 import { useAuthStore } from "@/lib/store/auth";
 import { endSession, refreshAccessToken } from "@/lib/auth/session";
+import { TRIP_KEY, VT_KEY, tripDetailKey } from "@/lib/hooks/useVehicleTracking";
+import type { VehiclePosition, VehiclePositionsEvent } from "@/lib/types/vehicleTracking";
 
 const REVOKE_MESSAGES: Record<string, string> = {
   permission: "Quyền của bạn đã được thay đổi. Vui lòng đăng nhập lại.",
@@ -26,6 +28,14 @@ const ORDER_QUERY_KEYS = [
   ["orders-pending-summary"],
   ["orders-pending-by-product"],
 ] as const;
+
+/** Ghép vị trí mới (socket `vehicle.positions`) vào cache vị trí theo xe, chỉ cache đã có. */
+const mergePositions = (old: VehiclePosition[], incoming: VehiclePosition[]) => {
+  const byId = new Map(old.map((p) => [p.vehicleId, p]));
+  // Gộp trường (phòng payload gọn chỉ có toạ độ/tốc độ)
+  for (const p of incoming) byId.set(p.vehicleId, { ...byId.get(p.vehicleId), ...p });
+  return [...byId.values()];
+};
 
 /**
  * URL socket = NEXT_PUBLIC_SOCKET_URL, hoặc origin của NEXT_PUBLIC_API_URL
@@ -116,7 +126,11 @@ export function useRealtimeSync() {
     socket.on("connect", () => {
       console.info("[realtime] Đã kết nối");
       // Kết nối lại (sau deploy/mất mạng/điện thoại ngủ) → bắt kịp thay đổi bị lỡ.
-      if (hasConnected) scheduleInvalidate();
+      if (hasConnected) {
+        scheduleInvalidate();
+        queryClient.invalidateQueries({ queryKey: [VT_KEY, "positions"] });
+        queryClient.invalidateQueries({ queryKey: [TRIP_KEY] });
+      }
       hasConnected = true;
     });
     socket.on("disconnect", (reason) => {
@@ -129,6 +143,32 @@ export function useRealtimeSync() {
     });
     socket.on("order.changed", scheduleInvalidate);
 
+    // Tracking: vị trí xe → ghi thẳng cache (key [VT_KEY, "positions", branchId|null])
+    socket.on("vehicle.positions", (evt: VehiclePositionsEvent) => {
+      if (!evt?.positions?.length) return;
+      for (const [key, data] of queryClient.getQueriesData<VehiclePosition[]>({
+        queryKey: [VT_KEY, "positions"],
+      })) {
+        if (!data) continue;
+        const branch = key[2] as number | null;
+        const incoming = branch == null ? evt.positions : evt.positions.filter((p) => p.branchId === branch);
+        if (incoming.length) queryClient.setQueryData(key, mergePositions(data, incoming));
+      }
+    });
+    // Chuyến đổi (lập kế hoạch xong, tới điểm, trễ…) → làm mới danh sách + chi tiết, gom 400ms
+    const changedTrips = new Set<number>();
+    let tripTimer: ReturnType<typeof setTimeout> | null = null;
+    socket.on("delivery_trip.changed", (evt: { tripId: number; branchId: number }) => {
+      if (evt?.tripId) changedTrips.add(evt.tripId);
+      if (tripTimer) clearTimeout(tripTimer);
+      tripTimer = setTimeout(() => {
+        tripTimer = null;
+        queryClient.invalidateQueries({ queryKey: [TRIP_KEY, "list"] });
+        for (const id of changedTrips) queryClient.invalidateQueries({ queryKey: tripDetailKey(id) });
+        changedTrips.clear();
+      }, INVALIDATE_DEBOUNCE_MS);
+    });
+
     // Điện thoại mở lại app/tab → kết nối lại ngay, không chờ backoff.
     const onVisible = () => {
       if (document.visibilityState === "visible" && !socket.connected) {
@@ -140,6 +180,7 @@ export function useRealtimeSync() {
     return () => {
       if (timer) clearTimeout(timer);
       if (retryTimer) clearTimeout(retryTimer);
+      if (tripTimer) clearTimeout(tripTimer);
       document.removeEventListener("visibilitychange", onVisible);
       socket.off();
       socket.disconnect();

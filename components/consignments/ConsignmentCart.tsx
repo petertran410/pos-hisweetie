@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DeliveryAddressDropdown } from "@/components/pos/DeliveryAddressDropdown";
+import { DeliveryCarrierSelect } from "@/components/pos/DeliveryCarrierSelect";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { UnitPicker } from "@/components/pos/UnitPicker";
 import { formatNumberInput, parseNumberInput } from "@/lib/utils";
@@ -39,6 +40,8 @@ interface ConsignmentCartProps {
   onShippingFeeChange: (shippingFee: number) => void;
   deliveryInfo: DeliveryInfo;
   onDeliveryInfoChange: (info: DeliveryInfo) => void;
+  /** Chi nhánh của phiếu (sửa phiếu) — lọc chành; mặc định chi nhánh đang chọn */
+  branchId?: number;
   onSelectAddress?: (address: any) => void;
   selectedAddressId?: number | null;
   soldById: number | null;
@@ -206,6 +209,7 @@ export function ConsignmentCart({
   onShippingFeeChange,
   deliveryInfo,
   onDeliveryInfoChange,
+  branchId,
   onSelectAddress,
   selectedAddressId,
   soldById,
@@ -420,6 +424,15 @@ export function ConsignmentCart({
                   onSelect={(addr) => onSelectAddress?.(addr)}
                 />
               )}
+
+            <DeliveryCarrierSelect
+              customerId={selectedCustomer.id ?? null}
+              branchId={branchId ?? selectedBranch?.id}
+              value={deliveryInfo.choice}
+              onChange={(choice) =>
+                onDeliveryInfoChange({ ...deliveryInfo, choice })
+              }
+            />
 
             <div className="border rounded-xl shadow-sm p-2 lg:p-3 space-y-1.5 lg:space-y-2">
               <div className="flex items-center gap-1.5">

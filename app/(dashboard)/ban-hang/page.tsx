@@ -77,6 +77,11 @@ import { LoadingButton } from "@/components/ui/LoadingButton";
 import Swal from "sweetalert2";
 import { escapeHtml } from "@/lib/utils/html-safety";
 import {
+  deliveryChoiceFromDoc,
+  deliveryChoicePayload,
+  type DeliveryChoice,
+} from "@/lib/carriers/deliveryChoice";
+import {
   getConversionValue,
   normalizeQuantityUnit,
   supportsCartonUnit,
@@ -169,6 +174,8 @@ export interface DeliveryInfo {
   width: number;
   height: number;
   noteForDriver: string;
+  /** Giao chành / giao trực tiếp (đơn hàng, hoá đơn) */
+  choice?: DeliveryChoice;
 }
 
 type TabType = "order" | "invoice" | "consignment";
@@ -2196,6 +2203,8 @@ export default function BanHangPage() {
           width: Number(existingOrder.delivery?.width) || 10,
           height: Number(existingOrder.delivery?.height) || 10,
           noteForDriver: existingOrder.delivery?.noteForDriver || "",
+          // Hoá đơn tạo từ đơn kế thừa lựa chọn giao hàng của đơn
+          choice: deliveryChoiceFromDoc(existingOrder),
         },
         sourceOrderId: existingOrder.id,
         sourceOrder: existingOrder,
@@ -2265,7 +2274,13 @@ export default function BanHangPage() {
         : getLatestPaymentNote(existingOrder.paymentNotes).amount,
       soldById: existingOrder.soldById ?? null,
       deliveryInfo: restoredState
-        ? restoredState.deliveryInfo
+        ? {
+            ...restoredState.deliveryInfo,
+            // Bản nháp lưu trước khi có lựa chọn giao → lấy lựa chọn trên đơn
+            choice:
+              restoredState.deliveryInfo?.choice ??
+              deliveryChoiceFromDoc(existingOrder),
+          }
         : {
             receiver: existingOrder.delivery?.receiver || "",
             contactNumber: existingOrder.delivery?.contactNumber || "",
@@ -2278,6 +2293,7 @@ export default function BanHangPage() {
             width: Number(existingOrder.delivery?.width) || 10,
             height: Number(existingOrder.delivery?.height) || 10,
             noteForDriver: existingOrder.delivery?.noteForDriver || "",
+            choice: deliveryChoiceFromDoc(existingOrder),
           },
       selectedAddressId:
         restoredState?.selectedAddressId != null
@@ -2435,9 +2451,15 @@ export default function BanHangPage() {
         : getLatestPaymentNote(existingInvoice.paymentNotes).amount,
       soldById: existingInvoice.soldById ?? null,
       deliveryInfo: restoredState
-        ? restoredState.deliveryInfo
+        ? {
+            ...restoredState.deliveryInfo,
+            choice:
+              restoredState.deliveryInfo?.choice ??
+              deliveryChoiceFromDoc(existingInvoice),
+          }
         : existingInvoice.delivery
           ? {
+              choice: deliveryChoiceFromDoc(existingInvoice),
               receiver: existingInvoice.delivery.receiver || "",
               contactNumber: existingInvoice.delivery.contactNumber || "",
               detailAddress: existingInvoice.delivery.address || "",
@@ -2451,6 +2473,7 @@ export default function BanHangPage() {
               noteForDriver: existingInvoice.delivery.noteForDriver || "",
             }
           : {
+              choice: deliveryChoiceFromDoc(existingInvoice),
               receiver: "",
               contactNumber: "",
               detailAddress: "",
@@ -2603,9 +2626,15 @@ export default function BanHangPage() {
       paymentNoteAmount: null,
       soldById: existingConsignment.soldById ?? null,
       deliveryInfo: restoredState
-        ? restoredState.deliveryInfo
+        ? {
+            ...restoredState.deliveryInfo,
+            choice:
+              restoredState.deliveryInfo?.choice ??
+              deliveryChoiceFromDoc(existingConsignment),
+          }
         : existingConsignment.delivery
           ? {
+              choice: deliveryChoiceFromDoc(existingConsignment),
               receiver: existingConsignment.delivery.receiver || "",
               contactNumber: existingConsignment.delivery.contactNumber || "",
               detailAddress: existingConsignment.delivery.address || "",
@@ -2619,6 +2648,7 @@ export default function BanHangPage() {
               noteForDriver: existingConsignment.delivery.noteForDriver || "",
             }
           : {
+              choice: deliveryChoiceFromDoc(existingConsignment),
               receiver: "",
               contactNumber: "",
               detailAddress: "",
@@ -3319,6 +3349,7 @@ export default function BanHangPage() {
 
         const result = await createPosInvoiceFromOrder.mutateAsync({
           orderId: activeTab.sourceOrderId,
+          ...deliveryChoicePayload(activeTab.deliveryInfo.choice),
           additionalPayment: actualPayment,
           payments: payments,
           paymentNoteType: activeTab.paymentNoteType ?? undefined,
@@ -3959,6 +3990,7 @@ export default function BanHangPage() {
             activeTab.cumulativeGiftSelections,
             activeTab.enabledCumulativePromoIds
           ),
+          ...deliveryChoicePayload(activeTab.deliveryInfo.choice),
           delivery: {
             receiver: activeTab.deliveryInfo.receiver,
             contactNumber: activeTab.deliveryInfo.contactNumber,
@@ -4192,6 +4224,7 @@ export default function BanHangPage() {
               : {}),
           };
         }),
+        ...deliveryChoicePayload(activeTab.deliveryInfo.choice),
         delivery: {
           receiver: activeTab.deliveryInfo.receiver,
           contactNumber: activeTab.deliveryInfo.contactNumber,
@@ -4304,6 +4337,7 @@ export default function BanHangPage() {
             ...getLineVatUnitPrice(item),
             note: item.note,
           })),
+        ...deliveryChoicePayload(activeTab.deliveryInfo.choice),
         delivery: {
           receiver: activeTab.deliveryInfo.receiver,
           contactNumber: activeTab.deliveryInfo.contactNumber,
@@ -4423,6 +4457,11 @@ export default function BanHangPage() {
       shippingFee: normalizeShippingFee(activeTab.shippingFee),
       priceBookId: activeTab.selectedPriceBookId ?? 0,
     };
+    // Giao chành / giao trực tiếp
+    Object.assign(
+      documentData,
+      deliveryChoicePayload(activeTab.deliveryInfo.choice)
+    );
 
     if (activeTab.type === "order") {
       documentData.orderDate = new Date().toISOString();

@@ -59,6 +59,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   settings: "Cài đặt hệ thống",
   smax_chat: "Chat Zalo (Smax)",
   message_intel: "Phân tích tin nhắn (AI)",
+  vehicle_tracking: "Tracking xe (giám sát hành trình)",
   leads: "Lead",
   return_orders_price: "Giá nhập lại trả hàng",
   return_orders_total_prices: "Tổng tiền hàng trả hàng",

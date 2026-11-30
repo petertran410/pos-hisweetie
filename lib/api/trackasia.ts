@@ -6,15 +6,18 @@
  *
  * - Dùng `new_admin=true` để trả địa chỉ theo địa giới hành chính mới (sau sáp nhập),
  *   khớp với dữ liệu Tỉnh/Phường mới trong public/data/.
- * - Key đọc từ NEXT_PUBLIC_TRACKASIA_API_KEY (key phía client, như Google Maps key),
- *   fallback "public_key" để vẫn chạy được khi chưa cấu hình.
+ * - Key đọc từ NEXT_PUBLIC_TRACKASIA_API_KEY (key phía client, như Google Maps key).
+ *   Chưa cấu hình, hoặc key chính lỗi (401 / hết quota / máy chủ / mạng) -> thử lại bằng "public_key".
  */
 
 const TRACKASIA_AUTOCOMPLETE_URL =
   "https://maps.track-asia.com/api/v2/place/autocomplete/json";
 
-const TRACKASIA_KEY =
-  process.env.NEXT_PUBLIC_TRACKASIA_API_KEY || "public_key";
+const FALLBACK_KEY = "public_key";
+const MAIN_KEY = (process.env.NEXT_PUBLIC_TRACKASIA_API_KEY || "").trim();
+/** Thứ tự thử key: key chính rồi public_key */
+const TRACKASIA_KEYS =
+  MAIN_KEY && MAIN_KEY !== FALLBACK_KEY ? [MAIN_KEY, FALLBACK_KEY] : [FALLBACK_KEY];
 
 export interface TrackAsiaTerm {
   offset: number;
@@ -51,10 +54,24 @@ export async function autocompleteAddress(
   const q = (input || "").trim();
   if (!q) return [];
 
+  for (const key of TRACKASIA_KEYS) {
+    const r = await fetchPredictions(q, key, signal);
+    if (r !== "retry") return r;
+  }
+  // Mọi key đều lỗi -> không gợi ý, người dùng vẫn nhập tay được.
+  return [];
+}
+
+/** "retry": lỗi do key / quota / máy chủ / mạng, nên thử key khác. ZERO_RESULTS -> [] (không thử lại). */
+async function fetchPredictions(
+  q: string,
+  key: string,
+  signal?: AbortSignal
+): Promise<TrackAsiaPrediction[] | "retry"> {
   const params = new URLSearchParams({
     input: q,
     size: "6",
-    key: TRACKASIA_KEY,
+    key,
     new_admin: "true",
     include_old_admin: "true",
   });
@@ -67,20 +84,21 @@ export async function autocompleteAddress(
       signal,
     });
   } catch {
-    // Lỗi mạng hoặc bị abort -> không gợi ý, người dùng vẫn nhập tay được.
-    return [];
+    // Bị abort (gõ tiếp) -> dừng; lỗi mạng -> thử key khác.
+    return signal?.aborted ? [] : "retry";
   }
 
-  if (!res.ok) return [];
+  if (!res.ok) return "retry";
 
   let json: TrackAsiaResponse;
   try {
     json = (await res.json()) as TrackAsiaResponse;
   } catch {
-    return [];
+    return "retry";
   }
 
-  if (json.status !== "OK" || !Array.isArray(json.predictions)) return [];
+  if (json.status === "ZERO_RESULTS") return [];
+  if (json.status !== "OK" || !Array.isArray(json.predictions)) return "retry";
   return json.predictions;
 }
 

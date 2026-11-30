@@ -425,6 +425,7 @@ export default function BaoDonPage() {
 
           {formType === "loading" && (
             <PackingLoadingForm
+              key={editingPackingLoading?.id ?? "new"}
               packingLoading={editingPackingLoading || undefined}
               onClose={handleCloseForm}
               onSubmit={handleLoadingSubmit}
