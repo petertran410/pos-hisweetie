@@ -15,6 +15,7 @@ import { CodeLink } from "@/components/shared/CodeLink";
 import type { PackingItemType } from "@/lib/hooks/usePackingDetail";
 import type { ColdCargoItem } from "@/lib/types/cold-cargo-warning";
 import { CashWarningBox } from "./CashWarning";
+import { vehicleText } from "@/lib/internal-finance/vehicle-constants";
 
 interface PackingDetailContentProps {
   item: any;
@@ -117,13 +118,14 @@ export function PackingDetailContent({
         <Field label="Số kiện:">{textOrDash(data.numberOfPackages)}</Field>
         <Field label="Chi nhánh:">{textOrDash(data.branch?.name)}</Field>
         {type === "loading" ? (
-          <Field label="Người loading:">
-            {textOrDash(data.loadingBy?.name)}
-          </Field>
+          <>
+            <Field label="Người loading:">
+              {textOrDash(data.loadingBy?.name)}
+            </Field>
+            <Field label="Xe:">{textOrDash(vehicleText(data.vehicle))}</Field>
+          </>
         ) : null}
-        <Field
-          label="Ghi chú:"
-          className={type === "loading" || compact ? "" : "col-span-2"}>
+        <Field label="Ghi chú:" className={compact ? "" : "col-span-2"}>
           {textOrDash(data.note)}
         </Field>
       </div>

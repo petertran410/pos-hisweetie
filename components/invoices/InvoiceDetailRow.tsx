@@ -51,6 +51,7 @@ import {
 import { useCan, useIsAdmin } from "@/lib/hooks/useCan";
 import { useInvoiceCashPackingLock } from "@/lib/hooks/useInvoiceCashPackingLock";
 import { findAddressFromDelivery } from "@/lib/utils/customer-address";
+import { deliveryChoiceText } from "@/lib/carriers/deliveryChoice";
 import { formatMonthYear } from "@/components/ui/DatePickerInput";
 
 interface InvoiceDetailRowProps {
@@ -664,6 +665,15 @@ export function InvoiceDetailRow({
                   </div>
 
                   {/* Delivery info */}
+                  {deliveryChoiceText(invoice) && (
+                    <div className="mb-2 flex items-start gap-1.5 rounded-lg border border-gray-200 bg-white px-3 py-2 text-sm">
+                      <Truck className="mt-0.5 h-4 w-4 shrink-0 text-brand" />
+                      <span className="text-gray-500">Giao hàng:</span>
+                      <span className="min-w-0 text-gray-900">
+                        {deliveryChoiceText(invoice)}
+                      </span>
+                    </div>
+                  )}
                   {invoice.delivery && (
                     <div className="space-y-2">
                       <DeliveryInfoCard

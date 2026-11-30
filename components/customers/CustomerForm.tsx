@@ -48,6 +48,10 @@ import {
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import {
+  CustomerCarriersField,
+} from "@/components/vehicle-tracking/CustomerCarriersField";
+import type { CustomerCarrierLink } from "@/lib/carriers/deliveryChoice";
+import {
   CustomerTypeCards,
   Field,
   FOCUS_RING,
@@ -196,6 +200,12 @@ export function CustomerForm({
     code: customer?.misaEmployeeCode || "",
     name: customer?.misaEmployeeName || "",
   });
+
+  // Chành xe khách gắn (★ = mặc định khi lập đơn / hoá đơn); chỉ gửi danh sách khi người dùng đổi
+  const [carriers, setCarriers] = useState<CustomerCarrierLink[]>(
+    customer?.carrierLinks?.map((l) => ({ ...l.carrier, isDefault: l.isDefault })) ?? []
+  );
+  const [carriersTouched, setCarriersTouched] = useState(false);
 
   const [cities, setCities] = useState<City[]>([]);
   const [invoiceProvinces, setInvoiceProvinces] = useState<Province[]>([]);
@@ -505,6 +515,8 @@ export function CustomerForm({
         code: customer.misaEmployeeCode || "",
         name: customer.misaEmployeeName || "",
       });
+      if (customer.carrierLinks)
+        setCarriers(customer.carrierLinks.map((l) => ({ ...l.carrier, isDefault: l.isDefault })));
 
       if (customer.addresses && customer.addresses.length > 0) {
         setAddresses(customer.addresses);
@@ -703,6 +715,10 @@ export function CustomerForm({
       invoiceEmail: invoice.email || undefined,
       invoicePhone: invoice.phone || undefined,
       invoiceDvqhnsCode: invoice.dvqhnsCode || undefined,
+      // [] = bỏ hết chành
+      carriers: carriersTouched
+        ? carriers.map((c) => ({ carrierId: c.id, isDefault: c.isDefault }))
+        : undefined,
       ...(canLinkMisa
         ? {
             misaEmployeeId: misaEmployee.id,
@@ -1193,6 +1209,24 @@ export function CustomerForm({
                     />
                   </Field>
                 )}
+
+                <Field
+                  label={
+                    <>
+                      Chành xe
+                      <span className="ml-2 text-xs font-normal text-gray-400">
+                        ★ = chành mặc định khi lập đơn / hoá đơn
+                      </span>
+                    </>
+                  }>
+                  <CustomerCarriersField
+                    value={carriers}
+                    onChange={(v) => {
+                      setCarriers(v);
+                      setCarriersTouched(true);
+                    }}
+                  />
+                </Field>
 
                 {canLinkMisa && (
                   <div className="text-sm [&>div>button]:rounded-lg [&>div>label]:mb-1.5 [&>div>label]:text-gray-700">

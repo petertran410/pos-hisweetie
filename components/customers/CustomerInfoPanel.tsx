@@ -11,6 +11,7 @@ import {
   MapPin,
   Phone,
   Receipt,
+  Star,
   StickyNote,
 } from "lucide-react";
 import { DEBT_FORM_LABELS, describeDebtRule } from "@/lib/api/debt-tracking";
@@ -209,6 +210,45 @@ export function CustomerInfoPanel({
             <p className="text-sm text-gray-400">Chưa có địa chỉ giao hàng</p>
           )}
         </InfoCard>
+
+        {/* ── Chành xe (★ = mặc định khi lập đơn / hoá đơn) ── */}
+        {customer.carrierLinks && (
+          <InfoCard title="Chành xe">
+            {customer.carrierLinks.length ? (
+              <ul className="space-y-1.5">
+                {customer.carrierLinks.map(({ carrier, isDefault }) => (
+                  <li key={carrier.id} className="flex items-start gap-2 text-sm">
+                    <Star
+                      className={`mt-0.5 h-4 w-4 shrink-0 ${isDefault ? "text-amber-500" : "text-gray-300"}`}
+                      fill={isDefault ? "currentColor" : "none"}
+                      aria-label={isDefault ? "Chành mặc định" : undefined}
+                    />
+                    <span className="min-w-0 text-gray-700">
+                      <span className="font-medium text-gray-900">
+                        {carrier.code} · {carrier.name}
+                      </span>
+                      {carrier.destinationArea && (
+                        <span className="text-gray-500">
+                          {" "}
+                          → {carrier.destinationArea}
+                        </span>
+                      )}
+                      {(carrier.yard || carrier.pickupAddress) && (
+                        <span className="block text-xs text-gray-500">
+                          {[carrier.yard, carrier.pickupAddress]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-gray-400">Chưa gắn chành</p>
+            )}
+          </InfoCard>
+        )}
 
         {/* ── Thông tin xuất hóa đơn ── */}
         <InfoCard title="Thông tin xuất hóa đơn">

@@ -25,6 +25,7 @@ import {
 import { apiClient } from "@/lib/config/api";
 import { noteCash } from "@/lib/packing/payment-note";
 import { CashWarningBadge } from "./CashWarning";
+import { vehicleText } from "@/lib/internal-finance/vehicle-constants";
 
 const PackingDetailRow = dynamic(
   () =>
@@ -213,6 +214,14 @@ export function PackingSlipsTable({
       visible: true,
       width: "150px",
       render: (slip) => slip.branch?.name || "-",
+    },
+    {
+      key: "vehicle",
+      label: "Xe",
+      visible: true,
+      width: "170px",
+      // Chỉ phiếu loading có xe
+      render: (slip: any) => vehicleText(slip.vehicle) || "-",
     },
     {
       key: "numberOfPackages",
