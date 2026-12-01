@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useEffect, Fragment, useMemo } from "react";
-import { useCustomers, useCustomersTotals, useExportCustomers } from "@/lib/hooks/useCustomers";
+import {
+  useCustomers,
+  useCustomersTotals,
+  useExportCustomers,
+} from "@/lib/hooks/useCustomers";
 import {
   Plus,
   ChevronDown,
@@ -71,14 +75,14 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
   },
   {
     key: "createdAt",
-    label: "Ngày tạo",
+    label: "Thời gian tạo",
     visible: false,
     width: "200px",
     render: (c) => formatDateTime(c.createdAt),
   },
   {
     key: "updatedAt",
-    label: "Ngày cập nhật",
+    label: "Thời gian cập nhật",
     visible: false,
     width: "200px",
     render: (c) => formatDateTime(c.updatedAt),
@@ -211,13 +215,13 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
   //   width: "120px",
   //   render: (c) => c.rewardPoint.toLocaleString(),
   // },
-  {
-    key: "branch",
-    label: "Chi nhánh",
-    visible: false,
-    width: "150px",
-    render: (c) => c.branch?.name || "-",
-  },
+  // {
+  //   key: "branch",
+  //   label: "Chi nhánh",
+  //   visible: false,
+  //   width: "150px",
+  //   render: (c) => c.branch?.name || "-",
+  // },
 ];
 
 export function CustomersTable({
@@ -368,11 +372,7 @@ export function CustomersTable({
   };
 
   // Có ít nhất 1 cột tiền đang hiển thị thì mới render row tổng.
-  const TOTAL_KEYS = new Set([
-    "debtAmount",
-    "totalPurchased",
-    "totalRevenue",
-  ]);
+  const TOTAL_KEYS = new Set(["debtAmount", "totalPurchased", "totalRevenue"]);
   const hasTotalRow = visibleColumns.some((c) => TOTAL_KEYS.has(c.key));
 
   const toggleSelectAll = () =>
