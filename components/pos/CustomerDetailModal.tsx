@@ -101,7 +101,7 @@ export function CustomerDetailModal({
     ownDebt +
     (customer?.children?.reduce(
       (sum: number, c: any) => sum + Number(c.totalDebt),
-      0,
+      0
     ) ?? 0);
   const isOrg = Number(customer?.type) === 1;
   // Tab dạng thẻ thông tin dùng nền xám nhạt, tab dạng bảng dùng nền trắng
@@ -153,7 +153,7 @@ export function CustomerDetailModal({
                     {customer.isActive ? "Hoạt động" : "Ngừng hoạt động"}
                   </span>
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                    {isOrg ? "Tổ chức/Hộ KD" : "Cá nhân"}
+                    {isOrg ? "Tổ chức" : "Cá nhân/Hộ KD"}
                   </span>
                 </>
               )}
@@ -321,6 +321,6 @@ export function CustomerDetailModal({
         )}
       </div>
     </div>,
-    document.body,
+    document.body
   );
 }

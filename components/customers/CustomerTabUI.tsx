@@ -53,7 +53,7 @@ export function Th({
       className={cx(
         "whitespace-nowrap border-b bg-gray-50 px-3 py-2.5 text-xs sm:px-4 font-medium uppercase tracking-wide text-gray-500",
         alignClass(align),
-        className,
+        className
       )}>
       {children}
     </th>
@@ -74,7 +74,7 @@ export function Td({
       className={cx(
         "border-b px-3 py-2.5 align-middle sm:px-4 text-gray-700 group-last/row:border-b-0",
         alignClass(align),
-        className,
+        className
       )}>
       {children}
     </td>
@@ -113,7 +113,7 @@ export function StatusPill({
     <span
       className={cx(
         "inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium",
-        colorClass,
+        colorClass
       )}>
       {children}
     </span>
@@ -220,7 +220,7 @@ export function MoneyChange({
     <span
       className={cx(
         "whitespace-nowrap font-medium tabular-nums",
-        direction === "increase" ? "text-gray-900" : "text-green-600",
+        direction === "increase" ? "text-gray-900" : "text-green-600"
       )}>
       {direction === "increase" ? "+" : "−"}
       {formatted}
@@ -239,19 +239,19 @@ export const ERROR_RING =
 export const inputClass = (hasError?: boolean) =>
   cx(
     "h-[42px] w-full rounded-lg border bg-white px-3 text-sm text-gray-900 placeholder:text-gray-400 transition-colors",
-    hasError ? ERROR_RING : FOCUS_RING,
+    hasError ? ERROR_RING : FOCUS_RING
   );
 
 export const CUSTOMER_TYPES = [
   {
     value: "0",
-    label: "Cá nhân",
+    label: "Cá nhân/Hộ kinh doanh",
     description: "Khách lẻ, người tiêu dùng",
     Icon: User,
   },
   {
     value: "1",
-    label: "Tổ chức/Hộ kinh doanh",
+    label: "Tổ chức",
     description: "Công ty, cửa hàng, đại lý",
     Icon: Building2,
   },
@@ -283,14 +283,12 @@ export function CustomerTypeCards({
                 selected
                   ? "border-brand bg-brand-soft shadow-[0_0_0_1px_var(--dt-color-primary)]"
                   : "bg-white hover:border-brand-border-strong hover:bg-gray-50",
-                error && "border-red-400",
+                error && "border-red-400"
               )}>
               <span
                 className={cx(
                   "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg sm:h-9 sm:w-9",
-                  selected
-                    ? "bg-brand text-white"
-                    : "bg-gray-100 text-gray-500",
+                  selected ? "bg-brand text-white" : "bg-gray-100 text-gray-500"
                 )}>
                 <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
               </span>

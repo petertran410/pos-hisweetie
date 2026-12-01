@@ -12,7 +12,7 @@ export interface MoreAction {
 
 /**
  * Nút "⋯" cuối footer dòng chi tiết (hóa đơn, đặt hàng): gom các thao tác phụ
- * (báo đơn, kết thúc, đặt xe, in…). Mục false bị bỏ qua; không còn mục nào thì ẩn nút.
+ * (báo đơn, kết thúc, đặt xe…). Mục false bị bỏ qua; không còn mục nào thì ẩn nút.
  */
 export function MoreActionsMenu({ actions }: { actions: (MoreAction | false)[] }) {
   const menuRef = useRef<HTMLDivElement>(null);

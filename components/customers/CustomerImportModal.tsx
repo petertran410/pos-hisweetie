@@ -120,6 +120,10 @@ const PREVIEW_COLUMNS = [
   { key: "branchName", label: "Chi nhánh", width: "150px" },
 ] as const;
 
+// Không còn trong file mẫu. File cũ vẫn có thể có, khi đó vẫn phải hiện ở phần
+// xem trước vì dữ liệu sẽ được ghi vào hồ sơ khách.
+const LEGACY_COLUMN_KEYS = new Set<string>(["phone", "birthDate", "gender"]);
+
 interface CBRow {
   contactNumber?: string;
   code?: string;
@@ -321,10 +325,7 @@ function downloadTemplate() {
     "Mã khách hàng",
     "Tên khách hàng",
     "Điện thoại",
-    "Điện thoại 2",
     "Email",
-    "Ngày sinh",
-    "Giới tính",
     "Địa chỉ",
     "Khu vực",
     "Phường/Xã",
@@ -345,10 +346,7 @@ function downloadTemplate() {
       "KH000001",
       "Nguyễn Văn A",
       "0901234567",
-      "0909876543",
       "a@email.com",
-      "15/06/1990",
-      "Nam",
       "123 Nguyễn Huệ",
       "TP. Hồ Chí Minh",
       "Phường Bến Nghé",
@@ -368,9 +366,6 @@ function downloadTemplate() {
       "Trần Thị B",
       "0912345678",
       "",
-      "",
-      "20/03/1985",
-      "Nữ",
       "456 Lê Lợi",
       "Hà Nội",
       "Phường Hoàn Kiếm",
@@ -421,6 +416,16 @@ export function CustomerImportModal({ onClose }: CustomerImportModalProps) {
     });
     return errors;
   }, [rows]);
+
+  const previewColumns = useMemo(
+    () =>
+      PREVIEW_COLUMNS.filter(
+        (c) =>
+          !LEGACY_COLUMN_KEYS.has(c.key) ||
+          rows.some((r) => r[c.key as keyof ImportRow])
+      ),
+    [rows]
+  );
 
   const validCount = rows.length - Object.keys(validation).length;
   const cbValidation = useMemo(() => {
@@ -783,7 +788,7 @@ export function CustomerImportModal({ onClose }: CustomerImportModalProps) {
                         <th className="px-3 py-2 text-left text-gray-500 font-medium w-10">
                           #
                         </th>
-                        {PREVIEW_COLUMNS.map((col) => (
+                        {previewColumns.map((col) => (
                           <th
                             key={col.key}
                             className="px-3 py-2 text-left text-gray-500 font-medium whitespace-nowrap"
@@ -807,7 +812,7 @@ export function CustomerImportModal({ onClose }: CustomerImportModalProps) {
                                   : "bg-gray-50/50"
                             }>
                             <td className="px-3 py-2 text-gray-400">{i + 2}</td>
-                            {PREVIEW_COLUMNS.map((col) => {
+                            {previewColumns.map((col) => {
                               const isErrorField =
                                 hasError &&
                                 ((col.key === "name" && !row.name?.trim()) ||

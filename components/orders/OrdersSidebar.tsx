@@ -3,25 +3,25 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useBranches } from "@/lib/hooks/useBranches";
-import { useCustomers } from "@/lib/hooks/useCustomers";
+import { useCustomerGroups } from "@/lib/hooks/useCustomerGroups";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { useSaleChannels } from "@/lib/hooks/useSaleChannels";
 import {
   ChevronDown,
   X,
   Check,
-  ChevronRight,
-  Calendar,
   AlertTriangle,
   Truck,
   Snowflake,
 } from "lucide-react";
-import { createPortal } from "react-dom";
-import { normalizeRectForFixed } from "@/lib/utils/zoom";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
 import { useBranchStore } from "@/lib/store/branch";
 import { FilterMultiSelect } from "@/components/ui/filters";
-import { MiniCalendar } from "@/components/ui/MiniCalendar";
+import {
+  TimeRangeFilter,
+  rangeToIso,
+  type TimeRangeState,
+} from "@/components/shared/TimeRangeFilter";
 
 interface OrdersSidebarProps {
   filters: any;
@@ -82,117 +82,15 @@ const PAYMENT_STATUS_OPTIONS = [
   },
 ];
 
-const PRESET_GROUPS = [
-  {
-    label: "Tất cả",
-    options: [{ label: "Toàn thời gian", value: "all_time" }],
-  },
-  {
-    label: "Theo ngày",
-    options: [
-      { label: "Hôm nay", value: "today" },
-      { label: "Hôm qua", value: "yesterday" },
-    ],
-  },
-  {
-    label: "Theo tuần",
-    options: [
-      { label: "Tuần này", value: "this_week" },
-      { label: "Tuần trước", value: "last_week" },
-      { label: "7 ngày qua", value: "last_7_days" },
-    ],
-  },
-  {
-    label: "Theo tháng",
-    options: [
-      { label: "Tháng này", value: "this_month" },
-      { label: "Tháng trước", value: "last_month" },
-      { label: "30 ngày qua", value: "last_30_days" },
-    ],
-  },
-  {
-    label: "Theo quý",
-    options: [
-      { label: "Quý này", value: "this_quarter" },
-      { label: "Quý trước", value: "last_quarter" },
-    ],
-  },
-  {
-    label: "Theo năm",
-    options: [
-      { label: "Năm nay", value: "this_year" },
-      { label: "Năm trước", value: "last_year" },
-    ],
-  },
-];
-
-// Flat map để lookup label nhanh
-const PRESET_LABELS: Record<string, string> = Object.fromEntries(
-  PRESET_GROUPS.flatMap((g) => g.options.map((o) => [o.value, o.label]))
-);
-
-// Trả về mốc 23:59:59.999 (local time) của ngày `d` — dùng cho mọi preset
-// kết thúc ở một ngày trong quá khứ, để backend (lte/<= toDate) tính trọn ngày.
-const endOfDay = (d: Date) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-
-const getDateRangeFromPreset = (preset: string) => {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  switch (preset) {
-    case "today":
-      return { from: today, to: now };
-    case "yesterday": {
-      const y = new Date(today.getTime() - 86400000);
-      return { from: y, to: new Date(y.getTime() + 86400000 - 1) };
-    }
-    case "this_week": {
-      const s = new Date(today);
-      s.setDate(today.getDate() - today.getDay());
-      return { from: s, to: now };
-    }
-    case "last_week": {
-      const s = new Date(today);
-      s.setDate(today.getDate() - today.getDay() - 7);
-      const e = new Date(s);
-      e.setDate(s.getDate() + 6);
-      return { from: s, to: endOfDay(e) };
-    }
-    case "last_7_days":
-      return { from: new Date(today.getTime() - 7 * 86400000), to: now };
-    case "this_month":
-      return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: now };
-    case "last_month":
-      return {
-        from: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-        to: endOfDay(new Date(now.getFullYear(), now.getMonth(), 0)),
-      };
-    case "last_30_days":
-      return { from: new Date(today.getTime() - 30 * 86400000), to: now };
-    case "this_quarter": {
-      const q = Math.floor(now.getMonth() / 3);
-      return { from: new Date(now.getFullYear(), q * 3, 1), to: now };
-    }
-    case "last_quarter": {
-      const q = Math.floor(now.getMonth() / 3);
-      const s =
-        q === 0
-          ? new Date(now.getFullYear() - 1, 9, 1)
-          : new Date(now.getFullYear(), (q - 1) * 3, 1);
-      const e = new Date(now.getFullYear(), q * 3, 0);
-      return { from: s, to: endOfDay(e) };
-    }
-    case "this_year":
-      return { from: new Date(now.getFullYear(), 0, 1), to: now };
-    case "last_year":
-      return {
-        from: new Date(now.getFullYear() - 1, 0, 1),
-        to: new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59),
-      };
-    default:
-      return { from: today, to: now };
-  }
+const DEFAULT_TIME_RANGE: TimeRangeState = {
+  dateMode: "preset",
+  selectedPreset: "all_time",
+  fromDate: "",
+  toDate: "",
 };
+
+const isTimeRangeActive = (range: TimeRangeState) =>
+  range.selectedPreset !== "all_time" || range.dateMode === "custom";
 
 // ── Reusable custom dropdown ──────────────────────────────────────────────────
 interface DropdownOption {
@@ -500,75 +398,7 @@ function SimpleDropdown({
   );
 }
 
-// ─── PresetPanel (portal) ─────────────────────────────────────────────────────
-function PresetPanel({
-  groups,
-  selected,
-  onSelect,
-  onClose,
-  anchorRect,
-  triggerRef,
-}: {
-  groups: typeof PRESET_GROUPS;
-  selected: string;
-  onSelect: (v: string) => void;
-  onClose: () => void;
-  anchorRect: DOMRect | null;
-  triggerRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const h = (e: MouseEvent) => {
-      // Exclude cả panel lẫn trigger khỏi close-outside
-      const insidePanel = ref.current?.contains(e.target as Node);
-      const insideTrigger = triggerRef.current?.contains(e.target as Node);
-      if (!insidePanel && !insideTrigger) onClose();
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [onClose, triggerRef]);
-
-  if (!anchorRect || typeof window === "undefined") return null;
-
-  // Cạnh phải sidebar + 8px gap; nếu tràn màn hình thì flip trái
-  const r = normalizeRectForFixed(anchorRect);
-  const left = r.right + 8;
-  const top = r.top;
-
-  return createPortal(
-    <div
-      ref={ref}
-      style={{ position: "fixed", top, left, zIndex: 9999 }}
-      className="bg-white border border-gray-200 rounded-2xl shadow-2xl p-4 flex gap-5 animate-in fade-in zoom-in-95 duration-150">
-      {groups.map((group) => (
-        <div key={group.label} className="flex flex-col gap-1.5 min-w-[88px]">
-          <span className="text-[11px] font-semibold text-gray-400 uppercase tracking-wide mb-0.5">
-            {group.label}
-          </span>
-          {group.options.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                onSelect(opt.value);
-                onClose();
-              }}
-              className={`px-3 py-1.5 rounded-full text-sm border transition-all whitespace-nowrap text-left ${
-                selected === opt.value
-                  ? "bg-brand text-white border-brand font-medium shadow-sm"
-                  : "border-gray-200 text-gray-700 hover:border-brand hover:bg-brand-soft"
-              }`}>
-              {opt.label}
-            </button>
-          ))}
-        </div>
-      ))}
-    </div>,
-    document.body
-  );
-}
-
+// ─── Main ────────────────────────────────────────────────────────────────────
 export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
   const { data: branches } = useBranches();
   const activeBranches = useMemo(
@@ -579,8 +409,8 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     () => activeBranches.map((b: any) => ({ value: String(b.id), label: b.name })),
     [activeBranches]
   );
-  const { data: customersData } = useCustomers();
   const { data: users } = useUsersForFilter();
+  const { data: customerGroups } = useCustomerGroups();
   const { data: saleChannels } = useSaleChannels();
   const { data: bankAccounts } = useBankAccountsForPayment();
   const { selectedBranch } = useBranchStore();
@@ -618,26 +448,35 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     if (selectedBranch) return [selectedBranch.id];
     return Array.isArray(savedIds) ? savedIds : [];
   });
-  const [customerId, setCustomerId] = useState(saved.current?.customerId || "");
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [showCustomerDrop, setShowCustomerDrop] = useState(false);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(
     saved.current?.selectedStatuses || []
   );
   const [selectedPaymentStatus, setSelectedPaymentStatus] = useState(
     saved.current?.selectedPaymentStatus || ""
   );
-  const [enableOrderDate, setEnableOrderDate] = useState(
-    saved.current?.enableOrderDate ?? false
+  // Thời gian mua hàng (orderDate)
+  const [orderRange, setOrderRange] = useState<TimeRangeState>(() => ({
+    ...DEFAULT_TIME_RANGE,
+    ...saved.current?.orderRange,
+  }));
+  // Thời gian tạo (createdAt). Khôi phục từ key mới `createdRange`, fallback sang
+  // các key cũ (dateMode/selectedPreset/fromDate/toDate) đã lưu trước đây.
+  const [createdRange, setCreatedRange] = useState<TimeRangeState>(() => ({
+    dateMode:
+      saved.current?.createdRange?.dateMode ??
+      saved.current?.dateMode ??
+      "preset",
+    selectedPreset:
+      saved.current?.createdRange?.selectedPreset ??
+      saved.current?.selectedPreset ??
+      "all_time",
+    fromDate:
+      saved.current?.createdRange?.fromDate ?? saved.current?.fromDate ?? "",
+    toDate: saved.current?.createdRange?.toDate ?? saved.current?.toDate ?? "",
+  }));
+  const [customerGroupIds, setCustomerGroupIds] = useState<string[]>(
+    saved.current?.customerGroupIds || []
   );
-  const [dateMode, setDateMode] = useState<"preset" | "custom">(
-    saved.current?.dateMode || "preset"
-  );
-  const [selectedPreset, setSelectedPreset] = useState(
-    saved.current?.selectedPreset || "all_time"
-  );
-  const [fromDate, setFromDate] = useState(saved.current?.fromDate || "");
-  const [toDate, setToDate] = useState(saved.current?.toDate || "");
   const [creatorIds, setCreatorIds] = useState<string[]>(
     saved.current?.creatorIds || []
   );
@@ -659,26 +498,16 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
   );
   const [showWarningFilters, setShowWarningFilters] = useState(false);
   const warningFiltersRef = useRef<HTMLDivElement>(null);
-  const [showPresetPanel, setShowPresetPanel] = useState(false);
-  const [panelAnchorRect, setPanelAnchorRect] = useState<DOMRect | null>(null);
-  const [openCal, setOpenCal] = useState<"from" | "to" | null>(null);
-  const presetRowRef = useRef<HTMLDivElement>(null);
-
-  const customDateRef = useRef<HTMLDivElement>(null);
-  const customerRef = useRef<HTMLDivElement>(null);
 
   // Persist filter state vào localStorage khi thay đổi
   useEffect(() => {
     const state = {
       selectedBranchIds,
-      customerId,
       selectedStatuses,
       selectedPaymentStatus,
-      enableOrderDate,
-      dateMode,
-      selectedPreset,
-      fromDate,
-      toDate,
+      orderRange,
+      createdRange,
+      customerGroupIds,
       creatorIds,
       soldByIds,
       saleChannelId,
@@ -691,14 +520,11 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [
     selectedBranchIds,
-    customerId,
     selectedStatuses,
     selectedPaymentStatus,
-    enableOrderDate,
-    dateMode,
-    selectedPreset,
-    fromDate,
-    toDate,
+    orderRange,
+    createdRange,
+    customerGroupIds,
     creatorIds,
     soldByIds,
     saleChannelId,
@@ -709,34 +535,14 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     hasColdItems,
   ]);
 
-  const customers = useMemo(() => customersData?.data || [], [customersData]);
-
-  const selectedCustomer = useMemo(
-    () => customers.find((c) => String(c.id) === customerId),
-    [customers, customerId]
-  );
-
-  // Local search + slice(50) → tránh render 1000 DOM nodes
-  const filteredCustomers = useMemo(() => {
-    if (!customerSearch) return customers.slice(0, 50);
-    const q = customerSearch.toLowerCase();
-    return customers
-      .filter(
-        (c) =>
-          c.name.toLowerCase().includes(q) ||
-          (c.contactNumber ?? "").includes(q) ||
-          (c.code ?? "").toLowerCase().includes(q)
-      )
-      .slice(0, 50);
-  }, [customers, customerSearch]);
-
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (selectedBranchIds.length > 0) n++;
-    if (customerId) n++;
     if (selectedStatuses.length > 0) n++;
     if (selectedPaymentStatus) n++;
-    if (enableOrderDate) n++;
+    if (isTimeRangeActive(orderRange)) n++;
+    if (isTimeRangeActive(createdRange)) n++;
+    if (customerGroupIds.length > 0) n++;
     if (creatorIds.length > 0) n++;
     if (soldByIds.length > 0) n++;
     if (saleChannelId) n++;
@@ -747,13 +553,15 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     return n;
   }, [
     selectedBranchIds,
-    customerId,
     selectedStatuses,
     selectedPaymentStatus,
-    enableOrderDate,
+    orderRange,
+    createdRange,
+    customerGroupIds,
     creatorIds,
     soldByIds,
     saleChannelId,
+    paymentMethod,
     priceWarning,
     hasShippingFee,
     hasColdItems,
@@ -778,43 +586,32 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [showWarningFilters]);
 
-  useEffect(() => {
-    if (!openCal) return;
-    const h = (e: MouseEvent) => {
-      if (
-        customDateRef.current &&
-        !customDateRef.current.contains(e.target as Node)
-      )
-        setOpenCal(null);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [openCal]);
-
   // Debounce 300ms qua cleanup pattern
   useEffect(() => {
     const timer = setTimeout(() => {
       const f: any = {};
-      if (selectedBranchIds.length > 0) f.branchIds = selectedBranchIds;
-      if (customerId) f.customerId = parseInt(customerId);
+      // Luôn gửi, kể cả rỗng: [] nghĩa là "Tất cả chi nhánh", khác với chưa có
+      // (sidebar chưa báo bộ lọc) thì bảng tạm lọc theo chi nhánh ở header.
+      f.branchIds = selectedBranchIds;
       if (selectedStatuses.length > 0) f.statuses = selectedStatuses;
       if (selectedPaymentStatus) f.paymentStatus = selectedPaymentStatus;
       if (creatorIds.length > 0) f.createdByIds = creatorIds.map(Number);
       if (soldByIds.length > 0) f.soldByIds = soldByIds.map(Number);
       if (saleChannelId) f.saleChannelId = parseInt(saleChannelId);
-      if (selectedPreset !== "all_time" || dateMode === "custom") {
-        const range =
-          dateMode === "preset"
-            ? getDateRangeFromPreset(selectedPreset)
-            : fromDate && toDate
-              ? {
-                  from: new Date(fromDate + "T00:00:00"),
-                  to: new Date(toDate + "T23:59:59.999"),
-                }
-              : getDateRangeFromPreset("this_month");
-        f.fromCreatedDate = range.from.toISOString();
-        f.toCreatedDate = range.to.toISOString();
+      // Thời gian mua hàng → orderDate
+      const orderIso = rangeToIso(orderRange);
+      if (orderIso) {
+        f.fromDate = orderIso.from;
+        f.toDate = orderIso.to;
       }
+      // Thời gian tạo → createdAt
+      const createdIso = rangeToIso(createdRange);
+      if (createdIso) {
+        f.fromCreatedDate = createdIso.from;
+        f.toCreatedDate = createdIso.to;
+      }
+      if (customerGroupIds.length > 0)
+        f.customerGroupIds = customerGroupIds.map(Number);
       if (paymentMethod) f.paymentMethod = paymentMethod;
       if (paymentMethod === "transfer" && selectedBankAccountIds.length > 0)
         f.bankAccountIds = selectedBankAccountIds;
@@ -827,14 +624,11 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
     return () => clearTimeout(timer);
   }, [
     selectedBranchIds,
-    customerId,
     selectedStatuses,
     selectedPaymentStatus,
-    enableOrderDate,
-    dateMode,
-    selectedPreset,
-    fromDate,
-    toDate,
+    orderRange,
+    createdRange,
+    customerGroupIds,
     creatorIds,
     soldByIds,
     saleChannelId,
@@ -847,15 +641,11 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
 
   const clearAll = () => {
     setSelectedBranchIds(selectedBranch ? [selectedBranch.id] : []);
-    setCustomerId("");
-    setCustomerSearch("");
     setSelectedStatuses([]);
     setSelectedPaymentStatus("");
-    setEnableOrderDate(true);
-    setDateMode("preset");
-    setSelectedPreset("all_time");
-    setFromDate("");
-    setToDate("");
+    setOrderRange(DEFAULT_TIME_RANGE);
+    setCreatedRange(DEFAULT_TIME_RANGE);
+    setCustomerGroupIds([]);
     setCreatorIds([]);
     setSoldByIds([]);
     setSaleChannelId("");
@@ -994,142 +784,19 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
         <div className="border-t border-gray-100" />
 
         {/* ── Thời gian ── */}
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <label className="text-sm font-medium text-gray-700">
-              Thời gian
-            </label>
-          </div>
+        <TimeRangeFilter
+          label="Thời gian mua hàng"
+          value={orderRange}
+          onChange={setOrderRange}
+        />
+        <div className="border-t border-gray-100" />
+        <TimeRangeFilter
+          label="Thời gian tạo"
+          value={createdRange}
+          onChange={setCreatedRange}
+        />
 
-          <div className="space-y-1.5">
-            {/* ── Row: Preset (radio) ── */}
-            <div
-              ref={presetRowRef}
-              onClick={() => {
-                setDateMode("preset");
-                setOpenCal(null);
-                if (showPresetPanel) {
-                  setShowPresetPanel(false);
-                } else {
-                  setPanelAnchorRect(
-                    presetRowRef.current?.getBoundingClientRect() ?? null
-                  );
-                  setShowPresetPanel(true);
-                }
-              }}
-              className={`flex items-center gap-2.5 px-2 py-1 rounded-lg border cursor-pointer transition-all select-none ${
-                dateMode === "preset"
-                  ? "border-brand bg-brand-soft"
-                  : "border-gray-200 hover:border-gray-300"
-              }`}>
-              {/* Radio dot */}
-              <div
-                className={`w-3 h-3 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
-                  dateMode === "preset" ? "border-brand" : "border-gray-300"
-                }`}>
-                {dateMode === "preset" && (
-                  <div className="w-1 h-1 rounded-full bg-brand" />
-                )}
-              </div>
-              <span className="text-sm text-gray-700 flex-1 font-medium">
-                {PRESET_LABELS[selectedPreset] ?? "Chọn thời gian"}
-              </span>
-              <ChevronRight
-                className={`w-4 h-4 transition-colors flex-shrink-0 ${
-                  showPresetPanel ? "text-brand" : "text-gray-400"
-                }`}
-              />
-            </div>
-
-            {/* ── Row: Tùy chỉnh (radio) ── */}
-            <div
-              onClick={() => {
-                setDateMode("custom");
-                setShowPresetPanel(false);
-              }}
-              className={`flex items-center gap-2.5 px-2 py-1 rounded-lg border cursor-pointer transition-all ${
-                dateMode === "custom"
-                  ? "border-brand bg-brand-soft"
-                  : "border-gray-200 hover:border-gray-300"
-              }`}>
-              <div
-                className={`w-3 h-3 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
-                  dateMode === "custom" ? "border-brand" : "border-gray-300"
-                }`}>
-                {dateMode === "custom" && (
-                  <div className="w-1 h-1 rounded-full bg-brand" />
-                )}
-              </div>
-              <span className="text-sm text-gray-700 flex-1">Tùy chỉnh</span>
-              <Calendar className="w-4 h-4 text-gray-400 flex-shrink-0" />
-            </div>
-
-            {/* ── Custom date fields + MiniCalendar ── */}
-            {dateMode === "custom" && (
-              <div ref={customDateRef} className="space-y-2 pt-1">
-                {(["from", "to"] as const).map((field) => {
-                  const isFrom = field === "from";
-                  const val = isFrom ? fromDate : toDate;
-                  const label = isFrom ? "Từ ngày" : "Đến ngày";
-                  const setVal = isFrom ? setFromDate : setToDate;
-                  const isOpen = openCal === field;
-
-                  return (
-                    <div key={field}>
-                      <span className="text-xs text-gray-500 mb-1 block">
-                        {label}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setOpenCal(isOpen ? null : field)}
-                        className={`w-full flex items-center justify-between px-2 py-1 border rounded-lg text-sm transition-all ${
-                          val
-                            ? "border-brand bg-brand-soft text-gray-800"
-                            : "border-gray-200 text-gray-400"
-                        } ${isOpen ? "ring-2 ring-brand-soft border-brand" : "hover:border-gray-300"}`}>
-                        <span>
-                          {val
-                            ? new Date(val + "T00:00:00").toLocaleDateString(
-                                "vi-VN",
-                                {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  year: "numeric",
-                                }
-                              )
-                            : "Chọn ngày"}
-                        </span>
-                        <Calendar className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                      </button>
-                      {isOpen && (
-                        <MiniCalendar
-                          value={val}
-                          onChange={setVal}
-                          onClose={() => setOpenCal(null)}
-                          minDate={
-                            field === "to" ? fromDate || undefined : undefined
-                          }
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* PresetPanel portal */}
-            {showPresetPanel && (
-              <PresetPanel
-                groups={PRESET_GROUPS}
-                selected={selectedPreset}
-                onSelect={setSelectedPreset}
-                onClose={() => setShowPresetPanel(false)}
-                anchorRect={panelAnchorRect}
-                triggerRef={presetRowRef}
-              />
-            )}
-          </div>
-        </div>
+        <div className="border-t border-gray-100" />
 
         {/* ── Chi nhánh ── */}
         <div>
@@ -1145,6 +812,8 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
             multiLabel={(n) => `${n} chi nhánh`}
           />
         </div>
+
+        <div className="border-t border-gray-100" />
 
         {/* ── Trạng thái đơn hàng ── */}
         <div>
@@ -1171,6 +840,8 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
             onChange={setSelectedPaymentStatus}
           />
         </div>
+
+        <div className="border-t border-gray-100" />
 
         {/* ── Phương thức thanh toán ── */}
         <div>
@@ -1254,6 +925,29 @@ export function OrdersSidebar({ onFiltersChange }: OrdersSidebarProps) {
             </div>
           )}
         </div>
+
+        <div className="border-t border-gray-100" />
+
+        {/* ── Nhóm khách hàng ── */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Nhóm khách hàng
+          </label>
+          <FilterMultiSelect
+            options={
+              customerGroups?.data?.map((g) => ({
+                value: String(g.id),
+                label: g.name,
+              })) ?? []
+            }
+            values={customerGroupIds}
+            placeholder="Tất cả"
+            searchPlaceholder="Tìm theo tên nhóm..."
+            onChange={setCustomerGroupIds}
+          />
+        </div>
+
+        <div className="border-t border-gray-100" />
 
         {/* ── Người tạo ── */}
         <div>

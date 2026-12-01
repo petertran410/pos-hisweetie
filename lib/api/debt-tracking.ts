@@ -329,6 +329,11 @@ export interface DebtTrackingParams {
   orderDirection?: "asc" | "desc";
 }
 
+export type DebtTrackingSort = Pick<
+  DebtTrackingParams,
+  "orderBy" | "orderDirection"
+>;
+
 export interface DebtPolicy {
   id: number;
   customerId: number;

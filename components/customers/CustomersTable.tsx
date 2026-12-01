@@ -129,6 +129,21 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
     },
   },
   {
+    key: "lastTransactionDate",
+    label: "Ngày giao dịch gần nhất",
+    visible: true,
+    width: "220px",
+    render: (c) => formatDateTime(c.lastTransactionDate ?? undefined),
+  },
+  {
+    // Không dùng key "email": trình duyệt của người dùng còn lưu cột đó là ẩn.
+    key: "customerEmail",
+    label: "Email",
+    visible: true,
+    width: "200px",
+    render: (c) => c.email || "-",
+  },
+  {
     key: "customerType",
     label: "Loại khách hàng",
     visible: false,
@@ -224,7 +239,8 @@ export function CustomersTable({
   const [sortBy, setSortBy] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
 
-  // Map cột (key trong bảng) → field sort của backend (field thật trên model Customer)
+  // Map cột (key trong bảng) → field sort của backend. Là field thật trên model
+  // Customer, trừ debtDays và lastTransactionDate được backend tính từ hóa đơn.
   const COLUMN_ORDER_BY: Record<string, string> = {
     code: "code",
     name: "name",
@@ -233,6 +249,8 @@ export function CustomersTable({
     debtAmount: "totalDebt",
     totalPurchased: "totalPurchased",
     totalRevenue: "totalRevenue",
+    debtDays: "debtDays",
+    lastTransactionDate: "lastTransactionDate",
   };
 
   const SORTABLE_COLUMNS = new Set(Object.keys(COLUMN_ORDER_BY));

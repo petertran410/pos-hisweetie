@@ -22,12 +22,17 @@ import {
   Loader2,
 } from "lucide-react";
 import type { Order } from "@/lib/types/order";
+import type { CustomerSearchResult } from "@/lib/types/customer";
 import { getDebtRuleTypeLabel } from "@/lib/api/debt-tracking";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { CodeLink } from "../shared/CodeLink";
 import { InvoiceAlertIcons } from "../invoices/InvoiceAlertIcons";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import {
+  EMPTY_ORDER_ADVANCED_SEARCH,
+  OrdersAdvancedSearch,
+} from "./OrdersAdvancedSearch";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -99,7 +104,7 @@ const DEFAULT_COLUMNS: ColumnConfig<Order>[] = [
   },
   {
     key: "orderDate",
-    label: "Thời gian",
+    label: "Thời gian mua hàng",
     visible: true,
     width: "160px",
     render: (o) => formatDate(o.orderDate),
@@ -113,7 +118,7 @@ const DEFAULT_COLUMNS: ColumnConfig<Order>[] = [
   },
   {
     key: "updateDate",
-    label: "Ngày cập nhật",
+    label: "Thời gian cập nhật",
     visible: false,
     width: "160px",
     render: (o) => formatDate(o.updatedAt),
@@ -305,7 +310,12 @@ export function OrdersTable({
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
   const [didAutoExpand, setDidAutoExpand] = useState(false);
   const [search, setSearch] = useState(() => filters?.search ?? "");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  const [advancedSearch, setAdvancedSearch] = useState(
+    EMPTY_ORDER_ADVANCED_SEARCH
+  );
+  const [selectedCustomer, setSelectedCustomer] =
+    useState<CustomerSearchResult | null>(null);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
   const [activeStatusTab, setActiveStatusTab] = useState("all");
@@ -359,15 +369,38 @@ export function OrdersTable({
   // Reset về trang 1 khi filter/search/tab thay đổi
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, filters, activeStatusTab]);
+  }, [
+    debouncedSearch,
+    filters,
+    activeStatusTab,
+    advancedSearch,
+    selectedCustomer,
+  ]);
 
   // Tab status override sidebar status filter (tab takes priority)
   const effectiveFilters = useMemo(() => {
-    const f = { ...filters };
+    // Mở bằng link ?Code= (filters.search): chỉ tìm theo mã, bỏ qua bộ lọc sidebar
+    // và chi nhánh, vì đơn có thể thuộc chi nhánh khác.
+    const isCodeLink = !!filters.search;
+    const f = { ...(isCodeLink ? {} : filters) };
     delete f.search;
     if (activeStatusTab !== "all") f.status = activeStatusTab;
+    // Tìm kiếm nâng cao: gộp ở đây để danh sách, dòng tổng và file xuất luôn khớp.
+    for (const [key, value] of Object.entries(advancedSearch)) {
+      if (value) f[key] = value;
+    }
+    if (selectedCustomer) f.customerId = selectedCustomer.id;
+    // Sidebar đã báo chi nhánh (kể cả [] = tất cả) thì theo sidebar; chưa báo
+    // thì tạm theo chi nhánh ở header để không tải thừa đơn của mọi chi nhánh.
+    if (!isCodeLink && !f.branchIds) f.branchId = selectedBranch?.id;
     return f;
-  }, [filters, activeStatusTab]);
+  }, [
+    filters,
+    activeStatusTab,
+    advancedSearch,
+    selectedCustomer,
+    selectedBranch?.id,
+  ]);
 
   const { columns, visibleColumns, toggleColumn } = useColumnVisibility<Order>(
     "orderTableColumns",
@@ -378,7 +411,6 @@ export function OrdersTable({
     page,
     limit,
     search: debouncedSearch,
-    branchId: selectedBranch?.id,
     ...effectiveFilters,
     ...(sortBy && sortDir
       ? {
@@ -394,7 +426,6 @@ export function OrdersTable({
   // Tổng các cột tiền của TOÀN BỘ đơn match filter — không phụ thuộc page/limit/sort.
   const { data: totals } = useOrdersTotals({
     search: debouncedSearch,
-    branchId: selectedBranch?.id,
     ...effectiveFilters,
   });
 
@@ -424,7 +455,6 @@ export function OrdersTable({
 
   const buildExportFilters = (): Record<string, any> => ({
     search: debouncedSearch || undefined,
-    branchId: selectedBranch?.id,
     ...effectiveFilters,
   });
 
@@ -533,17 +563,23 @@ export function OrdersTable({
             <h2 className="text-base font-semibold text-gray-900 whitespace-nowrap">
               Đặt hàng
             </h2>
-            <input
-              type="text"
-              placeholder="Tìm mã đơn, khách hàng..."
-              value={search}
-              onChange={(e) => {
-                if (filters?.search) onClearCode?.();
-                if (!e.target.value) setDebouncedSearch("");
-                setSearch(e.target.value);
-              }}
-              className="w-64 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-            />
+            <OrdersAdvancedSearch
+              value={advancedSearch}
+              onApply={setAdvancedSearch}
+              selectedCustomer={selectedCustomer}
+              onSelectCustomer={setSelectedCustomer}>
+              <input
+                type="text"
+                placeholder="Tìm mã đơn, khách hàng..."
+                value={search}
+                onChange={(e) => {
+                  if (filters?.search) onClearCode?.();
+                  if (!e.target.value) setDebouncedSearch("");
+                  setSearch(e.target.value);
+                }}
+                className="w-64 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+              />
+            </OrdersAdvancedSearch>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <PermissionGate resource="orders" action="create">

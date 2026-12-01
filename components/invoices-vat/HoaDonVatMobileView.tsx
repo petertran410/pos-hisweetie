@@ -116,6 +116,10 @@ const UI_ONLY_FILTER_KEYS = [
   "_dateMode",
   "_fromDate",
   "_toDate",
+  "_purchasePreset",
+  "_purchaseDateMode",
+  "_purchaseFromDate",
+  "_purchaseToDate",
   "_updatedPreset",
   "_updatedDateMode",
   "_updatedFromDate",
@@ -148,6 +152,7 @@ const countActiveFilters = (f: any): number => {
   if (Array.isArray(f.createdByIds) && f.createdByIds.length > 0) n++;
   if (Array.isArray(f.soldByIds) && f.soldByIds.length > 0) n++;
   if (f.paymentMethod) n++;
+  if (f._purchasePreset || f.fromPurchaseDate || f.toPurchaseDate) n++;
   if (f._preset || f.fromCreatedDate || f.toCreatedDate) n++;
   if (f._updatedPreset || f.fromUpdatedDate || f.toUpdatedDate) n++;
   if (f._misaSyncedPreset || f.fromMisaSyncedDate || f.toMisaSyncedDate) n++;
@@ -302,7 +307,21 @@ function HoaDonVatMobileFilterSheet({
     return () => clearTimeout(t);
   }, [customerQuery]);
 
-  // Thời gian
+  // Thời gian mua hàng (purchaseDate)
+  const [purchaseDateMode, setPurchaseDateMode] = useState<"preset" | "custom">(
+    filters._purchaseDateMode || "preset"
+  );
+  const [purchasePreset, setPurchasePreset] = useState<string>(
+    filters._purchasePreset || "all_time"
+  );
+  const [purchaseFromDate, setPurchaseFromDate] = useState<string>(
+    filters._purchaseFromDate || isoToDateInput(filters.fromPurchaseDate)
+  );
+  const [purchaseToDate, setPurchaseToDate] = useState<string>(
+    filters._purchaseToDate || isoToDateInput(filters.toPurchaseDate)
+  );
+
+  // Thời gian tạo (createdAt)
   const [dateMode, setDateMode] = useState<"preset" | "custom">(
     filters._dateMode || "preset"
   );
@@ -367,6 +386,29 @@ function HoaDonVatMobileFilterSheet({
         f.bankAccountIds = bankAccountIds.map(Number);
     }
 
+    // Thời gian mua hàng → fromPurchaseDate/toPurchaseDate
+    if (
+      purchaseDateMode === "preset" &&
+      purchasePreset &&
+      purchasePreset !== "all_time"
+    ) {
+      const range = getDateRangeFromPreset(purchasePreset);
+      f._purchasePreset = purchasePreset;
+      f.fromPurchaseDate = range.from.toISOString();
+      f.toPurchaseDate = range.to.toISOString();
+    } else if (
+      purchaseDateMode === "custom" &&
+      (purchaseFromDate || purchaseToDate)
+    ) {
+      f._purchaseDateMode = "custom";
+      f._purchaseFromDate = purchaseFromDate;
+      f._purchaseToDate = purchaseToDate;
+      if (purchaseFromDate)
+        f.fromPurchaseDate = dateInputToIsoStart(purchaseFromDate);
+      if (purchaseToDate) f.toPurchaseDate = dateInputToIsoEnd(purchaseToDate);
+    }
+
+    // Thời gian tạo → fromCreatedDate/toCreatedDate
     if (dateMode === "preset" && preset && preset !== "all_time") {
       const range = getDateRangeFromPreset(preset);
       f._preset = preset;
@@ -439,6 +481,10 @@ function HoaDonVatMobileFilterSheet({
     setCustomerIds([]);
     setCustomerLabel("");
     setCustomerQuery("");
+    setPurchaseDateMode("preset");
+    setPurchasePreset("all_time");
+    setPurchaseFromDate("");
+    setPurchaseToDate("");
     setDateMode("preset");
     setPreset("all_time");
     setFromDate("");
@@ -452,6 +498,13 @@ function HoaDonVatMobileFilterSheet({
     setMisaSyncedFromDate("");
     setMisaSyncedToDate("");
   };
+
+  const purchaseDateSummary =
+    purchaseDateMode === "custom" && (purchaseFromDate || purchaseToDate)
+      ? `${purchaseFromDate || "…"} → ${purchaseToDate || "…"}`
+      : purchasePreset !== "all_time"
+        ? DATE_PRESETS.find((p) => p.value === purchasePreset)?.label
+        : undefined;
 
   const dateSummary =
     dateMode === "custom" && (fromDate || toDate)
@@ -497,6 +550,9 @@ function HoaDonVatMobileFilterSheet({
     createdByIds.length > 0,
     soldByIds.length > 0,
     !!paymentMethod,
+    purchaseDateMode === "custom"
+      ? !!(purchaseFromDate || purchaseToDate)
+      : purchasePreset !== "all_time",
     dateMode === "custom" ? !!(fromDate || toDate) : preset !== "all_time",
     updatedDateMode === "custom"
       ? !!(updatedFromDate || updatedToDate)
@@ -529,8 +585,28 @@ function HoaDonVatMobileFilterSheet({
         />
       </FilterSection>
 
-      {/* Thời gian */}
-      <FilterSection label="Thời gian" defaultOpen summary={dateSummary}>
+      {/* Thời gian mua hàng */}
+      <FilterSection
+        label="Thời gian mua hàng"
+        defaultOpen
+        summary={purchaseDateSummary}>
+        <DateRangeFilter
+          presets={DATE_PRESETS}
+          mode={purchaseDateMode}
+          preset={purchasePreset}
+          fromDate={purchaseFromDate}
+          toDate={purchaseToDate}
+          onChange={(next) => {
+            setPurchaseDateMode(next.mode);
+            setPurchasePreset(next.preset);
+            setPurchaseFromDate(next.fromDate);
+            setPurchaseToDate(next.toDate);
+          }}
+        />
+      </FilterSection>
+
+      {/* Thời gian tạo */}
+      <FilterSection label="Thời gian tạo" defaultOpen summary={dateSummary}>
         <DateRangeFilter
           presets={DATE_PRESETS}
           mode={dateMode}
@@ -784,17 +860,23 @@ interface HoaDonVatMobileViewProps {
   onFiltersChange: (f: any) => void;
 }
 
+// Mã trên link ?Code= không thuộc bộ lọc: lưu lại thì lần sau mở trang vẫn bị tìm
+// theo mã cũ.
+const withoutSearch = (filters: Record<string, unknown> | null) => {
+  const next = { ...(filters || {}) };
+  delete next.search;
+  return next;
+};
+
 export function HoaDonVatMobileView({
   filters,
   onFiltersChange,
 }: HoaDonVatMobileViewProps) {
   // ── Filter của riêng mobile (khôi phục từ localStorage) ──
   const [localFilters, setLocalFilters] = useState<any>(
-    () => readMobileFilters(STORAGE_KEY) ?? filters ?? {}
+    () => withoutSearch(readMobileFilters(STORAGE_KEY) ?? filters ?? {})
   );
-  const [search, setSearch] = useState(
-    () => filters?.search ?? localFilters?.search ?? ""
-  );
+  const [search, setSearch] = useState(() => filters?.search ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(search);
   const [activeTab, setActiveTab] = useState<string>("all");
   const [page, setPage] = useState(1);
@@ -809,9 +891,19 @@ export function HoaDonVatMobileView({
     writeMobileFilters(STORAGE_KEY, localFilters);
   }, [localFilters]);
 
+  // Mở bằng link ?Code=: chỉ tìm theo mã, bỏ qua bộ lọc đã lưu. Người dùng tự gõ
+  // hoặc tự áp bộ lọc thì lọc như thường.
+  const [isCodeLink, setIsCodeLink] = useState(() => !!filters?.search);
+
   const applyFilters = (f: any) => {
+    setIsCodeLink(false);
     setLocalFilters(f);
     onFiltersChange?.(f);
+  };
+
+  const updateSearch = (value: string) => {
+    setIsCodeLink(false);
+    setSearch(value);
   };
 
   // Debounce search 300ms
@@ -825,7 +917,7 @@ export function HoaDonVatMobileView({
     setPage(1);
   }, [debouncedSearch, localFilters, activeTab]);
 
-  const apiFilters = toApiFilters(localFilters);
+  const apiFilters = isCodeLink ? {} : toApiFilters(localFilters);
 
   // Tab nhanh ghi đè trạng thái Misa — chỉ khi sheet không lọc đa trạng thái Misa.
   const effectiveFilters = {
@@ -860,13 +952,13 @@ export function HoaDonVatMobileView({
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => updateSearch(e.target.value)}
               placeholder="Tìm mã hóa đơn, khách hàng..."
               className="w-full pl-9 pr-8 py-2.5 bg-gray-100 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white transition-all"
             />
             {search && (
               <button
-                onClick={() => setSearch("")}
+                onClick={() => updateSearch("")}
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 rounded-full hover:bg-gray-200 text-gray-400">
                 <X className="w-3.5 h-3.5" />
               </button>
