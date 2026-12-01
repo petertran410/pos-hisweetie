@@ -73,6 +73,8 @@ export interface TrackingRuntimeStatus {
   tokenSource: "manual" | "login" | null;
   tokenAt: string | null;
   loginConfigured: boolean;
+  /** Mốc làm mới token định kỳ kế tiếp (06:00 / 20:00 giờ VN); null khi chưa cấu hình đăng nhập */
+  nextRefreshAt: string | null;
   lastPollAt: string | null;
   lastOkAt: string | null;
   consecutiveFailures: number;
@@ -87,7 +89,8 @@ export interface TrackingRuntimeStatus {
 export type TrackingRuntimeAction =
   | { action: "pause" }
   | { action: "resume" }
-  | { action: "set_token"; token: string };
+  | { action: "set_token"; token: string }
+  | { action: "refresh_token" };
 
 export interface GpsDevice {
   imei: string;
