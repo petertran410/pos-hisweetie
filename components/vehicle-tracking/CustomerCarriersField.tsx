@@ -30,7 +30,7 @@ export function CustomerCarriersField({
   const [search, setSearch] = useState("");
   // Tạo chành mới ngay tại đây (tên điền sẵn từ ô tìm) → lưu xong gắn luôn vào khách
   const [creating, setCreating] = useState<string | null>(null);
-  const canCreate = usePermission("customers", "create");
+  const canCreate = usePermission("carriers", "create");
   const boxRef = useRef<HTMLDivElement>(null);
 
   // Gõ xong 300ms mới tìm
