@@ -176,6 +176,8 @@ export interface PcConfig {
   larkChatId: string | null;
   /** Nhắc việc hằng ngày 17:00 (Kế toán trưởng, CEO, Phòng Dữ Liệu). */
   remindersEnabled: boolean;
+  /** Người nhận tin "giá vốn đã thay đổi" sau khi Phòng Dữ Liệu áp dụng. */
+  costNotifyUserIds: number[];
   updatedAt: string | null;
   updatedByName: string | null;
   members: { id: number; name: string; hasLark: boolean; isActive: boolean }[];
@@ -186,6 +188,7 @@ export interface PcConfigInput {
   /** "" = tắt gửi nhóm. */
   larkChatId?: string;
   remindersEnabled?: boolean;
+  costNotifyUserIds?: number[];
 }
 
 /** Body tạo / sửa phiếu: chỉ gửi giá mới, giá cũ do máy chủ chụp từ POS. */
