@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   ArrowDown,
   ArrowUp,
@@ -540,7 +541,31 @@ function StopsTable({
                     >
                       {STOP_KIND[s.kind]}
                     </span>
-                    <span className="font-medium">{s.name}</span>
+                    {s.customers?.length ? (
+                      <span className="font-medium">
+                        {s.customers.map((c, i) => (
+                          <span key={c.id}>
+                            {i > 0 && ", "}
+                            {c.code && (
+                              <>
+                                <Link
+                                  href={`/khach-hang?Code=${encodeURIComponent(c.code)}`}
+                                  target="_blank"
+                                  onClick={(e) => e.stopPropagation()}
+                                  className="dt-mono text-brand hover:underline"
+                                >
+                                  {c.code}
+                                </Link>
+                                {" · "}
+                              </>
+                            )}
+                            {c.name}
+                          </span>
+                        ))}
+                      </span>
+                    ) : (
+                      <span className="font-medium">{s.name}</span>
+                    )}
                     {s.geocodeStatus === "approx" && (
                       <Chip tone="warn">gần đúng</Chip>
                     )}
@@ -548,6 +573,23 @@ function StopsTable({
                       <Chip tone="info">sửa tay</Chip>
                     )}
                   </div>
+                  {s.kind === "carrier" && s.carrier && (
+                    <div className="text-[12px]">
+                      <span style={{ color: "var(--dt-text-muted)" }}>
+                        Gửi chành
+                      </span>{" "}
+                      <Link
+                        href={`/khach-hang/chanh-xe?Code=${encodeURIComponent(s.carrier.code)}`}
+                        target="_blank"
+                        onClick={(e) => e.stopPropagation()}
+                        className="dt-mono text-brand hover:underline"
+                      >
+                        {s.carrier.code}
+                      </Link>{" "}
+                      ·{" "}
+                      <span className="font-medium">{s.carrier.name}</span>
+                    </div>
+                  )}
                   {s.address && (
                     <div
                       className="text-[12px]"
@@ -561,9 +603,29 @@ function StopsTable({
                       className="text-[12px] dt-mono"
                       style={{ color: "var(--dt-text-muted)" }}
                     >
-                      {[...s.invoices, ...s.consignments]
-                        .map((x) => x.code)
-                        .join(", ")}
+                      {[
+                        ...s.invoices.map((x) => ({
+                          ...x,
+                          href: `/don-hang/hoa-don?Code=${encodeURIComponent(x.code)}`,
+                        })),
+                        ...s.consignments.map((x) => ({
+                          ...x,
+                          href: `/don-hang/ky-gui/${x.id}`,
+                        })),
+                      ].map((x, i) => (
+                        <span key={x.href}>
+                          {i > 0 && ", "}
+                          {/* Tab mới: giữ nguyên chuyến đang xem / thứ tự đang kéo chưa lưu */}
+                          <Link
+                            href={x.href}
+                            target="_blank"
+                            onClick={(e) => e.stopPropagation()}
+                            className="text-brand hover:underline"
+                          >
+                            {x.code}
+                          </Link>
+                        </span>
+                      ))}
                     </div>
                   )}
                   {editing?.id === s.id && (
@@ -641,6 +703,18 @@ function StopsTable({
                       Giao {fmtTime(s.deliveredAt)}
                     </div>
                   )}
+                  {s.packingSlips.map((p) => (
+                    <div key={p.id} className="text-[12px]">
+                      <Link
+                        href={`/don-hang/bao-don?Code=${encodeURIComponent(p.code)}`}
+                        target="_blank"
+                        onClick={(e) => e.stopPropagation()}
+                        className="text-brand hover:underline"
+                      >
+                        {p.code}
+                      </Link>
+                    </div>
+                  ))}
                 </td>
                 <td>
                   <Chip tone={state.tone}>{state.label}</Chip>

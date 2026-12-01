@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Loader2, MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
@@ -21,8 +22,10 @@ const TYPE_OPTIONS = [
 
 /** Khách hàng → Chành xe: danh sách chành / nhà xe gửi hàng đi tỉnh, theo chi nhánh Sài Gòn / Hà Nội. */
 export default function CarriersPage() {
-  const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
+  // ?Code=CXSG0001 (link từ trang khác) → tìm sẵn theo mã
+  const codeParam = useSearchParams().get("Code") ?? "";
+  const [q, setQ] = useState(codeParam);
+  const [search, setSearch] = useState(codeParam);
   const [branch, setBranch] = useState("");
   const { data: allBranches } = useBranches();
   const branchOptions = useMemo(
