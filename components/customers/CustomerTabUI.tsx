@@ -246,13 +246,13 @@ export const CUSTOMER_TYPES = [
   {
     value: "0",
     label: "Cá nhân/Hộ kinh doanh",
-    description: "Khách lẻ, người tiêu dùng",
+    description: "Khách lẻ, người tiêu dùng, cửa hàng, đại lý",
     Icon: User,
   },
   {
     value: "1",
     label: "Tổ chức",
-    description: "Công ty, cửa hàng, đại lý",
+    description: "Công ty",
     Icon: Building2,
   },
 ] as const;
