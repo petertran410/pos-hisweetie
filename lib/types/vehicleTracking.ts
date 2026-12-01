@@ -158,6 +158,17 @@ export type TripStepStop = Pick<
   | "deliveredAt"
 >;
 
+export interface StopCarrierOption {
+  id: number;
+  code: string;
+  name: string;
+  destinationArea: string;
+  yard: string | null;
+  pickupAddress: string | null;
+  customerId: number;
+  isDefault: boolean;
+}
+
 export interface StopPackingSlip {
   id: number;
   code: string;
@@ -192,6 +203,12 @@ export interface DeliveryTripStop {
   customers: { id: number; code: string; name: string }[];
   /** Chành của điểm chành */
   carrier: { id: number; code: string; name: string } | null;
+  /** Điểm giao tận nơi nằm ngoài TP.HCM cũ (Kho Sài Gòn) / Hà Nội cũ (Kho Hà Nội) → nên giao qua chành */
+  outOfArea: boolean;
+  /** Tỉnh (trước sáp nhập) của địa chỉ khách — gợi ý tìm chành; chỉ có ở điểm cần gắn chành */
+  province: string | null;
+  /** Chành cùng chi nhánh khách của điểm đã gắn (★ trước) — chỉ có ở điểm cần gắn chành */
+  customerCarriers: StopCarrierOption[];
   invoices: { id: number; code: string }[];
   consignments: { id: number; code: string }[];
   /** Báo đơn giao hàng (chưa huỷ) của hoá đơn / ký gửi ở điểm này, theo giờ tạo */
