@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { Customer, CustomerFilters } from "@/lib/types/customer";
 import { CustomerDetailRow } from "./CustomerDetailRow";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
 import { CodeLink } from "../shared/CodeLink";
@@ -118,32 +118,15 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
     label: "Số ngày nợ",
     visible: true,
     width: "120px",
-    render: () => "0",
-  },
-  {
-    key: "email",
-    label: "Email",
-    visible: false,
-    width: "200px",
-    render: (c) => c.email || "-",
-  },
-  {
-    key: "gender",
-    label: "Giới tính",
-    visible: false,
-    width: "100px",
     render: (c) => {
-      if (c.gender === true) return "Nam";
-      if (c.gender === false) return "Nữ";
-      return "-";
+      // null: còn nợ nhưng không có hóa đơn để tính mốc (vd nợ đầu kỳ)
+      if (c.debtDays == null) return "-";
+      return c.debtDays > 0 ? (
+        <span className="font-medium">{formatNumber(c.debtDays)}</span>
+      ) : (
+        <span className="text-gray-400">0</span>
+      );
     },
-  },
-  {
-    key: "birthDate",
-    label: "Sinh nhật",
-    visible: false,
-    width: "150px",
-    render: (c) => (c.birthDate ? formatDate(c.birthDate) : "-"),
   },
   {
     key: "customerType",
@@ -198,13 +181,6 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
         c.addresses?.find((a: any) => a.isDefault) || c.addresses?.[0];
       return (addr as any)?.address || "-";
     },
-  },
-  {
-    key: "phone",
-    label: "Điện thoại 2",
-    visible: false,
-    width: "150px",
-    render: (c) => c.phone || "-",
   },
   // {
   //   key: "totalPoint",

@@ -20,6 +20,11 @@ export interface Customer {
   carrierLinks?: { isDefault: boolean; carrier: CarrierBrief }[];
   totalPurchased: number;
   totalDebt: number;
+  /**
+   * Số ngày từ hóa đơn cũ nhất còn nợ (GET /customers). 0 = không nợ,
+   * null = còn nợ nhưng không có hóa đơn để tính mốc.
+   */
+  debtDays?: number | null;
   debtPolicy?: {
     debtForm?: "TRUST" | "CONTRACT" | "COD" | "PREPAID" | null;
     hasCreditLimit: boolean;

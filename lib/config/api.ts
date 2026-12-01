@@ -1,6 +1,6 @@
 import { useAuthStore } from "@/lib/store/auth";
 import { useBranchStore } from "../store/branch";
-import { endSession, refreshAccessToken } from "@/lib/auth/session";
+import { endSession, refreshSession } from "@/lib/auth/session";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
@@ -115,6 +115,8 @@ const handleApiError = async (res: Response) => {
 /**
  * Gọi API kèm access token (bộ nhớ). Gặp 401 → làm mới token bằng refresh
  * cookie 1 lần rồi gọi lại (token có thể vừa hết hạn 15 phút).
+ * Chưa làm mới được vì 429/5xx/lỗi mạng → báo lỗi tạm thời, KHÔNG để 401 rơi
+ * xuống handleApiError (sẽ đăng xuất oan trong khi phiên vẫn còn).
  */
 const authedFetch = async (
   url: string,
@@ -128,8 +130,17 @@ const authedFetch = async (
     return { ...init, headers };
   };
   let res = await fetchWithTimeout(url, withAuth(), timeoutMs);
-  if (res.status === 401 && (await refreshAccessToken())) {
-    res = await fetchWithTimeout(url, withAuth(), timeoutMs);
+  if (res.status === 401) {
+    const refreshed = await refreshSession();
+    if (refreshed === "unavailable") {
+      throw createApiError(
+        "Máy chủ đang bận, vui lòng thử lại sau ít phút",
+        503,
+      );
+    }
+    if (refreshed === "ok") {
+      res = await fetchWithTimeout(url, withAuth(), timeoutMs);
+    }
   }
   return res;
 };
