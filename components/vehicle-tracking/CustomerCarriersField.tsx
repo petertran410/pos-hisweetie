@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import { Loader2, Plus, Search, Star, Truck, X } from "lucide-react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { carriersApi } from "@/lib/api/carriers";
+import { CarrierFormModal } from "@/components/carriers/CarrierFormModal";
+import { usePermission } from "@/lib/hooks/usePermissions";
+import type { Carrier } from "@/lib/types/carrier";
 import {
   addCarrierLink,
   removeCarrierLink,
@@ -25,6 +28,9 @@ export function CustomerCarriersField({
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
+  // Tạo chành mới ngay tại đây (tên điền sẵn từ ô tìm) → lưu xong gắn luôn vào khách
+  const [creating, setCreating] = useState<string | null>(null);
+  const canCreate = usePermission("carriers", "create");
   const boxRef = useRef<HTMLDivElement>(null);
 
   // Gõ xong 300ms mới tìm
@@ -52,6 +58,21 @@ export function CustomerCarriersField({
   });
   const picked = new Set(value.map((c) => c.id));
   const list = (q.data?.data ?? []).filter((c) => !picked.has(c.id));
+  const link = (c: Carrier) => {
+    onChange(
+      addCarrierLink(value, {
+        id: c.id,
+        code: c.code,
+        name: c.name,
+        destinationArea: c.destinationArea,
+        yard: c.yard,
+        pickupAddress: c.pickupAddress,
+        branchId: c.branchId,
+      }),
+    );
+    setOpen(false);
+    setText("");
+  };
 
   return (
     <div className="space-y-1.5" ref={boxRef}>
@@ -114,33 +135,40 @@ export function CustomerCarriersField({
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => {
-                      onChange(
-                        addCarrierLink(value, {
-                          id: c.id,
-                          code: c.code,
-                          name: c.name,
-                          destinationArea: c.destinationArea,
-                          yard: c.yard,
-                          pickupAddress: c.pickupAddress,
-                          branchId: c.branchId,
-                        }),
-                      );
-                      setOpen(false);
-                      setText("");
-                    }}
+                    onClick={() => link(c)}
                     className="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50">
                     <span className="font-medium">{c.code}</span> · {c.name}
                     <span className="text-gray-500"> → {c.destinationArea}</span>
                     <span className="ml-1 text-xs text-gray-400">({c.branch?.name})</span>
                     {c.latitude == null && <span className="ml-1 text-xs text-amber-600">(chưa có toạ độ)</span>}
+                    {c.pickupAddress && <span className="mt-0.5 block text-xs text-gray-500">{c.pickupAddress}</span>}
                   </button>
                 ))
               )}
             </div>
+            {canCreate && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCreating(text.trim());
+                  setOpen(false);
+                }}
+                className="flex w-full items-center gap-2 border-t px-3 py-2 text-left text-sm font-medium text-brand hover:bg-gray-50">
+                <Plus className="h-4 w-4 shrink-0" />
+                <span className="truncate">{text.trim() ? `Thêm chành mới "${text.trim()}"` : "Thêm chành mới"}</span>
+              </button>
+            )}
           </div>
         )}
       </div>
+      {creating !== null && (
+        <CarrierFormModal
+          carrier={null}
+          initialName={creating}
+          onSaved={link}
+          onClose={() => setCreating(null)}
+        />
+      )}
     </div>
   );
 }

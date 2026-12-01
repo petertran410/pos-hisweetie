@@ -185,6 +185,10 @@ export interface DeliveryTripStop {
   flag: "no_carrier" | "no_coords" | null;
   customerId: number | null;
   carrierId: number | null;
+  /** Khách của điểm theo hoá đơn / ký gửi (điểm có thể gộp nhiều khách) */
+  customers: { id: number; code: string; name: string }[];
+  /** Chành của điểm chành */
+  carrier: { id: number; code: string; name: string } | null;
   invoices: { id: number; code: string }[];
   consignments: { id: number; code: string }[];
   /** Báo đơn giao hàng (chưa huỷ) của hoá đơn / ký gửi ở điểm này, theo giờ tạo */

@@ -25,8 +25,21 @@ const parseMoney = (s: string) => {
   return d ? Number(d) : null;
 };
 
-/** Thêm / sửa chành xe. Trường bắt buộc: loại, khu vực đến, tên, địa chỉ nhận hàng, SĐT; mã để trống thì tự sinh. */
-export function CarrierFormModal({ carrier, onClose }: { carrier: Carrier | null; onClose: () => void }) {
+/**
+ * Thêm / sửa chành xe. Trường bắt buộc: loại, khu vực đến, tên, địa chỉ nhận hàng, SĐT; mã để trống thì tự sinh.
+ * `initialName` điền sẵn tên khi thêm mới; `onSaved` nhận chành vừa lưu (vd gắn ngay vào khách).
+ */
+export function CarrierFormModal({
+  carrier,
+  onClose,
+  initialName = "",
+  onSaved,
+}: {
+  carrier: Carrier | null;
+  onClose: () => void;
+  initialName?: string;
+  onSaved?: (saved: Carrier) => void;
+}) {
   useEscapeClose(onClose);
   const save = useSaveCarrier();
   // Chi nhánh POS thuộc Sài Gòn / Hà Nội (Kho Sài Gòn, Kho Hà Nội…); mặc định chi nhánh đang chọn ở header
@@ -41,7 +54,7 @@ export function CarrierFormModal({ carrier, onClose }: { carrier: Carrier | null
     branchId: carrier?.branchId ?? 0,
     type: (carrier?.type ?? "") as CarrierType | "",
     destinationArea: carrier?.destinationArea ?? "",
-    name: carrier?.name ?? "",
+    name: carrier?.name ?? initialName,
     yard: carrier?.yard ?? "",
     pickupAddress: carrier?.pickupAddress ?? "",
     destinationAddress: carrier?.destinationAddress ?? "",
@@ -94,7 +107,15 @@ export function CarrierFormModal({ carrier, onClose }: { carrier: Carrier | null
       feeTaiLon: parseMoney(fees.feeTaiLon),
       feeXeMay: parseMoney(fees.feeXeMay),
     };
-    save.mutate({ id: carrier?.id, data }, { onSuccess: onClose });
+    save.mutate(
+      { id: carrier?.id, data },
+      {
+        onSuccess: (saved) => {
+          onSaved?.(saved);
+          onClose();
+        },
+      }
+    );
   };
 
   const input = (bad?: boolean) =>
@@ -124,6 +145,8 @@ export function CarrierFormModal({ carrier, onClose }: { carrier: Carrier | null
           className="grid flex-1 grid-cols-1 gap-x-4 gap-y-3 overflow-y-auto px-5 py-4 sm:grid-cols-2"
           onSubmit={(e) => {
             e.preventDefault();
+            // Modal mở từ trong form khác (form khách hàng): sự kiện React đi qua portal — không để submit form ngoài
+            e.stopPropagation();
             submit();
           }}>
           <label>

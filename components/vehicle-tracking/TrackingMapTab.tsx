@@ -12,6 +12,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useQueries } from "@tanstack/react-query";
 import { deliveryTripsApi } from "@/lib/api/vehicleTracking";
 import {
+  Eye,
+  EyeOff,
   Gauge,
   MapPin,
   Maximize2,
@@ -61,6 +63,8 @@ import { Empty, ErrorNote, useNow } from "./ui";
 import { VehicleTypeIcon } from "./VehicleTypeIcon";
 
 const FLEET_OPEN_KEY = "vt-fleet-open";
+/** Xe ẩn khỏi bản đồ: danh sách vehicleId cách nhau dấu phẩy (nhớ theo trình duyệt) */
+const HIDDEN_KEY = "vt-hidden-vehicles";
 /** Tooltip dải đội xe thu gọn hiện sau 200ms rê chuột */
 const TOOLTIP_DELAY_MS = 200;
 const PREF_EVENT = "vt-pref-change";
@@ -99,6 +103,21 @@ const readTvScale = () => {
   }
   // Mặc định: màn lớn (TV / màn ≥ 1800px) phóng 150%, laptop giữ 100%
   return window.innerWidth >= 1800 ? 1.5 : 1;
+};
+const readHidden = () => {
+  try {
+    return localStorage.getItem(HIDDEN_KEY) ?? "";
+  } catch {
+    return "";
+  }
+};
+const writeHidden = (ids: number[]) => {
+  try {
+    localStorage.setItem(HIDDEN_KEY, ids.join(","));
+  } catch {
+    /* không lưu được → chỉ đổi trong phiên này */
+  }
+  window.dispatchEvent(new Event(PREF_EVENT));
 };
 const writeTvScale = (v: number) => {
   try {
@@ -164,6 +183,20 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
   );
   const tvScale = useSyncExternalStore(subscribePref, readTvScale, () => 1);
   const toggleFleet = () => writeFleetOpen(!fleetOpen);
+  const hiddenRaw = useSyncExternalStore(subscribePref, readHidden, () => "");
+  const hidden = useMemo(
+    () => new Set(hiddenRaw.split(",").filter(Boolean).map(Number)),
+    [hiddenRaw],
+  );
+  const toggleHidden = (id: number) => {
+    const next = new Set(hidden);
+    if (next.has(id)) next.delete(id);
+    else {
+      next.add(id);
+      setSelectedId((cur) => (cur === id ? null : cur));
+    }
+    writeHidden([...next]);
+  };
   // Toàn màn hình cho cả bản đồ + đội xe (màn hình điều phối): khung phủ kín cửa sổ, che menu; thử thêm
   // Fullscreen API của trình duyệt (bị chặn ở một số webview → vẫn còn khung phủ kín). Esc để thoát.
   // Màn hình TV: mở thẳng bằng ?tv=1 (đánh dấu trang trên TV). Trình duyệt không cho tự bật Fullscreen API khi
@@ -283,8 +316,11 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
   );
 
   const vehicles = useMemo(
-    () => list.map((p) => toMapVehicle(p, p.vehicleId === selectedId)),
-    [list, selectedId],
+    () =>
+      list
+        .filter((p) => !hidden.has(p.vehicleId))
+        .map((p) => toMapVehicle(p, p.vehicleId === selectedId)),
+    [list, selectedId, hidden],
   );
   // Chuyến đang chạy / chờ chạy của các xe → tuyến tối ưu (polyline TrackAsia Directions lúc lập chuyến)
   const activeTripIds = useMemo(
@@ -323,9 +359,14 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
     )
     .join("|");
   const routes = useMemo(
-    () => tripRoutes(activeTrips, list, minute),
+    () =>
+      tripRoutes(
+        activeTrips.filter((t) => !hidden.has(t.vehicle.id)),
+        list,
+        minute,
+      ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tripsVersion, colorsVersion, minute],
+    [tripsVersion, colorsVersion, minute, hidden],
   );
 
   const lines = useMemo<MapLine[]>(() => {
@@ -425,7 +466,7 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
               selected
                 ? `veh-${selected.vehicleId}-${trail.isSuccess}`
                 : positions.isSuccess
-                  ? `all-${branchId}-${activeTrips.length}-${fitTick}`
+                  ? `all-${branchId}-${activeTrips.length}-${fitTick}-${hiddenRaw}`
                   : undefined
             }
             uiScale={uiScale}
@@ -475,6 +516,8 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
             <FleetRail
               list={list}
               selectedId={selectedId}
+              hidden={hidden}
+              onToggleHidden={toggleHidden}
               onSelect={(id) =>
                 setSelectedId((cur) => (cur === id ? null : id))
               }
@@ -524,7 +567,38 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
               ) : (
                 <ul className="space-y-1.5">
                   {list.map((p) => (
-                    <li key={p.vehicleId}>
+                    <li
+                      key={p.vehicleId}
+                      className="relative"
+                      style={{
+                        opacity: hidden.has(p.vehicleId) ? 0.55 : undefined,
+                      }}
+                    >
+                      <div className="absolute right-2 top-[30px] z-[1]">
+                        <CustomTooltip
+                          content={
+                            hidden.has(p.vehicleId)
+                              ? "Hiện xe trên bản đồ"
+                              : "Ẩn xe khỏi bản đồ"
+                          }
+                          delayMs={TOOLTIP_DELAY_MS}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleHidden(p.vehicleId)}
+                            className="rounded p-0.5 hover:bg-black/5"
+                            style={{ color: "var(--dt-text-secondary)" }}
+                            aria-label={`${hidden.has(p.vehicleId) ? "Hiện" : "Ẩn"} xe ${p.plate} trên bản đồ`}
+                            aria-pressed={hidden.has(p.vehicleId)}
+                          >
+                            {hidden.has(p.vehicleId) ? (
+                              <EyeOff className="h-3.5 w-3.5" />
+                            ) : (
+                              <Eye className="h-3.5 w-3.5" />
+                            )}
+                          </button>
+                        </CustomTooltip>
+                      </div>
                       <button
                         type="button"
                         onClick={() =>
@@ -558,7 +632,7 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
                               <MotionDot motion={p.motion} />
                             </div>
                             <div
-                              className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px]"
+                              className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 pr-5 text-[12px]"
                               style={{ color: "var(--dt-text-secondary)" }}
                             >
                               <span className="inline-flex items-center gap-1">
@@ -717,11 +791,15 @@ function TvHeader({
 function FleetRail({
   list,
   selectedId,
+  hidden,
+  onToggleHidden,
   onSelect,
   onExpand,
 }: {
   list: VehiclePosition[];
   selectedId: number | null;
+  hidden: Set<number>;
+  onToggleHidden: (id: number) => void;
   onSelect: (id: number) => void;
   onExpand: () => void;
 }) {
@@ -739,35 +817,63 @@ function FleetRail({
         </button>
       </CustomTooltip>
       {list.map((p) => (
-        <CustomTooltip
+        <div
           key={p.vehicleId}
-          content={`${vehicleText(p)} · ${MOTION[p.motion].label}`}
-          delayMs={TOOLTIP_DELAY_MS}
+          className="flex flex-col items-center gap-0.5"
+          style={{ opacity: hidden.has(p.vehicleId) ? 0.45 : undefined }}
         >
-          <button
-            type="button"
-            onClick={() => onSelect(p.vehicleId)}
-            aria-label={`${vehicleText(p)} · ${MOTION[p.motion].label}`}
-            aria-pressed={p.vehicleId === selectedId}
-            className="relative cursor-pointer rounded-full p-0.5"
-            style={{
-              boxShadow:
-                p.vehicleId === selectedId
-                  ? "0 0 0 2px var(--dt-primary)"
-                  : undefined,
-            }}
+          <CustomTooltip
+            content={`${vehicleText(p)} · ${MOTION[p.motion].label}`}
+            delayMs={TOOLTIP_DELAY_MS}
           >
-            <VehicleTypeIcon
-              vehicleType={p.vehicleType}
-              color={displayColor(p)}
-              size={42}
-            />
-            <span
-              className="absolute bottom-0.5 right-0.5 h-3 w-3 rounded-full border-2 border-white"
-              style={{ background: MOTION[p.motion].color }}
-            />
-          </button>
-        </CustomTooltip>
+            <button
+              type="button"
+              onClick={() => onSelect(p.vehicleId)}
+              aria-label={`${vehicleText(p)} · ${MOTION[p.motion].label}`}
+              aria-pressed={p.vehicleId === selectedId}
+              className="relative cursor-pointer rounded-full p-0.5"
+              style={{
+                boxShadow:
+                  p.vehicleId === selectedId
+                    ? "0 0 0 2px var(--dt-primary)"
+                    : undefined,
+              }}
+            >
+              <VehicleTypeIcon
+                vehicleType={p.vehicleType}
+                color={displayColor(p)}
+                size={42}
+              />
+              <span
+                className="absolute bottom-0.5 right-0.5 h-3 w-3 rounded-full border-2 border-white"
+                style={{ background: MOTION[p.motion].color }}
+              />
+            </button>
+          </CustomTooltip>
+          <CustomTooltip
+            content={
+              hidden.has(p.vehicleId)
+                ? "Hiện xe trên bản đồ"
+                : "Ẩn xe khỏi bản đồ"
+            }
+            delayMs={TOOLTIP_DELAY_MS}
+          >
+            <button
+              type="button"
+              onClick={() => onToggleHidden(p.vehicleId)}
+              className="cursor-pointer rounded p-0.5 hover:bg-black/5"
+              style={{ color: "var(--dt-text-secondary)" }}
+              aria-label={`${hidden.has(p.vehicleId) ? "Hiện" : "Ẩn"} xe ${p.plate} trên bản đồ`}
+              aria-pressed={hidden.has(p.vehicleId)}
+            >
+              {hidden.has(p.vehicleId) ? (
+                <EyeOff className="h-3.5 w-3.5" />
+              ) : (
+                <Eye className="h-3.5 w-3.5" />
+              )}
+            </button>
+          </CustomTooltip>
+        </div>
       ))}
     </section>
   );

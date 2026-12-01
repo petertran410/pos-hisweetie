@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Loader2, MapPin, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
@@ -21,8 +22,10 @@ const TYPE_OPTIONS = [
 
 /** Khách hàng → Chành xe: danh sách chành / nhà xe gửi hàng đi tỉnh, theo chi nhánh Sài Gòn / Hà Nội. */
 export default function CarriersPage() {
-  const [q, setQ] = useState("");
-  const [search, setSearch] = useState("");
+  // ?Code=CXSG0001 (link từ trang khác) → tìm sẵn theo mã
+  const codeParam = useSearchParams().get("Code") ?? "";
+  const [q, setQ] = useState(codeParam);
+  const [search, setSearch] = useState(codeParam);
   const [branch, setBranch] = useState("");
   const { data: allBranches } = useBranches();
   const branchOptions = useMemo(
@@ -54,7 +57,7 @@ export default function CarriersPage() {
   const total = data?.total ?? 0;
 
   return (
-    <PagePermissionGuard resource="customers" action="view">
+    <PagePermissionGuard resource="carriers" action="view">
       <div className="h-full w-full overflow-y-auto border-t p-4" style={{ borderColor: "var(--dt-border)" }}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -66,7 +69,7 @@ export default function CarriersPage() {
           </div>
           <div className="flex items-center gap-2">
             {data?.geocoding.configured && (
-              <PermissionGate resource="customers" action="update">
+              <PermissionGate resource="carriers" action="update">
                 <button
                   onClick={() => geocode.mutate()}
                   disabled={geocode.isPending}
@@ -76,7 +79,7 @@ export default function CarriersPage() {
                 </button>
               </PermissionGate>
             )}
-            <PermissionGate resource="customers" action="create">
+            <PermissionGate resource="carriers" action="create">
               <button
                 onClick={() => setEditing(null)}
                 className="flex items-center gap-2 rounded-lg bg-brand px-4 py-2 text-sm text-white hover:bg-brand-dark transition-colors">
@@ -178,12 +181,12 @@ export default function CarriersPage() {
                   <td className="px-3 py-2 min-w-[200px] text-gray-600">{c.note ?? ""}</td>
                   <td className="px-3 py-2 whitespace-nowrap">
                     <div className="flex items-center gap-1">
-                      <PermissionGate resource="customers" action="update">
+                      <PermissionGate resource="carriers" action="update">
                         <button onClick={() => setEditing(c)} aria-label={`Sửa ${c.code}`} className="rounded p-1.5 text-gray-500 hover:bg-gray-100 hover:text-brand">
                           <Pencil className="h-4 w-4" />
                         </button>
                       </PermissionGate>
-                      <PermissionGate resource="customers" action="delete">
+                      <PermissionGate resource="carriers" action="delete">
                         <button
                           aria-label={`Xoá ${c.code}`}
                           disabled={remove.isPending}
