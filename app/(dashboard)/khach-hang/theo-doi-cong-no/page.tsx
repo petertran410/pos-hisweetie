@@ -19,6 +19,7 @@ import {
   DebtStatus,
   DebtForm,
   DebtTrackingParams,
+  DebtTrackingSort,
   DEBT_FORM_LABELS,
 } from "@/lib/api/debt-tracking";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
@@ -47,6 +48,7 @@ export default function TheoDoiCongNoPage() {
   const [withoutOpenTicket, setWithoutOpenTicket] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(30);
+  const [sort, setSort] = useState<DebtTrackingSort>({});
   const canExport = usePermission("debt_tracking", "export");
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<number[]>([]);
   const [notifyIssues, setNotifyIssues] = useState<string[]>([]);
@@ -81,6 +83,9 @@ export default function TheoDoiCongNoPage() {
     }),
     [search, tab, debtForm, salePicIds, accountantPics, customerGroupIds, overLimitOnly, withoutOpenTicket, page, pageSize]
   );
+
+  // Bảng và file Excel dùng chung bộ này để luôn cùng thứ tự.
+  const listParams = useMemo(() => ({ ...params, ...sort }), [params, sort]);
 
   // Summary dùng chung filter nhưng bỏ debtStatus để luôn thấy bức tranh
   // tổng thể của tập đang lọc.
@@ -345,7 +350,7 @@ export default function TheoDoiCongNoPage() {
 
             {canExport && (
               <button
-                onClick={() => exportMut.mutate(params)}
+                onClick={() => exportMut.mutate(listParams)}
                 disabled={exportMut.isPending}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-sm border rounded hover:bg-gray-50 disabled:opacity-50"
               >
@@ -364,11 +369,15 @@ export default function TheoDoiCongNoPage() {
         {/* Bảng */}
         <div className="flex-1 bg-white border rounded-lg overflow-hidden flex flex-col">
           <DebtTrackingTable
-            params={params}
+            params={listParams}
             summary={summary}
             selectedCustomerIds={selectedCustomerIds}
             onSelectedCustomerIdsChange={setSelectedCustomerIds}
             onPageChange={setPage}
+            onSortChange={(nextSort) => {
+              setSort(nextSort);
+              setPage(1);
+            }}
             pageSize={pageSize}
             onPageSizeChange={(nextPageSize) => {
               setPageSize(nextPageSize);

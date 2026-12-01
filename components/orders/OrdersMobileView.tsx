@@ -5,7 +5,6 @@ import dynamic from "next/dynamic";
 import { useOrders } from "@/lib/hooks/useOrders";
 import { useBranches } from "@/lib/hooks/useBranches";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
-import { useSearchCustomers } from "@/lib/hooks/useCustomers";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
 import { useBranchStore } from "@/lib/store/branch";
 import { formatCurrency, formatDate, getDateRangeFromPreset } from "@/lib/utils";
@@ -105,7 +104,6 @@ const UI_ONLY_FILTER_KEYS = [
   "_dateMode",
   "_fromDate",
   "_toDate",
-  "_customerLabel",
 ];
 
 // Loại bỏ các key UI-only trước khi gọi API để tránh 400 (forbidNonWhitelisted).
@@ -121,8 +119,7 @@ const countActiveFilters = (f: any): number => {
   if (!f) return 0;
   let n = 0;
   if (Array.isArray(f.statuses) && f.statuses.length > 0) n++;
-  if (Array.isArray(f.branchIds) && f.branchIds.length > 0) n++;
-  if (f.customerId != null) n++;
+  if (Array.isArray(f.branchIds)) n++;
   if (f.soldById != null) n++;
   if (f.paymentMethod) n++;
   if (f._preset || f.fromCreatedDate || f.toCreatedDate) n++;
@@ -245,11 +242,17 @@ function OrdersMobileFilterSheet({
   const { data: users } = useUsersForFilter();
   const { data: bankAccounts } = useBankAccountsForPayment();
 
+  // Chi nhánh mặc định theo header (giống sidebar desktop): tick sẵn chi nhánh
+  // đó, bỏ tick hết = tất cả chi nhánh.
+  const { selectedBranch } = useBranchStore();
+  const defaultBranchIds = selectedBranch ? [String(selectedBranch.id)] : [];
+
   // ── Local state ──
   const [statuses, setStatuses] = useState<string[]>(filters.statuses ?? []);
   const [branchIds, setBranchIds] = useState<string[]>(
-    (filters.branchIds ?? []).map(String)
+    filters.branchIds?.map(String) ?? defaultBranchIds
   );
+  const isDefaultBranch = branchIds.join() === defaultBranchIds.join();
   // Người bán (orders chỉ hỗ trợ 1 soldById)
   const [soldById, setSoldById] = useState<string>(
     filters.soldById != null ? String(filters.soldById) : ""
@@ -260,24 +263,6 @@ function OrdersMobileFilterSheet({
   const [bankAccountIds, setBankAccountIds] = useState<string[]>(
     (filters.bankAccountIds ?? []).map(String)
   );
-
-  // Khách hàng (orders chỉ hỗ trợ 1 customerId)
-  const [customerId, setCustomerId] = useState<number | null>(
-    filters.customerId ?? null
-  );
-  const [customerLabel, setCustomerLabel] = useState<string>(
-    filters._customerLabel || ""
-  );
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [customerQueryDebounced, setCustomerQueryDebounced] = useState("");
-  const { data: customerSearchData } = useSearchCustomers(
-    customerQueryDebounced || undefined
-  );
-  const customerResults = customerSearchData?.data || [];
-  useEffect(() => {
-    const t = setTimeout(() => setCustomerQueryDebounced(customerQuery), 300);
-    return () => clearTimeout(t);
-  }, [customerQuery]);
 
   // Thời gian
   const [dateMode, setDateMode] = useState<"preset" | "custom">(
@@ -300,12 +285,9 @@ function OrdersMobileFilterSheet({
     };
 
     if (statuses.length > 0) f.statuses = statuses;
-    if (branchIds.length > 0) f.branchIds = branchIds.map(Number);
+    // Đúng chi nhánh ở header → không lưu, để đổi header thì danh sách đổi theo.
+    if (!isDefaultBranch) f.branchIds = branchIds.map(Number);
     if (soldById) f.soldById = Number(soldById);
-    if (customerId != null) {
-      f.customerId = customerId;
-      f._customerLabel = customerLabel; // marker UI
-    }
     if (paymentMethod) {
       f.paymentMethod = paymentMethod;
       if (paymentMethod === "transfer" && bankAccountIds.length > 0)
@@ -330,13 +312,10 @@ function OrdersMobileFilterSheet({
 
   const handleReset = () => {
     setStatuses([]);
-    setBranchIds([]);
+    setBranchIds(defaultBranchIds);
     setSoldById("");
     setPaymentMethod("");
     setBankAccountIds([]);
-    setCustomerId(null);
-    setCustomerLabel("");
-    setCustomerQuery("");
     setDateMode("preset");
     setPreset("all_time");
     setFromDate("");
@@ -361,8 +340,7 @@ function OrdersMobileFilterSheet({
 
   const activeCount = [
     statuses.length > 0,
-    branchIds.length > 0,
-    customerId != null,
+    !isDefaultBranch,
     !!soldById,
     !!paymentMethod,
     dateMode === "custom" ? !!(fromDate || toDate) : preset !== "all_time",
@@ -408,7 +386,9 @@ function OrdersMobileFilterSheet({
       <FilterSection
         label="Chi nhánh"
         summary={
-          branchIds.length > 0 ? `${branchIds.length} đã chọn` : undefined
+          branchIds.length > 0
+            ? `${branchIds.length} đã chọn`
+            : "Tất cả chi nhánh"
         }>
         <SearchableChecklist
           options={branchOptions}
@@ -417,72 +397,6 @@ function OrdersMobileFilterSheet({
           emptyText="Không có chi nhánh"
           onChange={setBranchIds}
         />
-      </FilterSection>
-
-      {/* Khách hàng */}
-      <FilterSection
-        label="Khách hàng"
-        summary={customerId != null ? customerLabel : undefined}>
-        {customerId != null ? (
-          <div className="flex items-center justify-between gap-2 border border-brand bg-brand-soft rounded-xl px-3 py-2.5">
-            <span className="text-sm text-brand-dark font-medium truncate">
-              {customerLabel}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerId(null);
-                setCustomerLabel("");
-                setCustomerQuery("");
-              }}
-              className="text-brand hover:text-brand-dark flex-shrink-0">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          <div className="border border-gray-200 rounded-xl overflow-hidden">
-            <div className="p-2 border-b border-gray-100">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                <input
-                  value={customerQuery}
-                  onChange={(e) => setCustomerQuery(e.target.value)}
-                  placeholder="Tìm theo tên, SĐT, mã KH..."
-                  className="w-full pl-8 pr-2 py-2 bg-gray-50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white"
-                />
-              </div>
-            </div>
-            <div className="max-h-52 overflow-y-auto">
-              {customerResults.length === 0 ? (
-                <div className="px-3 py-4 text-sm text-gray-400 text-center">
-                  {customerQuery ? "Không tìm thấy" : "Nhập để tìm khách hàng"}
-                </div>
-              ) : (
-                customerResults.map((c: any, idx: number) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setCustomerId(c.id);
-                      setCustomerLabel(c.name);
-                      setCustomerQuery("");
-                    }}
-                    className={`w-full text-left px-3 py-2.5 hover:bg-brand-soft transition-colors ${
-                      idx > 0 ? "border-t border-gray-50" : ""
-                    }`}>
-                    <div className="text-sm font-medium text-gray-800">
-                      {c.name}
-                    </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
-                      {c.code ? `Mã: ${c.code}` : "Chưa có mã"}
-                      {c.contactNumber ? ` · ${c.contactNumber}` : ""}
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        )}
       </FilterSection>
 
       {/* Người bán */}
@@ -546,9 +460,13 @@ interface OrdersMobileViewProps {
   onClearCode?: () => void;
 }
 
-const withoutSearch = (filters: any) => {
+// Khách hàng tìm bằng ô search: khách chọn từ bản cũ còn lưu trong localStorage
+// phải bỏ, nếu không sẽ lọc ngầm mà không có chỗ nào để tắt.
+const cleanSavedFilters = (filters: any) => {
   const next = { ...(filters || {}) };
   delete next.search;
+  delete next.customerId;
+  delete next._customerLabel;
   return next;
 };
 
@@ -564,7 +482,12 @@ export function OrdersMobileView({
   // Nguồn sự thật cho query, không bám `filters` prop (sidebar desktop vẫn mount
   // ẩn có thể ghi đè prop sau ~300ms).
   const [localFilters, setLocalFilters] = useState<any>(
-    () => withoutSearch(readMobileFilters(STORAGE_KEY) ?? filters ?? {})
+    () =>
+      cleanSavedFilters(
+        // Không thừa kế chi nhánh của sidebar desktop (khi thu nhỏ cửa sổ): lưu
+        // lại sẽ thành lựa chọn riêng, đổi header mà danh sách không đổi theo.
+        readMobileFilters(STORAGE_KEY) ?? { ...filters, branchIds: undefined }
+      )
   );
   const [search, setSearch] = useState(() => filters?.search ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(search);
@@ -579,7 +502,12 @@ export function OrdersMobileView({
     writeMobileFilters(STORAGE_KEY, localFilters);
   }, [localFilters]);
 
+  // Mở bằng link ?Code=: chỉ tìm theo mã, bỏ qua bộ lọc đã lưu và chi nhánh, vì
+  // đơn có thể thuộc chi nhánh khác. Người dùng tự áp bộ lọc thì lọc như thường.
+  const [isCodeLink, setIsCodeLink] = useState(() => !!filters?.search);
+
   const applyFilters = (f: any) => {
+    setIsCodeLink(false);
     setLocalFilters(f);
     onFiltersChange?.(f);
   };
@@ -607,7 +535,7 @@ export function OrdersMobileView({
     setPage(1);
   }, [debouncedSearch, localFilters, activeTab]);
 
-  const apiFilters = toApiFilters(localFilters);
+  const apiFilters = isCodeLink ? {} : toApiFilters(localFilters);
 
   // Tab nhanh ghi đè trạng thái — chỉ khi sheet không lọc đa trạng thái.
   const effectiveFilters = {
@@ -616,13 +544,16 @@ export function OrdersMobileView({
     (!apiFilters.statuses || apiFilters.statuses.length === 0)
       ? { statuses: [activeTab] }
       : {}),
+    // Chưa chọn chi nhánh trong bộ lọc thì theo header; [] = tất cả chi nhánh.
+    ...(isCodeLink || apiFilters.branchIds
+      ? {}
+      : { branchId: selectedBranch?.id }),
     search: debouncedSearch || undefined,
   };
 
   const { data, isLoading } = useOrders({
     page,
     limit,
-    branchId: selectedBranch?.id,
     ...effectiveFilters,
     includeStatusCounts: true,
   });

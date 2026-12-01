@@ -170,7 +170,7 @@ const DEFAULT_COLUMNS: ColumnConfig<Invoice>[] = [
   },
   {
     key: "purchaseDate",
-    label: "Thời gian",
+    label: "Thời gian mua hàng",
     visible: true,
     width: "160px",
     render: (inv) => formatDateTime(inv.purchaseDate),
@@ -184,7 +184,7 @@ const DEFAULT_COLUMNS: ColumnConfig<Invoice>[] = [
   },
   {
     key: "updateDate",
-    label: "Ngày cập nhật",
+    label: "Thời gian cập nhật",
     visible: false,
     width: "160px",
     render: (inv) => formatDateTime(inv.updatedAt),
@@ -442,9 +442,9 @@ const DEFAULT_COLUMNS: ColumnConfig<Invoice>[] = [
 const EXPORT_DETAIL_COLUMNS = [
   { key: "branchName", label: "Chi nhánh" },
   { key: "invoiceCode", label: "Mã hóa đơn" },
-  { key: "purchaseDate", label: "Thời gian" },
+  { key: "purchaseDate", label: "Thời gian mua hàng" },
   { key: "createdAt", label: "Thời gian tạo" },
-  { key: "updatedAt", label: "Ngày cập nhật" },
+  { key: "updatedAt", label: "Thời gian cập nhật" },
   { key: "orderCode", label: "Mã đặt hàng" },
   { key: "customerCode", label: "Mã khách hàng" },
   { key: "customerName", label: "Tên khách hàng" },
@@ -1113,7 +1113,7 @@ export function InvoicesTable({
               <div className="flex items-center gap-1">
                 <input
                   type="text"
-                  placeholder="Theo mã hóa đơn"
+                  placeholder="Tìm mã hóa đơn, khách hàng..."
                   value={search}
                   onChange={(e) => {
                     if (filters?.search) onClearCode?.();

@@ -252,10 +252,16 @@ export function ReturnOrdersTable({
     return () => document.removeEventListener("mousedown", handler);
   }, [showExportMenu]);
 
+  // Sidebar đã báo chi nhánh (kể cả [] = tất cả) thì theo sidebar; chưa báo thì
+  // tạm theo header. Mở bằng link ?Code= (filters.search) thì không lọc chi
+  // nhánh, vì phiếu có thể thuộc chi nhánh khác.
+  const branchId =
+    filters.branchIds || filters.search ? undefined : selectedBranch?.id;
+
   // Bộ lọc xuất file khớp với danh sách đang hiển thị (bỏ phân trang).
   const buildExportFilters = () => ({
     search,
-    branchId: selectedBranch?.id,
+    branchId,
     ...filters,
     refundType: "returns_only",
   });
@@ -264,7 +270,7 @@ export function ReturnOrdersTable({
     page,
     limit,
     search,
-    branchId: selectedBranch?.id,
+    branchId,
     ...filters,
     refundType: "returns_only", // ẩn CTN (manual_offset) khỏi trang trả hàng
   });

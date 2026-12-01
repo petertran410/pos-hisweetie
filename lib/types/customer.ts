@@ -25,6 +25,7 @@ export interface Customer {
    * null = còn nợ nhưng không có hóa đơn để tính mốc.
    */
   debtDays?: number | null;
+  lastTransactionDate?: string | null;
   debtPolicy?: {
     debtForm?: "TRUST" | "CONTRACT" | "COD" | "PREPAID" | null;
     hasCreditLimit: boolean;

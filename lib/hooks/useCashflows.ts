@@ -203,6 +203,9 @@ export function useExportCashFlows() {
     );
     const url = new URL(`${API_URL}/cashflows/export`);
     Object.entries(exportFilters).forEach(([k, v]) => {
+      // Mảng rỗng = không lọc (vd tất cả chi nhánh). Gửi "branchIds=" thì backend
+      // hiểu là chi nhánh 0 và xuất ra file trống.
+      if (Array.isArray(v) && v.length === 0) return;
       if (v !== undefined && v !== null && v !== "") {
         url.searchParams.append(k, String(v));
       }

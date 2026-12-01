@@ -64,6 +64,7 @@ export default function HoaDonVatPage() {
           <InvoicesSidebar
             filters={filters}
             onFiltersChange={handleFiltersChange}
+            splitTimeFilters
             showMisaEmployeeFilter
             showUpdatedTimeFilter
             showMisaSyncedTimeFilter

@@ -47,9 +47,7 @@ import {
 } from "@/lib/hooks/useDebtTracking";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import {
-  CustomerCarriersField,
-} from "@/components/vehicle-tracking/CustomerCarriersField";
+import { CustomerCarriersField } from "@/components/vehicle-tracking/CustomerCarriersField";
 import type { CustomerCarrierLink } from "@/lib/carriers/deliveryChoice";
 import {
   CustomerTypeCards,
@@ -203,7 +201,10 @@ export function CustomerForm({
 
   // Chành xe khách gắn (★ = mặc định khi lập đơn / hoá đơn); chỉ gửi danh sách khi người dùng đổi
   const [carriers, setCarriers] = useState<CustomerCarrierLink[]>(
-    customer?.carrierLinks?.map((l) => ({ ...l.carrier, isDefault: l.isDefault })) ?? []
+    customer?.carrierLinks?.map((l) => ({
+      ...l.carrier,
+      isDefault: l.isDefault,
+    })) ?? []
   );
   const [carriersTouched, setCarriersTouched] = useState(false);
 
@@ -516,7 +517,12 @@ export function CustomerForm({
         name: customer.misaEmployeeName || "",
       });
       if (customer.carrierLinks)
-        setCarriers(customer.carrierLinks.map((l) => ({ ...l.carrier, isDefault: l.isDefault })));
+        setCarriers(
+          customer.carrierLinks.map((l) => ({
+            ...l.carrier,
+            isDefault: l.isDefault,
+          }))
+        );
 
       if (customer.addresses && customer.addresses.length > 0) {
         setAddresses(customer.addresses);
@@ -987,7 +993,7 @@ export function CustomerForm({
                     className="col-span-2 sm:col-span-3">
                     <input
                       {...register("organization")}
-                      placeholder="Tên công ty / hộ kinh doanh"
+                      placeholder="Công ty TNHH Một Thành Viên...."
                       className={inputClass()}
                     />
                   </Field>
@@ -1384,8 +1390,8 @@ export function CustomerForm({
               <FormSection
                 title={
                   isOrgType
-                    ? "Hóa đơn — Tổ chức/Hộ kinh doanh"
-                    : "Hóa đơn — Cá nhân"
+                    ? "Hóa đơn — Tổ chức"
+                    : "Hóa đơn — Cá nhân/Hộ kinh doanh"
                 }
                 description={
                   isOrgType

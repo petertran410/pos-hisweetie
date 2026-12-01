@@ -100,7 +100,7 @@ const EXPORT_VAT_DETAIL_COLUMNS = [
   { key: "invoiceCode", label: "Mã hóa đơn" },
   { key: "purchaseDate", label: "Thời gian" },
   { key: "createdAt", label: "Thời gian tạo" },
-  { key: "updatedAt", label: "Ngày cập nhật" },
+  { key: "updatedAt", label: "Thời gian cập nhật" },
   { key: "orderCode", label: "Mã đặt hàng" },
   { key: "customerCode", label: "Mã khách hàng" },
   { key: "customerName", label: "Tên khách hàng" },
@@ -161,6 +161,13 @@ const DEFAULT_COLUMNS: ColumnConfig<InvoiceVat>[] = [
     ),
   },
   {
+    key: "purchaseDate",
+    label: "Thời gian mua hàng",
+    visible: true,
+    width: "160px",
+    render: (inv) => formatDateTime(inv.purchaseDate),
+  },
+  {
     key: "createTime",
     label: "Thời gian tạo",
     visible: false,
@@ -169,7 +176,7 @@ const DEFAULT_COLUMNS: ColumnConfig<InvoiceVat>[] = [
   },
   {
     key: "updateTime",
-    label: "Ngày cập nhật",
+    label: "Thời gian cập nhật",
     visible: false,
     width: "160px",
     render: (inv) => formatDateTime(inv.updatedAt),
@@ -319,8 +326,11 @@ export function HoaDonVatTable({
   const [expandedInvoiceId, setExpandedInvoiceId] = useState<number | null>(
     null
   );
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [search, setSearch] = useState<string>(() => filters?.search ?? "");
+  const [debouncedSearch, setDebouncedSearch] = useState(search);
+  // Mở bằng link ?Code=: chỉ tìm theo mã, bỏ qua bộ lọc sidebar và chi nhánh, vì
+  // hóa đơn có thể thuộc chi nhánh khác. Người dùng tự gõ tìm thì lọc như thường.
+  const [isCodeLink, setIsCodeLink] = useState(() => !!filters?.search);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(15);
   const [activeStatusTab, setActiveStatusTab] = useState("all");
@@ -457,12 +467,17 @@ export function HoaDonVatTable({
   const canRowAction = canPushMisa || canDeleteMisa;
 
   const SORTABLE_COLUMNS = new Set([
+    "purchaseDate",
     "createTime",
+    "updateTime",
     "grandTotal",
   ]);
 
+  // Map column key -> orderBy param gửi lên backend
   const COLUMN_ORDER_BY: Record<string, string> = {
+    purchaseDate: "purchaseDate",
     createTime: "createdAt",
+    updateTime: "updatedAt",
     grandTotal: "grandTotal",
   };
 
@@ -541,22 +556,25 @@ export function HoaDonVatTable({
   }, [debouncedSearch, filters, activeStatusTab, advancedSearch, misaStatusFilter]);
 
   const effectiveFilters = useMemo(() => {
-    const f = { ...filters };
+    const f = { ...(isCodeLink ? {} : filters) };
+    // Từ khóa nằm ở ô tìm; để lại thì mã trên link đè lên chữ người dùng đang gõ.
+    delete f.search;
     if (activeStatusTab !== "all" && (!f.statusIds || f.statusIds.length <= 1))
       f.statusIds = [Number(activeStatusTab)];
     if (misaStatusFilter.length > 0) f.misaSyncStatus = misaStatusFilter;
     return f;
-  }, [filters, activeStatusTab, misaStatusFilter]);
+  }, [filters, isCodeLink, activeStatusTab, misaStatusFilter]);
 
   useEffect(() => {
-    const ids = filters.statusIds;
+    // Đang mở bằng link mã thì không theo tab trạng thái của sidebar.
+    const ids = isCodeLink ? undefined : filters.statusIds;
     if (ids && ids.length === 1) {
       if (String(ids[0]) !== activeStatusTab)
         setActiveStatusTab(String(ids[0]));
     } else {
       if (activeStatusTab !== "all") setActiveStatusTab("all");
     }
-  }, [filters.statusIds]);
+  }, [filters.statusIds, isCodeLink]);
 
   const { columns, visibleColumns, toggleColumn } = useColumnVisibility(
     "hoaDonVatTableColumns",
@@ -644,10 +662,18 @@ export function HoaDonVatTable({
       return Array.from(merged);
     });
 
-  // Bỏ chọn các id không còn trong trang hiện tại khi đổi filter/trang
+  // Bỏ chọn các id không còn trong trang hiện tại khi đổi filter/trang/sort
   useEffect(() => {
     setSelectedIds([]);
-  }, [debouncedSearch, filters, activeStatusTab, misaStatusFilter, page]);
+  }, [
+    debouncedSearch,
+    filters,
+    activeStatusTab,
+    misaStatusFilter,
+    page,
+    sortBy,
+    sortDir,
+  ]);
 
   const toggleMisaStatus = (value: MisaStatus) =>
     setMisaStatusFilter((prev) =>
@@ -887,9 +913,12 @@ export function HoaDonVatTable({
               <div className="flex items-center gap-1">
                 <input
                   type="text"
-                  placeholder="Theo mã hóa đơn"
+                  placeholder="Tìm mã hóa đơn, khách hàng..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setIsCodeLink(false);
+                    setSearch(e.target.value);
+                  }}
                   className="w-64 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
                 />
                 <button

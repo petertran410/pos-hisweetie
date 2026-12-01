@@ -294,7 +294,9 @@ export function CashFlowsTable({
   // theo số phiếu của 1 trang).
   const summaryFilters = useMemo(
     () => ({
-      ...(effectiveFilters.code
+      // Mở theo mã phiếu thì không lọc chi nhánh. Sidebar đã báo chi nhánh (kể
+      // cả [] = tất cả) thì theo sidebar; chưa báo thì tạm theo header.
+      ...(effectiveFilters.code || effectiveFilters.branchIds
         ? {}
         : { branchIds: selectedBranchId ? [selectedBranchId] : undefined }),
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
@@ -347,7 +349,8 @@ export function CashFlowsTable({
 
   const handleExportOverview = async () => {
     setShowExportDropdown(false);
-    await exportOverview(effectiveFilters);
+    // Cùng bộ lọc với danh sách (gồm cả ô tìm) để file khớp những gì đang thấy.
+    await exportOverview(summaryFilters);
   };
 
   const openingBalance = data?.summary?.openingBalance ?? 0;

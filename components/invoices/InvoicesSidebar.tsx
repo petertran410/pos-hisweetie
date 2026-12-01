@@ -3,7 +3,6 @@
 
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useBranches } from "@/lib/hooks/useBranches";
-import { useCustomers } from "@/lib/hooks/useCustomers";
 import { useCustomerGroups } from "@/lib/hooks/useCustomerGroups";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { useSaleChannels } from "@/lib/hooks/useSaleChannels";
@@ -36,7 +35,8 @@ interface InvoicesSidebarProps {
    * Tách filter thời gian thành 2 bộ độc lập:
    * - "Thời gian mua hàng" → purchaseDate (fromPurchaseDate/toPurchaseDate)
    * - "Thời gian tạo" → createdAt (fromCreatedDate/toCreatedDate)
-   * Chỉ dùng cho trang hóa đơn thường. Mặc định false (giữ hành vi cũ).
+   * Dùng cho trang hóa đơn thường và hóa đơn VAT. Mặc định false: chỉ có 1 bộ
+   * "Thời gian" lọc theo createdAt.
    */
   splitTimeFilters?: boolean;
   /** Hiện bộ lọc cảnh báo giá/số lượng — chỉ dùng cho trang hóa đơn thường */
@@ -432,7 +432,6 @@ export function InvoicesSidebar({
     () => activeBranches.map((b: any) => ({ value: String(b.id), label: b.name })),
     [activeBranches]
   );
-  const { data: customersData } = useCustomers({ pageSize: 1000 });
   const { data: users } = useUsersForFilter();
   const { data: customerGroups } = useCustomerGroups();
   const { data: saleChannels } = useSaleChannels();
@@ -467,12 +466,9 @@ export function InvoicesSidebar({
     if (selectedBranch) return [selectedBranch.id];
     return Array.isArray(savedIds) ? savedIds : [];
   });
-  const [customerId, setCustomerId] = useState(saved.current?.customerId || "");
   const [customerGroupIds, setCustomerGroupIds] = useState<string[]>(
     saved.current?.customerGroupIds || []
   );
-  const [customerSearch, setCustomerSearch] = useState("");
-  const [showCustomerDrop, setShowCustomerDrop] = useState(false);
   const [selectedStatuses, setSelectedStatuses] = useState<string[]>(() => {
     const savedStatuses = saved.current?.selectedStatuses;
     // Chỉ khôi phục khi user đã lưu một lựa chọn cụ thể (mảng có phần tử).
@@ -564,7 +560,6 @@ export function InvoicesSidebar({
   const [showWarningFilters, setShowWarningFilters] = useState(false);
   const warningFiltersRef = useRef<HTMLDivElement>(null);
 
-  const customerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!showWarningFilters) return;
@@ -586,7 +581,6 @@ export function InvoicesSidebar({
   useEffect(() => {
     const state = {
       selectedBranchIds,
-      customerId,
       customerGroupIds,
       selectedStatuses,
       selectedDeliveryStatus,
@@ -610,7 +604,6 @@ export function InvoicesSidebar({
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   }, [
     selectedBranchIds,
-    customerId,
     customerGroupIds,
     selectedStatuses,
     selectedDeliveryStatus,
@@ -656,29 +649,9 @@ export function InvoicesSidebar({
     }
   }, [selectedBranch?.id]);
 
-  const customers = useMemo(() => customersData?.data || [], [customersData]);
-  const selectedCustomer = useMemo(
-    () => customers.find((c: any) => String(c.id) === customerId),
-    [customers, customerId]
-  );
-
-  const filteredCustomers = useMemo(() => {
-    if (!customerSearch) return customers.slice(0, 50);
-    const q = customerSearch.toLowerCase();
-    return customers
-      .filter(
-        (c: any) =>
-          c.name.toLowerCase().includes(q) ||
-          (c.contactNumber ?? "").includes(q) ||
-          (c.code ?? "").toLowerCase().includes(q)
-      )
-      .slice(0, 50);
-  }, [customers, customerSearch]);
-
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (selectedBranchIds.length > 0) n++;
-    if (customerId) n++;
     if (customerGroupIds.length > 0) n++;
     if (selectedStatuses.length > 0) n++;
     if (selectedDeliveryStatus) n++;
@@ -719,7 +692,6 @@ export function InvoicesSidebar({
     return n;
   }, [
     selectedBranchIds,
-    customerId,
     customerGroupIds,
     selectedStatuses,
     selectedDeliveryStatus,
@@ -758,7 +730,6 @@ export function InvoicesSidebar({
     const timer = setTimeout(() => {
       const f: any = {};
       if (selectedBranchIds.length > 0) f.branchIds = selectedBranchIds;
-      if (customerId) f.customerIds = [parseInt(customerId)];
       if (customerGroupIds.length > 0)
         f.customerGroupIds = customerGroupIds.map(Number);
       if (selectedStatuses.length > 0)
@@ -822,7 +793,6 @@ export function InvoicesSidebar({
     return () => clearTimeout(timer);
   }, [
     selectedBranchIds,
-    customerId,
     customerGroupIds,
     selectedStatuses,
     selectedDeliveryStatus,
@@ -852,9 +822,7 @@ export function InvoicesSidebar({
 
   const clearAll = () => {
     setSelectedBranchIds(selectedBranch ? [selectedBranch.id] : []);
-    setCustomerId("");
     setCustomerGroupIds([]);
-    setCustomerSearch("");
     setSelectedStatuses(DEFAULT_STATUSES);
     setSelectedDeliveryStatus("");
     setCreatedRange({
@@ -1248,66 +1216,6 @@ export function InvoicesSidebar({
                   ))
                 )}
               </div>
-            </div>
-          )}
-        </div>
-
-        <div className="border-t border-gray-100" />
-
-        {/* ── Khách hàng ── */}
-        <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">
-            Khách hàng
-          </label>
-          {selectedCustomer ? (
-            <div className="flex items-center gap-2 border rounded-lg px-2 py-1 bg-brand-soft border-brand-border">
-              <span className="text-sm text-brand-dark font-medium flex-1 truncate">
-                {selectedCustomer.name}
-              </span>
-              <button
-                onClick={() => {
-                  setCustomerId("");
-                  setCustomerSearch("");
-                }}
-                className="text-brand hover:text-brand-dark flex-shrink-0">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          ) : (
-            <div ref={customerRef} className="relative">
-              <input
-                type="text"
-                value={customerSearch}
-                onChange={(e) => {
-                  setCustomerSearch(e.target.value);
-                  setShowCustomerDrop(true);
-                }}
-                onFocus={() => setShowCustomerDrop(true)}
-                onBlur={() => setTimeout(() => setShowCustomerDrop(false), 150)}
-                placeholder="Tìm theo tên, SĐT, mã KH..."
-                className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
-              />
-              {showCustomerDrop && filteredCustomers.length > 0 && (
-                <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg max-h-52 overflow-y-auto">
-                  {filteredCustomers.map((c: any, idx: number) => (
-                    <button
-                      key={c.id}
-                      onMouseDown={() => {
-                        setCustomerId(String(c.id));
-                        setCustomerSearch("");
-                        setShowCustomerDrop(false);
-                      }}
-                      className={`w-full text-left px-2 py-1.5 hover:bg-brand-soft transition-colors ${idx > 0 ? "border-t border-gray-50" : ""}`}>
-                      <div className="text-sm font-medium text-gray-800">
-                        {c.name}
-                      </div>
-                      <div className="text-xs text-gray-400 mt-0.5">
-                        {c.contactNumber || c.code || ""}
-                      </div>
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           )}
         </div>

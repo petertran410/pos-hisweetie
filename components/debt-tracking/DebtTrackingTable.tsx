@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Swal from "sweetalert2";
 import {
@@ -21,6 +21,7 @@ import {
 import {
   DebtTrackingRow,
   DebtTrackingParams,
+  DebtTrackingSort,
   DebtTrackingSummary,
   DEBT_FORM_LABELS,
   describeDebtPolicy,
@@ -53,6 +54,7 @@ const COLUMN_ORDER_BY: Record<string, string> = {
   creditLimit: "overLimit",
   requiredPayment: "requiredPaymentAmount",
   overdueAmount: "overdueAmount",
+  lastPayment: "lastPaymentDate",
 };
 
 const SORTABLE_COLUMNS = new Set(Object.keys(COLUMN_ORDER_BY));
@@ -82,6 +84,7 @@ export function DebtTrackingTable({
   selectedCustomerIds,
   onSelectedCustomerIdsChange,
   onPageChange,
+  onSortChange,
   pageSize,
   onPageSizeChange,
   summary,
@@ -90,38 +93,30 @@ export function DebtTrackingTable({
   selectedCustomerIds: number[];
   onSelectedCustomerIdsChange: (ids: number[]) => void;
   onPageChange: (page: number) => void;
+  onSortChange: (sort: DebtTrackingSort) => void;
   pageSize: number;
   onPageSizeChange: (pageSize: number) => void;
   summary?: DebtTrackingSummary;
 }) {
-  const [sortBy, setSortBy] = useState<string | null>(null);
-  const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
+  const sortBy =
+    Object.keys(COLUMN_ORDER_BY).find(
+      (key) => COLUMN_ORDER_BY[key] === params.orderBy,
+    ) ?? null;
+  const sortDir = params.orderDirection ?? null;
 
   const handleSort = (colKey: string) => {
     if (!SORTABLE_COLUMNS.has(colKey)) return;
+    const orderBy = COLUMN_ORDER_BY[colKey];
     if (sortBy !== colKey) {
-      setSortBy(colKey);
-      setSortDir("desc");
+      onSortChange({ orderBy, orderDirection: "desc" });
     } else if (sortDir === "desc") {
-      setSortDir("asc");
+      onSortChange({ orderBy, orderDirection: "asc" });
     } else {
-      setSortBy(null);
-      setSortDir(null);
+      onSortChange({});
     }
-    onPageChange(1);
   };
 
-  const queryParams = useMemo(
-    () => ({
-      ...params,
-      ...(sortBy && sortDir
-        ? { orderBy: COLUMN_ORDER_BY[sortBy], orderDirection: sortDir }
-        : {}),
-    }),
-    [params, sortBy, sortDir],
-  );
-
-  const { data, isLoading, isFetching } = useDebtTracking(queryParams);
+  const { data, isLoading, isFetching } = useDebtTracking(params);
   const canEditPolicy = usePermission("debt_tracking", "update_policy");
   const canNote = true;
   // Quyền mới thuộc nhóm theo dõi công nợ; fallback quyền cũ để không làm
@@ -453,9 +448,15 @@ export function DebtTrackingTable({
               <th className={`${columnClass("nearestDueDate")} text-left px-3 py-2.5 font-medium`} style={columnStyle("nearestDueDate")}>
                 Hạn gần nhất
               </th>
-              <th className={`${columnClass("lastPayment")} text-left px-3 py-2.5 font-medium`} style={columnStyle("lastPayment")}>
-                Thanh toán gần nhất
-              </th>
+              <SortableTh
+                colKey="lastPayment"
+                label="Thanh toán gần nhất"
+                className={columnClass("lastPayment")}
+                style={columnStyle("lastPayment")}
+                sortBy={sortBy}
+                sortDir={sortDir}
+                onSort={handleSort}
+              />
               <th className={`${columnClass("accountantAttempts")} text-left px-3 py-2.5 font-medium`} style={columnStyle("accountantAttempts")}>
                 Kế toán đòi nợ
               </th>
