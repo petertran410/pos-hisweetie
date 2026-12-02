@@ -7,16 +7,19 @@ import { usePrefetchKdPivot } from "@/components/reports/analytics/kinh-doanh/Kd
 import { ChurnSection } from "@/components/reports/analytics/kinh-doanh/ChurnSection";
 import {
   AXIS_OPTIONS,
-  BrandKeySection,
   DemandSection,
   DETAIL_PIVOT_REGION,
   DETAIL_PIVOT_WEEK,
   DetailSection,
-  LermaoSection,
   OverviewSection,
   RegionSection,
   RepeatSection,
 } from "@/components/reports/analytics/kinh-doanh/CustomerSections";
+import { LermaoPage } from "@/components/reports/analytics/khach-hang-dlcl/LermaoPage";
+import { MutLermaoPage } from "@/components/reports/analytics/khach-hang-dlcl/MutLermaoPage";
+import { BoduoPage } from "@/components/reports/analytics/khach-hang-dlcl/BoduoPage";
+import { PhuongHoangPage } from "@/components/reports/analytics/khach-hang-dlcl/PhuongHoangPage";
+import { useReportAccess } from "@/lib/permissions/reportPermissions";
 import {
   KdFilterBar,
   type KdFilterKey,
@@ -49,6 +52,17 @@ const SECTIONS: { key: CustomerSection; label: string }[] = [
   { key: "phuongHoang", label: "ĐLCL Phượng Hoàng" },
 ];
 
+// Các mục ĐLCL dùng chung trang của Phân tích › Khách Hàng (người đại diện, danh mục,
+// xem hóa đơn, xuất Excel; cấu hình ở Cấu hình › Đại lý chiến lược) → cùng một con số.
+const DLCL_PAGES: Partial<Record<CustomerSection, () => React.JSX.Element>> = {
+  lermao: LermaoPage,
+  mutLermao: MutLermaoPage,
+  boduo: BoduoPage,
+  phuongHoang: PhuongHoangPage,
+};
+/** Số liệu ĐLCL lấy từ API Phân tích › Khách Hàng → cần quyền xem báo cáo đó. */
+const DLCL_PERM = "reports:analytics_customer";
+
 const FILTERS: KdFilterKey[] = [
   "months",
   "metric",
@@ -73,14 +87,16 @@ export default function Page() {
   const [unit, setUnit] = useState<"base" | "bulk">("bulk");
   const [demandCustomer, setDemandCustomer] = useState("");
   const { data: options } = useKdOptions();
+  const { has } = useReportAccess();
   const isChurn = section === "churn";
+  const DlclPage = DLCL_PAGES[section];
   const q = useKdCustomer(
     filters,
     section,
     section === "demand"
       ? { unit, demandCustomer: demandCustomer || undefined }
       : undefined,
-    !isChurn,
+    !isChurn && !DlclPage,
   );
   const data = q.data && q.data.section === section ? q.data : undefined;
   // Mục Chi Tiết: 2 bảng pivot tải song song với số liệu chính.
@@ -115,65 +131,74 @@ export default function Page() {
         ) : null
       }>
       <ViewTabs value={section} onChange={setSection} options={SECTIONS} />
-      <KdFilterBar filters={filters} onChange={setFilters} show={FILTERS} />
-      {section === "demand" && (
-        <div className="dt-panel p-3 flex flex-wrap items-center gap-3">
-          <div className="dt-seg dt-seg-sm">
-            {(["bulk", "base"] as const).map((u) => (
-              <button
-                key={u}
-                type="button"
-                data-on={unit === u}
-                onClick={() => setUnit(u)}>
-                {u === "bulk" ? "Thùng" : "Gói"}
-              </button>
-            ))}
+      {DlclPage ? (
+        has(DLCL_PERM) ? (
+          <DlclPage key={section} />
+        ) : (
+          <div
+            className="dt-panel p-8 text-center text-[13px]"
+            style={{ color: "var(--dt-text-muted)" }}>
+            Mục ĐLCL dùng chung số liệu với Phân tích › Khách Hàng — cần quyền
+            xem báo cáo Khách Hàng.
           </div>
-          <AnalyticsSelect
-            options={(options?.demandCustomers ?? []).map((c) => ({
-              value: c.code,
-              label: c.name,
-            }))}
-            value={demandCustomer}
-            onChange={setDemandCustomer}
-            clearLabel="Tên Chuỗi: Tất cả"
-            className="w-72"
-          />
-        </div>
-      )}
-
-      {isChurn ? (
-        <ChurnSection filters={filters} />
-      ) : q.error ? (
-        <ErrorBox error={q.error} />
-      ) : !data ? (
-        <Skeleton />
-      ) : !data.period ? (
-        <div
-          className="dt-panel p-8 text-center text-[13px]"
-          style={{ color: "var(--dt-text-muted)" }}>
-          Kỳ đã chọn chưa có ngày nào.
-        </div>
+        )
       ) : (
         <>
-          {section === "overview" && (
-            <OverviewSection data={data} axisSeg={axisSeg} />
+          <KdFilterBar filters={filters} onChange={setFilters} show={FILTERS} />
+          {section === "demand" && (
+            <div className="dt-panel p-3 flex flex-wrap items-center gap-3">
+              <div className="dt-seg dt-seg-sm">
+                {(["bulk", "base"] as const).map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    data-on={unit === u}
+                    onClick={() => setUnit(u)}>
+                    {u === "bulk" ? "Thùng" : "Gói"}
+                  </button>
+                ))}
+              </div>
+              <AnalyticsSelect
+                options={(options?.demandCustomers ?? []).map((c) => ({
+                  value: c.code,
+                  label: c.name,
+                }))}
+                value={demandCustomer}
+                onChange={setDemandCustomer}
+                clearLabel="Tên Chuỗi: Tất cả"
+                className="w-72"
+              />
+            </div>
           )}
-          {section === "region" && (
-            <RegionSection data={data} axisSeg={axisSeg} />
+
+          {isChurn ? (
+            <ChurnSection filters={filters} />
+          ) : q.error ? (
+            <ErrorBox error={q.error} />
+          ) : !data ? (
+            <Skeleton />
+          ) : !data.period ? (
+            <div
+              className="dt-panel p-8 text-center text-[13px]"
+              style={{ color: "var(--dt-text-muted)" }}>
+              Kỳ đã chọn chưa có ngày nào.
+            </div>
+          ) : (
+            <>
+              {section === "overview" && (
+                <OverviewSection data={data} axisSeg={axisSeg} />
+              )}
+              {section === "region" && (
+                <RegionSection data={data} axisSeg={axisSeg} />
+              )}
+              {section === "detail" && (
+                <DetailSection data={data} filters={filters} />
+              )}
+              {section === "repeat" && <RepeatSection data={data} />}
+              {section === "demand" && <DemandSection data={data} />}
+              <UpdatedAt at={data.updatedAt} />
+            </>
           )}
-          {section === "detail" && (
-            <DetailSection data={data} filters={filters} />
-          )}
-          {section === "repeat" && <RepeatSection data={data} />}
-          {section === "demand" && <DemandSection data={data} />}
-          {(section === "lermao" || section === "mutLermao") && (
-            <LermaoSection data={data} filters={filters} />
-          )}
-          {(section === "boduo" || section === "phuongHoang") && (
-            <BrandKeySection data={data} filters={filters} axisSeg={axisSeg} />
-          )}
-          <UpdatedAt at={data.updatedAt} />
         </>
       )}
     </AnalyticsReportShell>

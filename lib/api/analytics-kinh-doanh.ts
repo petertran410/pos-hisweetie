@@ -10,15 +10,7 @@ import type {
 const BASE = "/reports/analytics/kinh-doanh";
 
 export type KdScope =
-  | "all"
-  | "keyLermao"
-  | "lermaoKey"
-  | "mutLermaoKey"
-  | "boduoKey"
-  | "phKey"
-  | "vip"
-  | "lermaoPh"
-  | "toppingLermao";
+  "all" | "keyLermao" | "vip" | "lermaoPh" | "toppingLermao";
 
 export interface KdFilters extends AnalyticsBusinessFilters {
   metric?: AnalyticsMetric;
@@ -214,24 +206,6 @@ export interface KeyValue {
   key: string | null;
   value: number;
 }
-export interface LineListing {
-  truncated: boolean;
-  rows: {
-    date: string;
-    invoiceCode: string;
-    customerCode: string | null;
-    customerName: string | null;
-    parentName: string | null;
-    productCode: string | null;
-    productName: string | null;
-    quantity: number;
-    price: number;
-    discount: number;
-    amount: number;
-    discount100: boolean;
-  }[];
-}
-
 export interface CustomerSectionData {
   section: CustomerSection;
   updatedAt: string;
@@ -338,20 +312,6 @@ export interface CustomerSectionData {
     demand: Record<string, number>;
     actual: Record<string, number>;
   }[];
-  // lermao / boduo / phuong hoang
-  scope?: KdScope;
-  dlcl?: {
-    columns: string[];
-    rows: {
-      category: string;
-      values: Record<string, number>;
-      products: { name: string; values: Record<string, number> }[];
-    }[];
-    total: Record<string, number>;
-  } | null;
-  lines?: LineListing;
-  byMonth?: KeyValue[];
-  topProducts?: KeyValue[];
 }
 
 export interface RepeatCell {
@@ -487,12 +447,6 @@ export interface KdCustomerKey {
   customerName: string | null;
   isVip: boolean;
 }
-export interface KdDlclColumn {
-  id: number;
-  label: string;
-  customerCodes: string[];
-  sortOrder: number;
-}
 export interface KdJamFlavor {
   id: number;
   productCode: string;
@@ -520,14 +474,6 @@ export const analyticsKdConfigApi = {
     apiClient.patch(`${CFG}/customer-keys/${id}`, { isVip }),
   deleteCustomerKey: (id: number) =>
     apiClient.delete(`${CFG}/customer-keys/${id}`),
-  listDlclColumns: (): Promise<KdDlclColumn[]> =>
-    apiClient.get(`${CFG}/dlcl-columns`),
-  createDlclColumn: (d: Omit<KdDlclColumn, "id">) =>
-    apiClient.post(`${CFG}/dlcl-columns`, d),
-  updateDlclColumn: (id: number, d: Partial<Omit<KdDlclColumn, "id">>) =>
-    apiClient.patch(`${CFG}/dlcl-columns/${id}`, d),
-  deleteDlclColumn: (id: number) =>
-    apiClient.delete(`${CFG}/dlcl-columns/${id}`),
   listJamFlavors: (): Promise<KdJamFlavor[]> =>
     apiClient.get(`${CFG}/jam-flavors`),
   createJamFlavor: (d: {
