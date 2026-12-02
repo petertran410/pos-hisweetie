@@ -95,6 +95,22 @@ export function useInvoicesVatTotals(
   });
 }
 
+/**
+ * Lấy mã toàn bộ hóa đơn VAT match filter cần đẩy Misa (lúc bấm "Đẩy Misa" ở
+ * chế độ chọn tất cả theo bộ lọc). Dùng mutation để chỉ gọi khi bấm.
+ */
+export function useVatPushCandidates() {
+  return useMutation({
+    mutationFn: (params: Record<string, unknown>) =>
+      invoicesApi.getVatPushCandidates(params),
+    onError: (error: Error) => {
+      toast.error(
+        error?.message || "Không lấy được danh sách hóa đơn theo bộ lọc"
+      );
+    },
+  });
+}
+
 export function useInvoice(id: number) {
   return useQuery({
     queryKey: ["invoices", id],
