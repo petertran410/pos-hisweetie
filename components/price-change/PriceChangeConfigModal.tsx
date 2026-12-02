@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, BellRing, Loader2, Settings2, X } from "lucide-react";
-import { FilterMultiSelect } from "@/components/ui/filters";
+import { BellRing, Loader2, Settings2, X } from "lucide-react";
+import { LarkUserPicker } from "@/components/shared/LarkUserPicker";
 import { LoadingButton } from "@/components/ui/LoadingButton";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import {
@@ -51,51 +51,6 @@ export function PriceChangeConfigModal({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** Ô chọn nhiều nhân viên, kèm cảnh báo người chưa liên kết Lark. */
-function UserPicker({
-  label,
-  hint,
-  options,
-  values,
-  onChange,
-  members,
-}: {
-  label: string;
-  hint: string;
-  options: { value: string; label: string }[];
-  values: string[];
-  onChange: (values: string[]) => void;
-  members: PcConfig["members"];
-}) {
-  const missingLark = members.filter(
-    (m) => !m.hasLark && values.includes(String(m.id)),
-  );
-  return (
-    <div>
-      <label className="block text-sm font-medium text-gray-700 mb-1">
-        {label}
-      </label>
-      <FilterMultiSelect
-        options={options}
-        values={values}
-        onChange={onChange}
-        placeholder="Chưa chọn"
-        searchPlaceholder="Tìm nhân viên..."
-        multiLabel={(n) => `${n} người`}
-        panelWidth={320}
-      />
-      <p className="mt-1 text-xs text-gray-500">{hint}</p>
-      {missingLark.length > 0 && (
-        <p className="mt-1 flex items-center gap-1 text-xs text-amber-700">
-          <AlertTriangle className="h-3.5 w-3.5" />
-          Chưa liên kết Lark (không nhận được tin):{" "}
-          {missingLark.map((m) => m.name).join(", ")}
-        </p>
-      )}
-    </div>
-  );
-}
-
 function ConfigForm({
   config,
   onClose,
@@ -117,6 +72,9 @@ function ConfigForm({
   const [costNotify, setCostNotify] = useState<string[]>(
     (config.costNotifyUserIds ?? []).map(String),
   );
+  const [shopeeNotify, setShopeeNotify] = useState<string[]>(
+    (config.shopeeNotifyUserIds ?? []).map(String),
+  );
   const [larkChatId, setLarkChatId] = useState(config.larkChatId ?? "");
   const chatIdInvalid =
     larkChatId.trim() !== "" && !/^oc_[A-Za-z0-9]+$/.test(larkChatId.trim());
@@ -135,6 +93,7 @@ function ConfigForm({
         larkChatId: larkChatId.trim(),
         remindersEnabled,
         costNotifyUserIds: costNotify.map(Number),
+        shopeeNotifyUserIds: shopeeNotify.map(Number),
       },
       { onSuccess: onClose },
     );
@@ -147,7 +106,7 @@ function ConfigForm({
           khi phiếu tới bước của mình và được bấm duyệt / áp dụng.
         </p>
         {GROUPS.map((g) => (
-          <UserPicker
+          <LarkUserPicker
             key={g}
             label={PC_GROUP_LABEL[g]}
             hint={PC_GROUP_HINT[g]}
@@ -158,7 +117,7 @@ function ConfigForm({
           />
         ))}
         <div className="border-t pt-4">
-          <UserPicker
+          <LarkUserPicker
             label="Nhận thông báo giá vốn đã thay đổi"
             hint="Chỉ để biết, không phải thao tác gì: sau khi Phòng Dữ Liệu áp dụng phiếu có đổi giá vốn, mỗi người nhận 1 tin Lark riêng, 1 thông báo trong app và được tag trong topic của phiếu ở nhóm Lark (nếu có khai chat_id bên dưới), ghi giá vốn cũ → mới. Người được chọn thấy giá vốn trong tin kể cả khi không có quyền xem trang này."
             options={userOpts}
@@ -166,6 +125,16 @@ function ConfigForm({
             onChange={setCostNotify}
             members={config.members}
           />
+          <div className="mt-4">
+            <LarkUserPicker
+              label="Nhận thông báo thay đổi giá vốn, giá lẻ HCM, giá Shopee"
+              hint="Chỉ để biết, không phải thao tác gì: sau khi Phòng Dữ Liệu áp dụng phiếu có đổi giá vốn, giá trong “BẢNG GIÁ LẺ HCM” hoặc giá trong bảng giá Shopee, mỗi người nhận 1 tin Lark riêng, 1 thông báo trong app và được tag trong topic của phiếu ở nhóm Lark. Tin ghi giá cũ → mới và luôn kèm giá Shopee của từng sản phẩm (kể cả khi không đổi)."
+              options={userOpts}
+              values={shopeeNotify}
+              onChange={setShopeeNotify}
+              members={config.members}
+            />
+          </div>
         </div>
         <div className="border-t pt-4">
           <label className={label}>Nhóm chat Lark (dạng topic) — chat_id</label>

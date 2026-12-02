@@ -111,6 +111,27 @@ const DEFAULT_COLUMNS: ColumnConfig<CashFlow>[] = [
     render: (cf) => <CodeLink entity="cashflow" code={cf.code} />,
   },
   {
+    key: "relatedCodes",
+    label: "Mã phiếu liên quan",
+    visible: true,
+    width: "160px",
+    // Mỗi mã một dòng; cùng nguồn với tab "Mã phiếu liên quan" của dòng chi tiết.
+    render: (cf) =>
+      cf.relatedCodes?.length ? (
+        <div className="flex flex-col gap-0.5">
+          {cf.relatedCodes.map((r) => (
+            <CodeLink
+              key={`${r.entity}-${r.code}`}
+              entity={r.entity}
+              code={r.code}
+            />
+          ))}
+        </div>
+      ) : (
+        "-"
+      ),
+  },
+  {
     key: "transDate",
     label: "Thời gian",
     visible: true,
@@ -310,6 +331,7 @@ export function CashFlowsTable({
       pageSize: limit,
       currentItem: (page - 1) * limit,
       includeSummary: canViewBalance,
+      includeRelatedCodes: true,
       ...summaryFilters,
     }),
     [canViewBalance, limit, page, summaryFilters]

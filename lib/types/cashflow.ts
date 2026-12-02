@@ -73,6 +73,19 @@ export interface CashFlow {
     address: string | null;
     totalDebt: string;
   };
+  /** Mã chứng từ liên quan — chỉ có khi list gọi kèm `includeRelatedCodes`. */
+  relatedCodes?: CashFlowRelatedCode[];
+}
+
+/** `entity` trùng tên `CodeEntity` của CodeLink. */
+export interface CashFlowRelatedCode {
+  entity:
+    | "invoice"
+    | "order"
+    | "production"
+    | "purchase-order"
+    | "order-supplier";
+  code: string;
 }
 
 export interface CashFlowsResponse {
@@ -125,6 +138,7 @@ export interface CashFlowQueryParams {
   sortOrder?: string;
   search?: string;
   includeSummary?: boolean;
+  includeRelatedCodes?: boolean;
 }
 
 export type CashFlowStats = CashFlowSummary;

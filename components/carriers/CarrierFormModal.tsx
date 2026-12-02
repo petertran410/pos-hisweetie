@@ -27,17 +27,22 @@ const parseMoney = (s: string) => {
 
 /**
  * Thêm / sửa chành xe. Trường bắt buộc: loại, khu vực đến, tên, địa chỉ nhận hàng, SĐT; mã để trống thì tự sinh.
- * `initialName` điền sẵn tên khi thêm mới; `onSaved` nhận chành vừa lưu (vd gắn ngay vào khách).
+ * `initialName` / `initialDestinationArea` / `initialBranchId` điền sẵn khi thêm mới; `onSaved` nhận chành vừa lưu
+ * (vd gắn ngay vào khách).
  */
 export function CarrierFormModal({
   carrier,
   onClose,
   initialName = "",
+  initialDestinationArea = "",
+  initialBranchId = 0,
   onSaved,
 }: {
   carrier: Carrier | null;
   onClose: () => void;
   initialName?: string;
+  initialDestinationArea?: string;
+  initialBranchId?: number;
   onSaved?: (saved: Carrier) => void;
 }) {
   useEscapeClose(onClose);
@@ -51,9 +56,9 @@ export function CarrierFormModal({
   const headerBranchId = useBranchStore((s) => s.selectedBranch?.id);
   const [form, setForm] = useState({
     code: carrier?.code ?? "",
-    branchId: carrier?.branchId ?? 0,
+    branchId: carrier?.branchId ?? initialBranchId,
     type: (carrier?.type ?? "") as CarrierType | "",
-    destinationArea: carrier?.destinationArea ?? "",
+    destinationArea: carrier?.destinationArea ?? initialDestinationArea,
     name: carrier?.name ?? initialName,
     yard: carrier?.yard ?? "",
     pickupAddress: carrier?.pickupAddress ?? "",

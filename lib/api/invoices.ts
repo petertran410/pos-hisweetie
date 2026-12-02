@@ -113,6 +113,15 @@ export interface InvoicesVatTotalsResponse {
   totalAfterTax: number;
 }
 
+/** Hóa đơn VAT match filter cần đẩy Misa (đã bỏ hóa đơn đã đồng bộ / đã hủy). */
+export interface VatPushCandidatesResponse {
+  /** Tổng hóa đơn match filter (kể cả đã bỏ qua). */
+  total: number;
+  invoices: Array<{ id: number; code: string }>;
+  skippedSynced: number;
+  skippedCancelled: number;
+}
+
 export interface CreateInvoiceRequest {
   customerId: number;
   shippingFee?: number;
@@ -326,5 +335,10 @@ export const invoicesApi = {
   },
   getVatTotals: (params?: any): Promise<InvoicesVatTotalsResponse> => {
     return apiClient.get("/invoices/vat/totals", params);
+  },
+  getVatPushCandidates: (
+    params?: Record<string, unknown>
+  ): Promise<VatPushCandidatesResponse> => {
+    return apiClient.get("/invoices/vat/push-candidates", params);
   },
 };

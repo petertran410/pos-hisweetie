@@ -178,6 +178,8 @@ export interface PcConfig {
   remindersEnabled: boolean;
   /** Người nhận tin "giá vốn đã thay đổi" sau khi Phòng Dữ Liệu áp dụng. */
   costNotifyUserIds: number[];
+  /** Người nhận tin thay đổi giá vốn, giá lẻ HCM, giá Shopee sau khi Phòng Dữ Liệu áp dụng. */
+  shopeeNotifyUserIds: number[];
   updatedAt: string | null;
   updatedByName: string | null;
   members: { id: number; name: string; hasLark: boolean; isActive: boolean }[];
@@ -189,6 +191,7 @@ export interface PcConfigInput {
   larkChatId?: string;
   remindersEnabled?: boolean;
   costNotifyUserIds?: number[];
+  shopeeNotifyUserIds?: number[];
 }
 
 /** Body tạo / sửa phiếu: chỉ gửi giá mới, giá cũ do máy chủ chụp từ POS. */
