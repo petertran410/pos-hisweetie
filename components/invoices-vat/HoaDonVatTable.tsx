@@ -5,6 +5,7 @@ import {
   useInvoicesVat,
   useInvoicesVatTotals,
   useExportInvoicesVat,
+  useVatPushCandidates,
 } from "@/lib/hooks/useInvoices";
 import {
   useCreateVoucher,
@@ -34,13 +35,14 @@ import {
   MinusCircle,
   Download,
   X,
+  Square,
 } from "lucide-react";
 import type { InvoiceVat } from "@/lib/api/invoices";
 import { HoaDonVatDetailRow } from "@/components/invoices-vat/HoaDonVatDetailRow";
 import { InvoiceAlertIcons } from "@/components/invoices/InvoiceAlertIcons";
 import type { InvoiceBuyerInfoValue } from "@/components/invoices-vat/InvoiceBuyerTaxInfo";
 import type { MisaBuyerOverride } from "@/lib/api/misa";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
 import { ColumnToggle } from "../shared/ColumnToggle";
@@ -49,6 +51,7 @@ import {
   type ColumnConfig,
 } from "@/lib/hooks/useColumnVisibility";
 import Swal from "sweetalert2";
+import { toast } from "sonner";
 import { escapeHtml } from "@/lib/utils/html-safety";
 
 interface HoaDonVatTableProps {
@@ -365,6 +368,15 @@ export function HoaDonVatTable({
   const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
 
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  // Chọn TẤT CẢ hóa đơn match bộ lọc (không chỉ trang đang xem): lưu "khóa" của
+  // bộ lọc lúc bấm chọn. Bộ lọc đổi → khóa lệch → tự hết chọn (không cần
+  // effect). Đổi trang/sort không đổi khóa nên vẫn giữ. Lúc đẩy Misa sẽ lấy
+  // danh sách mã từ backend theo đúng bộ lọc hiện tại.
+  const [selectAllFilterKey, setSelectAllFilterKey] = useState<string | null>(
+    null
+  );
+  // Bấm "Dừng" khi đang đẩy hàng loạt → không gửi các lô kế tiếp.
+  const bulkAbortRef = useRef<AbortController | null>(null);
 
   // Thông tin xuất hóa đơn nhập tay theo từng hóa đơn (key = invoice.id).
   // Chỉ khi cả 3 ô (MST, tên người mua, địa chỉ) đều có dữ liệu thì mới gửi
@@ -448,6 +460,7 @@ export function HoaDonVatTable({
   const retryVouchers = useRetryVouchers();
   const deleteVoucher = useDeleteVoucher();
   const createVouchersBulk = useCreateVouchersBulk();
+  const pushCandidates = useVatPushCandidates();
 
   const {
     exportOverview,
@@ -636,6 +649,11 @@ export function HoaDonVatTable({
   }, [queryParams]);
   const { data: totals } = useInvoicesVatTotals(totalsParams, { enabled });
 
+  // totalsParams = toàn bộ bộ lọc (search, sidebar, tab, Misa, nâng cao), không
+  // gồm trang/sort → dùng làm khóa cho chế độ chọn tất cả theo bộ lọc.
+  const filterKey = useMemo(() => JSON.stringify(totalsParams), [totalsParams]);
+  const selectAllMatching = selectAllFilterKey === filterKey;
+
   const invoices = data?.data || [];
   const total = data?.total ?? 0;
   const totalPages = Math.ceil(total / limit) || 1;
@@ -643,15 +661,27 @@ export function HoaDonVatTable({
   const toggleExpand = (id: number) =>
     setExpandedInvoiceId((prev) => (prev === id ? null : id));
 
-  const toggleSelect = (id: number) =>
+  const toggleSelect = (id: number) => {
+    if (selectAllMatching) {
+      // Bỏ 1 dòng khi đang chọn theo bộ lọc → quay về chọn cả trang trừ dòng đó.
+      setSelectAllFilterKey(null);
+      setSelectedIds(invoices.map((inv) => inv.id).filter((i) => i !== id));
+      return;
+    }
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
+  };
 
   const allOnPageSelected =
     invoices.length > 0 && invoices.every((inv) => selectedIds.includes(inv.id));
 
-  const toggleSelectAll = () =>
+  const toggleSelectAll = () => {
+    if (selectAllMatching) {
+      setSelectAllFilterKey(null);
+      setSelectedIds([]);
+      return;
+    }
     setSelectedIds((prev) => {
       if (invoices.every((inv) => prev.includes(inv.id)) && invoices.length > 0) {
         const pageIds = new Set(invoices.map((i) => i.id));
@@ -661,6 +691,18 @@ export function HoaDonVatTable({
       invoices.forEach((inv) => merged.add(inv.id));
       return Array.from(merged);
     });
+  };
+
+  const clearSelection = () => {
+    setSelectAllFilterKey(null);
+    setSelectedIds([]);
+  };
+
+  // Số hóa đơn đang chọn (theo bộ lọc thì là tổng match filter).
+  const selectedCount = selectAllMatching ? total : selectedIds.length;
+  // Dải "Chọn tất cả theo bộ lọc" chỉ có ý nghĩa khi còn hóa đơn ở trang khác.
+  const canSelectAllMatching =
+    canPushMisa && allOnPageSelected && total > invoices.length;
 
   // Bỏ chọn các id không còn trong trang hiện tại khi đổi filter/trang/sort
   useEffect(() => {
@@ -670,10 +712,12 @@ export function HoaDonVatTable({
     filters,
     activeStatusTab,
     misaStatusFilter,
+    advancedSearch,
     page,
     sortBy,
     sortDir,
   ]);
+
 
   const toggleMisaStatus = (value: MisaStatus) =>
     setMisaStatusFilter((prev) =>
@@ -735,7 +779,31 @@ export function HoaDonVatTable({
     }
   };
 
+  const startBulkPush = (
+    invoiceCodes: string[],
+    buyerOverrides: Record<string, MisaBuyerOverride>
+  ) => {
+    const controller = new AbortController();
+    bulkAbortRef.current = controller;
+    createVouchersBulk.mutate(
+      { invoiceCodes, buyerOverrides, signal: controller.signal },
+      {
+        onSuccess: (summary) => {
+          clearSelection();
+          showBulkPushIssues(summary);
+        },
+        onSettled: () => {
+          if (bulkAbortRef.current === controller) bulkAbortRef.current = null;
+        },
+      }
+    );
+  };
+
   const handleBulkPush = async () => {
+    if (selectAllMatching) {
+      await handleBulkPushAllMatching();
+      return;
+    }
     if (selectedIds.length === 0) return;
     const selectedInvoices = invoices.filter((inv) =>
       selectedIds.includes(inv.id)
@@ -759,14 +827,67 @@ export function HoaDonVatTable({
       confirmButtonColor: "#2563eb",
     });
     if (result.isConfirmed) {
-      createVouchersBulk.mutate(
-        { invoiceCodes: selectedCodes, buyerOverrides },
-        {
-          onSuccess: (summary) => {
-            setSelectedIds([]);
-            showBulkPushIssues(summary);
-          },
-        }
+      startBulkPush(selectedCodes, buyerOverrides);
+    }
+  };
+
+  // Đẩy toàn bộ hóa đơn match bộ lọc: lấy danh sách mã từ backend (đã bỏ hóa
+  // đơn đã đồng bộ / đã hủy), cùng bộ lọc + thứ tự với bảng, bỏ phân trang.
+  const handleBulkPushAllMatching = async () => {
+    const candidateParams = {
+      ...totalsParams,
+      orderBy: queryParams.orderBy,
+      orderDirection: queryParams.orderDirection,
+    };
+    let candidates;
+    try {
+      candidates = await pushCandidates.mutateAsync(candidateParams);
+    } catch {
+      return; // toast lỗi đã hiện trong hook
+    }
+
+    const skippedParts: string[] = [];
+    if (candidates.skippedSynced > 0)
+      skippedParts.push(`${formatNumber(candidates.skippedSynced)} đã đồng bộ`);
+    if (candidates.skippedCancelled > 0)
+      skippedParts.push(`${formatNumber(candidates.skippedCancelled)} đã hủy`);
+    const skippedText =
+      skippedParts.length > 0 ? `Bỏ qua ${skippedParts.join(", ")}. ` : "";
+
+    if (candidates.invoices.length === 0) {
+      toast.info(
+        `Không có hóa đơn nào cần đẩy Misa trong ${formatNumber(candidates.total)} hóa đơn theo bộ lọc (đã đồng bộ hoặc đã hủy)`
+      );
+      return;
+    }
+
+    // Override người mua: hóa đơn đang hiện trên trang dùng giống đẩy thường;
+    // hóa đơn ở trang khác chỉ dùng thông tin đã nhập tay (lưu localStorage).
+    const pageInvoiceById = new Map(invoices.map((inv) => [inv.id, inv]));
+    const buyerOverrides: Record<string, MisaBuyerOverride> = {};
+    for (const { id, code } of candidates.invoices) {
+      const pageInvoice = pageInvoiceById.get(id);
+      const info = pageInvoice
+        ? getBuyerInfo(pageInvoice)
+        : buyerInfoMap[id]?.value;
+      const override = info ? buildBuyerOverride(info) : undefined;
+      if (override) buyerOverrides[code] = override;
+    }
+
+    const count = candidates.invoices.length;
+    const result = await Swal.fire({
+      title: `Đẩy ${formatNumber(count)} hóa đơn lên Misa?`,
+      text: `Toàn bộ hóa đơn theo bộ lọc đang chọn. ${skippedText}Hệ thống xử lý tuần tự, giữ trang này mở đến khi xong. Có thể bấm "Dừng" để ngừng giữa chừng.`,
+      icon: "question",
+      showCancelButton: true,
+      confirmButtonText: "Đẩy hàng loạt",
+      cancelButtonText: "Hủy",
+      confirmButtonColor: "#2563eb",
+    });
+    if (result.isConfirmed) {
+      startBulkPush(
+        candidates.invoices.map((inv) => inv.code),
+        buyerOverrides
       );
     }
   };
@@ -782,11 +903,17 @@ export function HoaDonVatTable({
       return;
     }
 
+    // Đẩy theo bộ lọc có thể còn hàng trăm mã chưa gửi → chỉ liệt kê 100 mã đầu.
+    const MAX_ROWS = 100;
     const section = (title: string, rows: string[]) =>
       rows.length === 0
         ? ""
         : `<p class="font-semibold text-gray-800 mt-3 mb-1">${escapeHtml(title)}</p>
-           <ul class="space-y-1">${rows.join("")}</ul>`;
+           <ul class="space-y-1">${rows.slice(0, MAX_ROWS).join("")}${
+             rows.length > MAX_ROWS
+               ? `<li class="text-gray-500">… và ${escapeHtml(formatNumber(rows.length - MAX_ROWS))} hóa đơn khác</li>`
+               : ""
+           }</ul>`;
     const codeRow = (code: string, reason?: string) =>
       `<li><span class="font-medium">${escapeHtml(code)}</span>${
         reason
@@ -804,11 +931,16 @@ export function HoaDonVatTable({
         ${section(
           `Chưa rõ kết quả (${summary.unknownCodes.length}) - kiểm tra cột trạng thái sau ít phút`,
           summary.unknownCodes.map((code) =>
-            codeRow(code, summary.stopError || undefined)
+            codeRow(
+              code,
+              summary.unknownReasons[code] || summary.stopError || undefined
+            )
           )
         )}
         ${section(
-          `Chưa gửi (${summary.notSentCodes.length})`,
+          summary.stoppedByUser
+            ? `Chưa gửi do đã dừng (${summary.notSentCodes.length})`
+            : `Chưa gửi (${summary.notSentCodes.length})`,
           summary.notSentCodes.map((code) => codeRow(code))
         )}
       </div>`,
@@ -1097,22 +1229,34 @@ export function HoaDonVatTable({
               <button
                 onClick={handleBulkPush}
                 disabled={
-                  selectedIds.length === 0 || createVouchersBulk.isPending
+                  selectedCount === 0 ||
+                  createVouchersBulk.isPending ||
+                  pushCandidates.isPending
                 }
                 className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
-                {createVouchersBulk.isPending ? (
+                {createVouchersBulk.isPending || pushCandidates.isPending ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <UploadCloud className="w-4 h-4" />
                 )}
                 Đẩy Misa
-                {selectedIds.length > 0 && (
+                {selectedCount > 0 && (
                   <span className="bg-white/25 text-white text-[11px] font-bold rounded-full px-1.5 min-w-[18px] text-center">
-                    {selectedIds.length}
+                    {formatNumber(selectedCount)}
                   </span>
                 )}
               </button>
             </PermissionGate>
+
+            {createVouchersBulk.isPending && (
+              <button
+                onClick={() => bulkAbortRef.current?.abort()}
+                title="Ngừng gửi các hóa đơn còn lại (lô đang gửi vẫn chạy cho xong)"
+                className="px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium flex items-center gap-1.5">
+                <Square className="w-4 h-4" />
+                Dừng
+              </button>
+            )}
 
             <PermissionGate resource="vat_invoices" action="push">
               <button
@@ -1168,6 +1312,41 @@ export function HoaDonVatTable({
           </div>
         </div>
 
+        {/* Chọn tất cả hóa đơn theo bộ lọc (không chỉ trang đang xem) */}
+        {(selectAllMatching || canSelectAllMatching) && (
+          <div className="border-b px-4 py-2 text-sm bg-brand-soft text-gray-700 shrink-0 flex items-center gap-2">
+            {selectAllMatching ? (
+              <>
+                <span>
+                  Đã chọn tất cả{" "}
+                  <span className="font-semibold">{formatNumber(total)}</span>{" "}
+                  hóa đơn theo bộ lọc.
+                </span>
+                <button
+                  onClick={clearSelection}
+                  className="text-brand font-medium hover:underline">
+                  Bỏ chọn
+                </button>
+              </>
+            ) : (
+              <>
+                <span>
+                  Đã chọn{" "}
+                  <span className="font-semibold">
+                    {formatNumber(invoices.length)}
+                  </span>{" "}
+                  hóa đơn trên trang này.
+                </span>
+                <button
+                  onClick={() => setSelectAllFilterKey(filterKey)}
+                  className="text-brand font-medium hover:underline">
+                  Chọn tất cả {formatNumber(total)} hóa đơn theo bộ lọc
+                </button>
+              </>
+            )}
+          </div>
+        )}
+
         {/* Table */}
         <div className="flex-1 overflow-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent">
           <table className="w-full text-sm">
@@ -1176,7 +1355,7 @@ export function HoaDonVatTable({
                 <th className="px-4 py-2.5 text-left w-10 sticky left-0 bg-gray-50">
                   <input
                     type="checkbox"
-                    checked={allOnPageSelected}
+                    checked={selectAllMatching || allOnPageSelected}
                     onChange={toggleSelectAll}
                     className="cursor-pointer accent-brand"
                   />
@@ -1268,7 +1447,10 @@ export function HoaDonVatTable({
                         onClick={(e) => e.stopPropagation()}>
                         <input
                           type="checkbox"
-                          checked={selectedIds.includes(invoice.id)}
+                          checked={
+                            selectAllMatching ||
+                            selectedIds.includes(invoice.id)
+                          }
                           onChange={() => toggleSelect(invoice.id)}
                     className="cursor-pointer accent-brand"
                         />

@@ -255,6 +255,8 @@ export interface NppConfig {
   /** Nhóm Lark dạng chủ đề nhận tin song song (mỗi phiếu 1 chủ đề). */
   larkChatId: string | null;
   remindersEnabled: boolean;
+  /** Người nhận tin giá vốn, giá lẻ HCM, giá Shopee khi tạo sản phẩm. */
+  shopeeNotifyUserIds: number[];
   defaults: {
     priceTargets: NppPriceTargetKey[];
     costBranches: NppCostGroupKey[];
@@ -270,6 +272,7 @@ export interface NppConfigInput {
   costBranches?: Partial<Record<NppCostGroupKey, number[]>>;
   larkChatId?: string | null;
   remindersEnabled?: boolean;
+  shopeeNotifyUserIds?: number[];
 }
 
 export interface NppApplyIssue {

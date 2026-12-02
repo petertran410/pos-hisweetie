@@ -8,6 +8,7 @@ import {
   FilterSearchableSelect,
 } from "@/components/ui/filters";
 import { LoadingButton } from "@/components/ui/LoadingButton";
+import { LarkUserPicker } from "@/components/shared/LarkUserPicker";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import {
   useNewProductPriceConfig,
@@ -107,6 +108,9 @@ function ConfigForm({
   const [remindersEnabled, setRemindersEnabled] = useState(
     config.remindersEnabled,
   );
+  const [shopeeNotify, setShopeeNotify] = useState<string[]>(
+    (config.shopeeNotifyUserIds ?? []).map(String),
+  );
 
   const userOpts = (users ?? []).map((u: { id: number; name: string }) => ({
     value: String(u.id),
@@ -151,6 +155,7 @@ function ConfigForm({
         ),
         larkChatId: larkChatId.trim() || null,
         remindersEnabled,
+        shopeeNotifyUserIds: shopeeNotify.map(Number),
       },
       { onSuccess: onClose },
     );
@@ -217,7 +222,17 @@ function ConfigForm({
                 </div>
               );
             })}
-            <div>
+            <div className="border-t pt-4">
+              <LarkUserPicker
+                label="Nhận thông báo thay đổi giá vốn, giá lẻ HCM, giá Shopee"
+                hint="Chỉ để biết, không phải thao tác gì: khi Phòng Dữ Liệu tạo sản phẩm từ phiếu, mỗi người nhận 1 tin Lark riêng, 1 thông báo trong app và được tag trong chủ đề của phiếu ở nhóm Lark, ghi giá vốn từng nhóm, giá lẻ HCM và giá Shopee của sản phẩm mới."
+                options={userOpts}
+                values={shopeeNotify}
+                onChange={setShopeeNotify}
+                members={config.members}
+              />
+            </div>
+            <div className="border-t pt-4">
               <label className={label}>
                 Nhóm Lark theo dõi phiếu (nhóm dạng chủ đề)
               </label>
