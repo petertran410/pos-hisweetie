@@ -51,9 +51,12 @@ export function DlclExportButton<T extends ExportableReport>({
   const run = async (withDetail: boolean) => {
     if (!data) return;
     try {
-      const d = data.detail?.truncated
-        ? await analyticsDlclApi.get<T>(page, { ...filters, full: true })
-        : data;
+      // Bảng chi tiết trên màn hình chỉ có dòng mới nhất; bản chi tiết cần cả phiếu trả hàng
+      // (chỉ trả về khi full) → tải lại đủ.
+      const d =
+        data.detail?.truncated || (withDetail && detailSheets)
+          ? await analyticsDlclApi.get<T>(page, { ...filters, full: true })
+          : data;
       await writeDlclExcel(
         `${page}-${filters.year}${withDetail ? "-chi-tiet" : ""}`,
         [

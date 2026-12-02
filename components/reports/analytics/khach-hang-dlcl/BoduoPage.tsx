@@ -33,12 +33,18 @@ import {
   DlclNote,
   DlclPeriodBadge,
   DlclRepNote,
+  DlclReturnNote,
 } from "./DlclPageFrame";
 
 const TITLE = "Doanh số sản phẩm BODUO của các khách hàng KEY được chiết khấu";
 
 const CUSTOMER_HEADER = "Người đại diện";
-const CUSTOMER_LABELS = { value: "Giá trị", mom: "Tăng trưởng (%)" };
+const CUSTOMER_LABELS = {
+  value: "Giá trị",
+  netAmount: "Tổng tiền hàng sau trả hàng",
+  retQuantity: "Số lượng trả hàng",
+  mom: "Tăng trưởng (%)",
+};
 const CATEGORY_LABELS = { value: "Giá trị", mom: "Tăng Trưởng (%)" };
 const DETAIL_FIELDS: DetailField[] = [
   "date",
@@ -147,11 +153,15 @@ export function BoduoPage() {
                 d.detail && d.byCustomer
                   ? [
                       invoiceGroupSheet(
-                        "Hóa đơn theo khách",
+                        "Hóa đơn & trả hàng theo khách",
                         "Người đại diện / Khách",
                         d.byCustomer.rows.map((r) => r.label),
                         d.detail,
                         (r) => r[12] ?? r[2],
+                        {
+                          rows: d.returns ?? [],
+                          labelOf: (r) => r.representative ?? r.customerName,
+                        },
                       ),
                     ]
                   : []
@@ -174,6 +184,7 @@ export function BoduoPage() {
               <DlclCategories program={d.program} />. Biểu đồ tròn giữ đúng
               Power BI: lọc khách <b>VIP Cty</b> (không phải nhóm Boduo).
               <DlclRepNote fallback="tên khách" />
+              <DlclReturnNote />
             </DlclNote>
             <Panel title="Tình hình kinh doanh sản phẩm BODUO của các khách hàng KEY được chiết khấu">
               {d.byCustomer && (

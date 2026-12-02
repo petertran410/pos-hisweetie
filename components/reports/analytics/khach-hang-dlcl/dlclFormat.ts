@@ -33,6 +33,10 @@ export function measureLabel(m: PivotMeasure, metric: AnalyticsMetric): string {
       return "Tăng Trưởng MoM (%)";
     case "amount":
       return "Tổng Tiền Hàng";
+    case "netAmount":
+      return "Tổng Tiền Hàng Sau Trả Hàng";
+    case "retQuantity":
+      return "Số Lượng Trả Hàng";
     case "orders":
       return "Số Đơn Hàng";
     case "quantity":

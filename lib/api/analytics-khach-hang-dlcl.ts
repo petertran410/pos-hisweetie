@@ -68,6 +68,10 @@ export type PivotMeasure =
   | "value"
   | "mom"
   | "amount"
+  /** Tiền hàng − tiền hàng trả (cùng sản phẩm, theo ngày nhận hàng trả). */
+  | "netAmount"
+  /** Số lượng hàng trả. */
+  | "retQuantity"
   | "orders"
   | "quantity"
   | "general"
@@ -120,6 +124,18 @@ export interface DetailTable {
   rows: DetailRow[];
 }
 
+/** Phiếu trả hàng (chỉ có khi xuất file, full = true) — gom theo phiếu × khách. */
+export interface ReturnRow {
+  date: string;
+  code: string;
+  customerCode: string | null;
+  customerName: string | null;
+  parentName: string | null;
+  representative: string | null;
+  quantity: number;
+  amount: number;
+}
+
 export interface StrategicProgram {
   id: number;
   code: string;
@@ -163,6 +179,7 @@ export interface MutLermaoReport extends PageBase {
   byProduct: Pivot | null;
   growth: MonthPoint[];
   detail: DetailTable | null;
+  returns?: ReturnRow[];
 }
 
 export interface BoduoReport extends PageBase {
@@ -176,6 +193,7 @@ export interface BoduoReport extends PageBase {
   trend: MonthPoint[];
   pie: { name: string | null; value: number }[];
   detail: DetailTable | null;
+  returns?: ReturnRow[];
 }
 
 export interface AxisPoint {
@@ -193,6 +211,7 @@ export interface PhuongHoangReport extends PageBase {
   byProduct: Pivot | null;
   byCustomer: Pivot | null;
   detail: DetailTable | null;
+  returns?: ReturnRow[];
 }
 
 export interface BienThuongMaiReport extends PageBase {

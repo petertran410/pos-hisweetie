@@ -115,6 +115,18 @@ export function DlclRepNote({ fallback }: { fallback: string }) {
   );
 }
 
+/** Câu giải thích 2 cột hàng trả (Tổng tiền hàng sau trả hàng / Số lượng trả hàng). */
+export function DlclReturnNote() {
+  return (
+    <>
+      {" "}
+      <b>Tổng tiền hàng sau trả hàng</b> = tổng tiền hàng − hàng trả của đúng
+      các sản phẩm đó (phiếu trả đã nhận hàng, tính vào tháng nhận hàng trả; dữ
+      liệu trả hàng có từ 16/06/2025).
+    </>
+  );
+}
+
 /** Nút chọn trục Ngày / Thứ / Tháng (auto_period). */
 export function AxisSeg<T extends string>({
   value,

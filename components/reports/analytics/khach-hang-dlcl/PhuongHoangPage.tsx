@@ -35,12 +35,22 @@ import {
   DlclNote,
   DlclPeriodBadge,
   DlclRepNote,
+  DlclReturnNote,
 } from "./DlclPageFrame";
 
 const CUSTOMER_HEADER = "Người đại diện / Tên Hàng Hóa";
-const CUSTOMER_LABELS = { value: "Giá trị", mom: "Tăng trưởng (%)" };
+const CUSTOMER_LABELS = {
+  value: "Giá trị",
+  netAmount: "Tổng tiền hàng sau trả hàng",
+  retQuantity: "Số lượng trả hàng",
+  mom: "Tăng trưởng (%)",
+};
 const PRODUCT_HEADER = "Tên hàng / Người đại diện";
-const PRODUCT_LABELS = { quantity: "Số lượng hàng" };
+const PRODUCT_LABELS = {
+  quantity: "Số lượng hàng",
+  retQuantity: "Số lượng trả hàng",
+  netAmount: "Tổng tiền hàng sau trả hàng",
+};
 const DETAIL_FIELDS: DetailField[] = [
   "date",
   "invoiceCode",
@@ -142,11 +152,15 @@ export function PhuongHoangPage() {
                 d.detail && d.byCustomer
                   ? [
                       invoiceGroupSheet(
-                        "Hóa đơn theo khách",
+                        "Hóa đơn & trả hàng theo khách",
                         "Người đại diện / Khách cha",
                         d.byCustomer.rows.map((r) => r.label),
                         d.detail,
                         (r) => r[12] ?? r[11],
+                        {
+                          rows: d.returns ?? [],
+                          labelOf: (r) => r.representative ?? r.parentName,
+                        },
                       ),
                     ]
                   : []
@@ -168,6 +182,7 @@ export function PhuongHoangPage() {
               <b>{d.program.productType}</b> · <b>{d.program.brand}</b>
               <DlclCategories program={d.program} />.
               <DlclRepNote fallback="tên khách cha" />
+              <DlclReturnNote />
             </DlclNote>
             <div className="grid gap-3 xl:grid-cols-[2fr_3fr]">
               <Panel title="Top 5 sản phẩm bán chạy của KH Ưu tiên Phượng Hoàng">
