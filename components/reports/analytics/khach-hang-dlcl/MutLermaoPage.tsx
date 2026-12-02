@@ -33,13 +33,16 @@ import {
   DlclNote,
   DlclPeriodBadge,
   DlclRepNote,
+  DlclReturnNote,
 } from "./DlclPageFrame";
 
 const CUSTOMER_HEADER = "Người đại diện / Tên Hàng";
 const PRODUCT_HEADER = "Tên Hàng / Người đại diện";
 const PRODUCT_LABELS = {
   amount: "Tổng tiền hàng",
+  netAmount: "Tổng tiền hàng sau trả hàng",
   quantity: "Số lượng hàng",
+  retQuantity: "Số lượng trả hàng",
   mom: "Tăng trưởng MoM (%)",
 };
 const DETAIL_FIELDS: DetailField[] = [
@@ -123,11 +126,15 @@ export function MutLermaoPage() {
                 d.detail && d.byCustomer
                   ? [
                       invoiceGroupSheet(
-                        "Hóa đơn theo khách",
+                        "Hóa đơn & trả hàng theo khách",
                         "Người đại diện / Khách cha",
                         d.byCustomer.rows.map((r) => r.label),
                         d.detail,
                         (r) => r[12] ?? r[11],
+                        {
+                          rows: d.returns ?? [],
+                          labelOf: (r) => r.representative ?? r.parentName,
+                        },
                       ),
                     ]
                   : []
@@ -147,9 +154,10 @@ export function MutLermaoPage() {
               Khách thuộc nhóm{" "}
               <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>
               <DlclCategories program={d.program} />.
-              <DlclRepNote fallback="tên khách cha" /> “Tính toán bởi” chỉ đổi
-              cột Tăng Trưởng MoM và biểu đồ tăng trưởng; MoM so với tháng liền
-              trước (tháng 1 so với tháng 12 năm trước).
+              <DlclRepNote fallback="tên khách cha" />
+              <DlclReturnNote /> “Tính toán bởi” chỉ đổi cột Tăng Trưởng MoM và
+              biểu đồ tăng trưởng; MoM so với tháng liền trước (tháng 1 so với
+              tháng 12 năm trước).
             </DlclNote>
             <Panel title="Tổng Hợp Theo Khách Hàng">
               {d.byCustomer && (

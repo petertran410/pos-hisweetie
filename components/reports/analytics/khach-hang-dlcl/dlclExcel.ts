@@ -3,6 +3,7 @@ import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
   DetailRow,
   DetailTable,
+  ReturnRow,
   DlclFilters,
   DlclOptions,
   DlclPeriod,
@@ -160,9 +161,10 @@ export function detailSheet(
 }
 
 /**
- * Xuất chi tiết: hóa đơn của từng hàng bảng theo khách (người đại diện / khách cha / khách).
- * Gom từ bảng chi tiết dòng hàng (đủ dòng) theo hàng → hóa đơn; tiền hàng = dòng hàng khớp bộ
- * lọc, nên mỗi hàng cộng lại bằng cột Tổng của bảng theo khách. Hàng con thu gọn được.
+ * Xuất chi tiết: hóa đơn bán và phiếu trả hàng của từng hàng bảng theo khách (người đại diện /
+ * khách cha / khách). Hóa đơn gom từ bảng chi tiết dòng hàng (đủ dòng); phiếu trả lấy theo cùng
+ * bộ lọc với cột Số lượng trả hàng. Dòng tổng mỗi hàng = cột Tổng của bảng theo khách (tiền
+ * hàng, số lượng trả hàng, tổng tiền hàng sau trả hàng). Hàng con thu gọn được.
  */
 export function invoiceGroupSheet(
   name: string,
@@ -171,8 +173,10 @@ export function invoiceGroupSheet(
   order: (string | null)[],
   detail: DetailTable,
   labelOf: (r: DetailRow) => string | null,
+  returns: { rows: ReturnRow[]; labelOf: (r: ReturnRow) => string | null },
 ): DlclSheet {
-  type Inv = {
+  type Doc = {
+    kind: "inv" | "ret";
     date: string;
     code: string;
     customerCode: string | null;
@@ -180,59 +184,111 @@ export function invoiceGroupSheet(
     quantity: number;
     amount: number | null;
   };
-  const groups = new Map<string, Map<string, Inv>>();
+  const groups = new Map<string, Map<string, Doc>>();
   const keyOf = (label: string | null) => label ?? BLANK_LABEL;
-  for (const r of detail.rows) {
-    const k = keyOf(labelOf(r));
+  const add = (
+    label: string | null,
+    key: string,
+    doc: Omit<Doc, "quantity" | "amount">,
+    q: number,
+    amt: number | null,
+  ) => {
+    const k = keyOf(label);
     if (!groups.has(k)) groups.set(k, new Map());
-    const ik = `${r[1]}\u0001${r[3] ?? ""}`;
     const g = groups.get(k)!;
-    const inv = g.get(ik) ?? {
-      date: r[0],
-      code: r[1],
-      customerCode: r[3],
-      customerName: r[2],
-      quantity: 0,
-      amount: null,
-    };
-    inv.quantity += r[6];
-    if (r[9] !== null) inv.amount = (inv.amount ?? 0) + r[9];
-    g.set(ik, inv);
-  }
+    const d = g.get(key) ?? { ...doc, quantity: 0, amount: null };
+    d.quantity += q;
+    if (amt !== null) d.amount = (d.amount ?? 0) + amt;
+    g.set(key, d);
+  };
+  for (const r of detail.rows)
+    add(
+      labelOf(r),
+      `i\u0001${r[1]}\u0001${r[3] ?? ""}`,
+      {
+        kind: "inv",
+        date: r[0],
+        code: r[1],
+        customerCode: r[3],
+        customerName: r[2],
+      },
+      r[6],
+      r[9],
+    );
+  for (const r of returns.rows)
+    add(
+      returns.labelOf(r),
+      `r\u0001${r.code}\u0001${r.customerCode ?? ""}`,
+      {
+        kind: "ret",
+        date: r.date,
+        code: r.code,
+        customerCode: r.customerCode,
+        customerName: r.customerName,
+      },
+      r.quantity,
+      r.amount,
+    );
+
   const labels = [...new Set([...order.map(keyOf), ...groups.keys()])];
-  const sum = (list: Inv[], f: "quantity" | "amount") =>
-    list.reduce((s, x) => s + (x[f] ?? 0), 0);
+  const totals = (list: Doc[]) => {
+    const inv = list.filter((x) => x.kind === "inv");
+    const ret = list.filter((x) => x.kind === "ret");
+    const s = (l: Doc[], f: "quantity" | "amount") =>
+      l.reduce((t, x) => t + (x[f] ?? 0), 0);
+    const amount = s(inv, "amount");
+    const retAmount = s(ret, "amount");
+    return {
+      nInv: inv.length,
+      nRet: ret.length,
+      qty: s(inv, "quantity"),
+      retQty: s(ret, "quantity"),
+      amount,
+      retAmount,
+      net: amount - retAmount,
+    };
+  };
+  const count = (t: ReturnType<typeof totals>) =>
+    t.nRet ? `${t.nInv} hóa đơn · ${t.nRet} phiếu trả` : `${t.nInv} hóa đơn`;
+  const summary = (label: string, t: ReturnType<typeof totals>): Value[] => [
+    label,
+    null,
+    null,
+    count(t),
+    null,
+    null,
+    t.qty,
+    t.retQty || null,
+    t.amount,
+    t.retAmount || null,
+    t.net,
+  ];
   const rows: SheetRow[] = [];
-  let count = 0;
-  const all: Inv[] = [];
+  const all: Doc[] = [];
   for (const label of labels) {
     const list = [...(groups.get(label)?.values() ?? [])].sort(
-      (a, b) => b.date.localeCompare(a.date) || b.code.localeCompare(a.code),
+      (a, b) =>
+        (a.kind === b.kind ? 0 : a.kind === "inv" ? -1 : 1) ||
+        b.date.localeCompare(a.date) ||
+        b.code.localeCompare(a.code),
     );
-    count += list.length;
     all.push(...list);
-    rows.push({
-      cells: [
-        label,
-        null,
-        `${list.length} hóa đơn`,
-        null,
-        null,
-        sum(list, "quantity"),
-        sum(list, "amount"),
-      ],
-      bold: true,
-    });
+    rows.push({ cells: summary(label, totals(list)), bold: true });
     for (const x of list) {
+      const inv = x.kind === "inv";
       rows.push({
         cells: [
           label,
+          inv ? "Hóa đơn" : "Trả hàng",
           x.date,
           x.code,
           x.customerCode,
           x.customerName,
-          x.quantity,
-          x.amount,
+          inv ? x.quantity : null,
+          inv ? null : x.quantity,
+          inv ? x.amount : null,
+          inv ? null : x.amount,
+          inv ? x.amount : x.amount === null ? null : -x.amount,
         ],
         child: true,
       });
@@ -243,27 +299,35 @@ export function invoiceGroupSheet(
     head: [
       [
         rowHeader,
+        "Loại",
         "Ngày",
-        "Mã hóa đơn",
+        "Mã chứng từ",
         "Mã khách",
         "Tên khách",
         "Số lượng hàng",
+        "Số lượng trả hàng",
         "Tổng tiền hàng",
+        "Tiền hàng trả",
+        "Tổng tiền hàng sau trả hàng",
       ],
     ],
     keyCols: 1,
     span: 1,
-    formats: ["text", "date", "text", "text", "text", "int", "int"],
-    rows,
-    total: [
-      "Tổng",
-      null,
-      `${count} hóa đơn`,
-      null,
-      null,
-      sum(all, "quantity"),
-      sum(all, "amount"),
+    formats: [
+      "text",
+      "text",
+      "date",
+      "text",
+      "text",
+      "text",
+      "int",
+      "int",
+      "int",
+      "int",
+      "int",
     ],
+    rows,
+    total: summary("Tổng", totals(all)),
     filter: true,
   };
 }
