@@ -581,7 +581,9 @@ export function SupplierReturnsSidebar({
   useEffect(() => {
     const timer = setTimeout(() => {
       const f: any = {};
-      if (branchIds.length > 0) f.branchIds = branchIds;
+      // Luôn gửi, kể cả rỗng: [] nghĩa là "Tất cả chi nhánh", khác với chưa có
+      // (sidebar chưa báo bộ lọc) thì bảng tạm lọc theo chi nhánh ở header.
+      f.branchIds = branchIds;
       if (supplierIds.length > 0) f.supplierIds = supplierIds;
       if (selectedStatus) f.status = parseInt(selectedStatus);
       if (selectedMode) f.mode = selectedMode;

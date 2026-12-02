@@ -17,8 +17,25 @@ const REFRESH_LOCK = "hs-auth-refresh";
 const AUTH_CHANNEL = "hs-auth";
 /** Làm mới trước khi hết hạn khoảng này. */
 const REFRESH_AHEAD_MS = 60_000;
+/** Lỗi mạng / 5xx: thử lại sau khoảng này. */
+const RETRY_MS = 15_000;
+/** 429 mà không đọc được `Retry-After`. */
+const RATE_LIMIT_RETRY_MS = 60_000;
+const RATE_LIMIT_RETRY_MAX_MS = 120_000;
+/** Lệch ngẫu nhiên để nhiều tab không cùng gọi lại đúng 1 lúc. */
+const RETRY_JITTER_MS = 3_000;
 
-let inflight: Promise<boolean> | null = null;
+/**
+ * - `ok`: đã có access token mới.
+ * - `ended`: máy chủ xác nhận phiên không còn hiệu lực (401/403) → đã đăng xuất.
+ * - `unavailable`: chưa làm mới được (429, 5xx, lỗi mạng). Phiên VẪN CÒN, đã hẹn
+ *   thử lại — nơi gọi KHÔNG được đăng xuất người dùng.
+ */
+export type RefreshResult = "ok" | "ended" | "unavailable";
+
+let inflight: Promise<RefreshResult> | null = null;
+/** Bị 429: không gọi lại máy chủ trước mốc này. */
+let blockedUntil = 0;
 let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 let channel: BroadcastChannel | null = null;
 
@@ -65,15 +82,38 @@ export function endSession(
   }
 }
 
+/** Hẹn gọi lại /auth/refresh sau `ms` (phiên giữ nguyên). */
+const retryIn = (ms: number) =>
+  scheduleRefresh(Date.now() + REFRESH_AHEAD_MS + ms);
+
+/** Thời gian chờ máy chủ yêu cầu khi 429 (giây trong `Retry-After`). */
+const rateLimitDelay = (res: Response) => {
+  const seconds = Number(res.headers.get("Retry-After"));
+  const ms = seconds > 0 ? seconds * 1000 : RATE_LIMIT_RETRY_MS;
+  return (
+    Math.min(ms, RATE_LIMIT_RETRY_MAX_MS) + Math.random() * RETRY_JITTER_MS
+  );
+};
+
+/** Như `refreshSession`, chỉ cần biết đã có token mới hay chưa. */
+export const refreshAccessToken = async (): Promise<boolean> =>
+  (await refreshSession()) === "ok";
+
 /**
  * Xin access token mới bằng refresh token (cookie). Chỉ 1 request cùng lúc
- * trong tab và giữa các tab (Web Locks). Trả true nếu thành công.
- * Lỗi mạng → false nhưng KHÔNG đăng xuất (thử lại sau).
+ * trong tab và giữa các tab (Web Locks). Chỉ đăng xuất khi máy chủ trả 401/403.
  */
-export function refreshAccessToken(): Promise<boolean> {
+export function refreshSession(): Promise<RefreshResult> {
   if (inflight) return inflight;
 
-  const run = async (): Promise<boolean> => {
+  const run = async (): Promise<RefreshResult> => {
+    // Đang trong thời gian chờ của 429 → không gọi thêm, chỉ bảo đảm đã hẹn.
+    const wait = blockedUntil - Date.now();
+    if (wait > 0) {
+      retryIn(wait);
+      return "unavailable";
+    }
+
     let res: Response;
     try {
       res = await fetch(`${API_URL}/auth/refresh`, {
@@ -81,18 +121,23 @@ export function refreshAccessToken(): Promise<boolean> {
         credentials: "include",
       });
     } catch {
-      // Mạng chập chờn: thử lại sau 15s.
-      scheduleRefresh(Date.now() + REFRESH_AHEAD_MS + 15_000);
-      return false;
+      // Mạng chập chờn.
+      retryIn(RETRY_MS);
+      return "unavailable";
     }
 
     if (res.ok) {
-      const data = (await res.json()) as {
-        accessToken: string;
-        expiresIn: number;
-      };
+      let data: { accessToken: string; expiresIn: number };
+      try {
+        data = await res.json();
+      } catch {
+        // Đứt mạng giữa chừng khi đang đọc phản hồi.
+        retryIn(RETRY_MS);
+        return "unavailable";
+      }
+      blockedUntil = 0;
       applyAccessToken(data.accessToken, data.expiresIn);
-      return true;
+      return "ok";
     }
 
     if (res.status === 401 || res.status === 403) {
@@ -102,12 +147,19 @@ export function refreshAccessToken(): Promise<boolean> {
           ? body.message
           : "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
       endSession(message, "expired");
-      return false;
+      return "ended";
+    }
+
+    if (res.status === 429) {
+      const delay = rateLimitDelay(res);
+      blockedUntil = Date.now() + delay;
+      retryIn(delay);
+      return "unavailable";
     }
 
     // 5xx: giữ phiên, thử lại sau.
-    scheduleRefresh(Date.now() + REFRESH_AHEAD_MS + 15_000);
-    return false;
+    retryIn(RETRY_MS);
+    return "unavailable";
   };
 
   inflight = (async () => {

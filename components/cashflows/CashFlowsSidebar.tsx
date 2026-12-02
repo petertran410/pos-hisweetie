@@ -559,7 +559,9 @@ export function CashFlowsSidebar({
   useEffect(() => {
     const timer = setTimeout(() => {
       const f: any = {};
-      if (selectedBranchIds.length > 0) f.branchIds = selectedBranchIds;
+      // Luôn gửi, kể cả rỗng: [] nghĩa là "Tất cả chi nhánh", khác với chưa có
+      // (sidebar chưa báo bộ lọc) thì bảng tạm lọc theo chi nhánh ở header.
+      f.branchIds = selectedBranchIds;
 
       if (selectedType === "receipt") f.isReceipt = true;
       else if (selectedType === "payment") f.isReceipt = false;

@@ -1,10 +1,14 @@
 import type { StepperMilestone } from "@/components/journey/JourneyStepper";
-import { PC_STAGE_LABEL, PC_STAGE_ORDER } from "@/lib/price-change/constants";
+import {
+  PC_STAGE_LABEL,
+  PC_STAGE_ORDER,
+  ceoSkipped,
+} from "@/lib/price-change/constants";
 import type { PcTicket } from "@/lib/types/price-change";
 
-/** Mốc tiến trình: Đề xuất → Kế toán trưởng → CEO → Phòng Dữ Liệu → Hoàn thành. Chỉ đổi giá bán thì bỏ qua CEO. */
+/** Mốc tiến trình: Đề xuất → Kế toán trưởng → CEO → Phòng Dữ Liệu → Hoàn thành. */
 export function stageMilestones(
-  t: Pick<PcTicket, "stage" | "hasCost">,
+  t: Pick<PcTicket, "stage" | "ceoDecision">,
 ): StepperMilestone[] {
   const current = PC_STAGE_ORDER.indexOf(t.stage);
   return PC_STAGE_ORDER.map((stage, i) => ({
@@ -15,7 +19,7 @@ export function stageMilestones(
     at: null,
     ref: null,
     note:
-      stage === "CEO" && !t.hasCost
+      stage === "CEO" && ceoSkipped(t)
         ? "Bỏ qua"
         : t.stage === "ENDED" && i === 0
           ? "Đã kết thúc"

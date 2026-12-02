@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 import { useInvoices } from "@/lib/hooks/useInvoices";
 import { useBranches } from "@/lib/hooks/useBranches";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
-import { useSearchCustomers } from "@/lib/hooks/useCustomers";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
+import { useBranchStore } from "@/lib/store/branch";
 import { formatCurrency, formatDate, getDateRangeFromPreset } from "@/lib/utils";
 import type { Invoice } from "@/lib/types/invoice";
 import {
@@ -118,7 +118,6 @@ const UI_ONLY_FILTER_KEYS = [
   "_createdDateMode",
   "_createdFromDate",
   "_createdToDate",
-  "_customerLabel",
 ];
 
 // Loại bỏ các key UI-only trước khi gọi API để tránh 400 (forbidNonWhitelisted).
@@ -134,8 +133,7 @@ const countActiveFilters = (f: any): number => {
   if (!f) return 0;
   let n = 0;
   if (Array.isArray(f.statusIds) && f.statusIds.length > 0) n++;
-  if (Array.isArray(f.branchIds) && f.branchIds.length > 0) n++;
-  if (Array.isArray(f.customerIds) && f.customerIds.length > 0) n++;
+  if (Array.isArray(f.branchIds)) n++;
   if (Array.isArray(f.createdByIds) && f.createdByIds.length > 0) n++;
   if (Array.isArray(f.soldByIds) && f.soldByIds.length > 0) n++;
   if (f.paymentMethod) n++;
@@ -232,10 +230,13 @@ function InvoiceMobileCard({
 // ─── InvoicesMobileFilterSheet ────────────────────────────────────────────────
 function InvoicesMobileFilterSheet({
   filters,
+  defaultBranchIds,
   onApply,
   onClose,
 }: {
   filters: any;
+  /** Chi nhánh khi người dùng chưa chọn gì: tick sẵn, bỏ tick hết = tất cả */
+  defaultBranchIds: string[];
   onApply: (f: any) => void;
   onClose: () => void;
 }) {
@@ -253,8 +254,9 @@ function InvoicesMobileFilterSheet({
     (filters.statusIds ?? []).map(String)
   );
   const [branchIds, setBranchIds] = useState<string[]>(
-    (filters.branchIds ?? []).map(String)
+    filters.branchIds?.map(String) ?? defaultBranchIds
   );
+  const isDefaultBranch = branchIds.join() === defaultBranchIds.join();
   const [createdByIds, setCreatedByIds] = useState<string[]>(
     (filters.createdByIds ?? []).map(String)
   );
@@ -270,24 +272,6 @@ function InvoicesMobileFilterSheet({
   const [bankAccountIds, setBankAccountIds] = useState<string[]>(
     (filters.bankAccountIds ?? []).map(String)
   );
-
-  // Khách hàng: tìm theo tên/SĐT/mã (autocomplete)
-  const [customerIds, setCustomerIds] = useState<number[]>(
-    filters.customerIds ?? []
-  );
-  const [customerLabel, setCustomerLabel] = useState<string>(
-    filters._customerLabel || ""
-  );
-  const [customerQuery, setCustomerQuery] = useState("");
-  const [customerQueryDebounced, setCustomerQueryDebounced] = useState("");
-  const { data: customerSearchData } = useSearchCustomers(
-    customerQueryDebounced || undefined
-  );
-  const customerResults = customerSearchData?.data || [];
-  useEffect(() => {
-    const t = setTimeout(() => setCustomerQueryDebounced(customerQuery), 300);
-    return () => clearTimeout(t);
-  }, [customerQuery]);
 
   // Thời gian mua hàng (purchaseDate)
   const [purchaseDateMode, setPurchaseDateMode] = useState<"preset" | "custom">(
@@ -326,13 +310,10 @@ function InvoicesMobileFilterSheet({
     };
 
     if (statusIds.length > 0) f.statusIds = statusIds.map(Number);
-    if (branchIds.length > 0) f.branchIds = branchIds.map(Number);
+    // Đúng chi nhánh ở header → không lưu, để đổi header thì danh sách đổi theo.
+    if (!isDefaultBranch) f.branchIds = branchIds.map(Number);
     if (createdByIds.length > 0) f.createdByIds = createdByIds.map(Number);
     if (soldByIds.length > 0) f.soldByIds = soldByIds.map(Number);
-    if (customerIds.length > 0) {
-      f.customerIds = customerIds;
-      f._customerLabel = customerLabel; // marker UI, không gửi backend
-    }
     if (paymentMethod) {
       f.paymentMethod = paymentMethod;
       if (paymentMethod === "transfer" && bankAccountIds.length > 0)
@@ -389,15 +370,12 @@ function InvoicesMobileFilterSheet({
 
   const handleReset = () => {
     setStatusIds([]);
-    setBranchIds([]);
+    setBranchIds(defaultBranchIds);
     setCreatedByIds([]);
     setSoldByIds([]);
     setPaymentMethod("");
     setHasColdItems(false);
     setBankAccountIds([]);
-    setCustomerIds([]);
-    setCustomerLabel("");
-    setCustomerQuery("");
     setPurchaseDateMode("preset");
     setPurchasePreset("all_time");
     setPurchaseFromDate("");
@@ -433,8 +411,7 @@ function InvoicesMobileFilterSheet({
 
   const activeCount = [
     statusIds.length > 0,
-    branchIds.length > 0,
-    customerIds.length > 0,
+    !isDefaultBranch,
     createdByIds.length > 0,
     soldByIds.length > 0,
     !!paymentMethod,
@@ -543,7 +520,9 @@ function InvoicesMobileFilterSheet({
       <FilterSection
         label="Chi nhánh"
         summary={
-          branchIds.length > 0 ? `${branchIds.length} đã chọn` : undefined
+          branchIds.length > 0
+            ? `${branchIds.length} đã chọn`
+            : "Tất cả chi nhánh"
         }>
         <SearchableChecklist
           options={branchOptions}
@@ -552,72 +531,6 @@ function InvoicesMobileFilterSheet({
           emptyText="Không có chi nhánh"
           onChange={setBranchIds}
         />
-      </FilterSection>
-
-      {/* Khách hàng */}
-      <FilterSection
-        label="Khách hàng"
-        summary={customerIds.length > 0 ? customerLabel : undefined}>
-        {customerIds.length > 0 ? (
-          <div className="flex items-center justify-between gap-2 border border-brand-border bg-brand-soft rounded-xl px-3 py-2.5">
-            <span className="text-sm text-brand-dark font-medium truncate">
-              {customerLabel}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerIds([]);
-                setCustomerLabel("");
-                setCustomerQuery("");
-              }}
-              className="text-brand hover:text-brand-dark flex-shrink-0">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-        ) : (
-          <div className="border border-gray-200 rounded-xl overflow-hidden">
-            <div className="p-2 border-b border-gray-100">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-                <input
-                  value={customerQuery}
-                  onChange={(e) => setCustomerQuery(e.target.value)}
-                  placeholder="Tìm theo tên, SĐT, mã KH..."
-                  className="w-full pl-8 pr-2 py-2 bg-gray-50 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-brand focus:bg-white"
-                />
-              </div>
-            </div>
-            <div className="max-h-52 overflow-y-auto">
-              {customerResults.length === 0 ? (
-                <div className="px-3 py-4 text-sm text-gray-400 text-center">
-                  {customerQuery ? "Không tìm thấy" : "Nhập để tìm khách hàng"}
-                </div>
-              ) : (
-                customerResults.map((c: any, idx: number) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setCustomerIds([c.id]);
-                      setCustomerLabel(c.name);
-                      setCustomerQuery("");
-                    }}
-                    className={`w-full text-left px-3 py-2.5 hover:bg-brand-soft transition-colors ${
-                      idx > 0 ? "border-t border-gray-50" : ""
-                    }`}>
-                    <div className="text-sm font-medium text-gray-800">
-                      {c.name}
-                    </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
-                      {c.code ? `Mã: ${c.code}` : "Chưa có mã"}
-                      {c.contactNumber ? ` · ${c.contactNumber}` : ""}
-                    </div>
-                  </button>
-                ))
-              )}
-            </div>
-          </div>
-        )}
       </FilterSection>
 
       {/* Người tạo */}
@@ -694,9 +607,13 @@ interface InvoicesMobileViewProps {
   onClearCode?: () => void;
 }
 
-const withoutSearch = (filters: any) => {
+// Khách hàng tìm bằng ô search: khách chọn từ bản cũ còn lưu trong localStorage
+// phải bỏ, nếu không sẽ lọc ngầm mà không có chỗ nào để tắt.
+const cleanSavedFilters = (filters: any) => {
   const next = { ...(filters || {}) };
   delete next.search;
+  delete next.customerIds;
+  delete next._customerLabel;
   return next;
 };
 
@@ -710,7 +627,12 @@ export function InvoicesMobileView({
   // Dùng làm nguồn sự thật cho query, KHÔNG bám `filters` prop vì sidebar desktop
   // (vẫn mount ẩn) có thể ghi đè prop này sau ~300ms.
   const [localFilters, setLocalFilters] = useState<any>(
-    () => withoutSearch(readMobileFilters(STORAGE_KEY) ?? filters ?? {})
+    () =>
+      cleanSavedFilters(
+        // Không thừa kế chi nhánh của sidebar desktop (khi thu nhỏ cửa sổ): lưu
+        // lại sẽ thành lựa chọn riêng, đổi header mà danh sách không đổi theo.
+        readMobileFilters(STORAGE_KEY) ?? { ...filters, branchIds: undefined }
+      )
   );
 
   // Nếu page truyền search từ deep-link (?Code=...) thì ưu tiên áp vào.
@@ -729,8 +651,13 @@ export function InvoicesMobileView({
     writeMobileFilters(STORAGE_KEY, localFilters);
   }, [localFilters]);
 
+  // Mở bằng link ?Code=: chỉ tìm theo mã, bỏ qua bộ lọc đã lưu và chi nhánh, vì
+  // hóa đơn có thể thuộc chi nhánh khác. Người dùng tự áp bộ lọc thì lọc như thường.
+  const [isCodeLink, setIsCodeLink] = useState(() => !!filters?.search);
+
   // Áp filter từ sheet: cập nhật local + đẩy lên page (giữ tương thích)
   const applyFilters = (f: any) => {
+    setIsCodeLink(false);
     setLocalFilters(f);
     onFiltersChange?.(f);
   };
@@ -758,10 +685,18 @@ export function InvoicesMobileView({
     setPage(1);
   }, [debouncedSearch, localFilters, activeTab]);
 
-  const apiFilters = toApiFilters(localFilters);
+  const apiFilters = isCodeLink ? {} : toApiFilters(localFilters);
+
+  // Chưa chọn chi nhánh trong bộ lọc thì theo header (giống sidebar desktop);
+  // [] = tất cả chi nhánh.
+  const { selectedBranch } = useBranchStore();
+  const defaultBranchIds = selectedBranch ? [String(selectedBranch.id)] : [];
 
   const effectiveFilters = {
     ...apiFilters,
+    branchIds: isCodeLink
+      ? undefined
+      : (apiFilters.branchIds ?? defaultBranchIds.map(Number)),
     ...(activeTab !== "all" ? { statusIds: [Number(activeTab)] } : {}),
     search: debouncedSearch || undefined,
   };
@@ -933,6 +868,7 @@ export function InvoicesMobileView({
       {showFilter && (
         <InvoicesMobileFilterSheet
           filters={localFilters}
+          defaultBranchIds={defaultBranchIds}
           onApply={(f) => {
             applyFilters(f);
             setShowFilter(false);

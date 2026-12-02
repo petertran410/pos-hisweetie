@@ -47,9 +47,7 @@ import {
 } from "@/lib/hooks/useDebtTracking";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
-import {
-  CustomerCarriersField,
-} from "@/components/vehicle-tracking/CustomerCarriersField";
+import { CustomerCarriersField } from "@/components/vehicle-tracking/CustomerCarriersField";
 import type { CustomerCarrierLink } from "@/lib/carriers/deliveryChoice";
 import {
   CustomerTypeCards,
@@ -142,34 +140,26 @@ const createEmptyAddress = (isDefault = false) => ({
 });
 
 // ── Thông tin xuất hóa đơn: trường còn thiếu theo loại khách ──
-// Cá nhân: điền 1 trong (Tên người mua, MST, Địa chỉ) → bắt buộc đủ cả 3 + Email.
-// Tổ chức: điền 1 trong (MST, Địa chỉ, Email) → bắt buộc đủ cả 3.
+// Cá nhân: điền 1 trong (Tên người mua, MST, Địa chỉ) → bắt buộc đủ cả 3.
+// Tổ chức: điền 1 trong (MST, Địa chỉ) → bắt buộc đủ cả 2.
+// Email nhận hóa đơn không bắt buộc ở cả hai loại.
 const INVOICE_FIELD_LABELS: Record<string, string> = {
   invoiceBuyerName: "Tên người mua",
   taxCode: "Mã số thuế",
   invoiceAddress: "Địa chỉ",
-  invoiceEmail: "Email",
   orgTaxCode: "Mã số thuế",
   orgInvoiceAddress: "Địa chỉ",
-  orgInvoiceEmail: "Email",
 };
 
 const getInvoiceMissing = (data: Record<string, unknown>): string[] => {
   const has = (k: string) => String(data?.[k] ?? "").trim() !== "";
-  if (String(data?.type) === "1") {
-    const required = ["orgTaxCode", "orgInvoiceAddress", "orgInvoiceEmail"];
-    return required.some(has) ? required.filter((k) => !has(k)) : [];
-  }
-  if (String(data?.type) === "0") {
-    if (!["invoiceBuyerName", "taxCode", "invoiceAddress"].some(has)) return [];
-    return [
-      "invoiceBuyerName",
-      "taxCode",
-      "invoiceAddress",
-      "invoiceEmail",
-    ].filter((k) => !has(k));
-  }
-  return [];
+  const required =
+    String(data?.type) === "1"
+      ? ["orgTaxCode", "orgInvoiceAddress"]
+      : String(data?.type) === "0"
+        ? ["invoiceBuyerName", "taxCode", "invoiceAddress"]
+        : [];
+  return required.some(has) ? required.filter((k) => !has(k)) : [];
 };
 
 export function CustomerForm({
@@ -203,7 +193,10 @@ export function CustomerForm({
 
   // Chành xe khách gắn (★ = mặc định khi lập đơn / hoá đơn); chỉ gửi danh sách khi người dùng đổi
   const [carriers, setCarriers] = useState<CustomerCarrierLink[]>(
-    customer?.carrierLinks?.map((l) => ({ ...l.carrier, isDefault: l.isDefault })) ?? []
+    customer?.carrierLinks?.map((l) => ({
+      ...l.carrier,
+      isDefault: l.isDefault,
+    })) ?? []
   );
   const [carriersTouched, setCarriersTouched] = useState(false);
 
@@ -516,7 +509,12 @@ export function CustomerForm({
         name: customer.misaEmployeeName || "",
       });
       if (customer.carrierLinks)
-        setCarriers(customer.carrierLinks.map((l) => ({ ...l.carrier, isDefault: l.isDefault })));
+        setCarriers(
+          customer.carrierLinks.map((l) => ({
+            ...l.carrier,
+            isDefault: l.isDefault,
+          }))
+        );
 
       if (customer.addresses && customer.addresses.length > 0) {
         setAddresses(customer.addresses);
@@ -712,7 +710,14 @@ export function CustomerForm({
       invoiceAddress: invoice.address || undefined,
       invoiceCccdCmnd: invoice.cccdCmnd || undefined,
       invoiceBankAccount: invoice.bankAccount || undefined,
-      invoiceEmail: invoice.email || undefined,
+      // Sửa KH: xóa trắng email phải gửi "" để backend xóa (undefined bị bỏ qua).
+      // Đổi loại KH thì ô email của loại mới vốn trống, không coi là xóa.
+      invoiceEmail:
+        invoice.email ||
+        (customer?.invoiceEmail &&
+        String(customer.type ?? 0) === String(data.type)
+          ? ""
+          : undefined),
       invoicePhone: invoice.phone || undefined,
       invoiceDvqhnsCode: invoice.dvqhnsCode || undefined,
       // [] = bỏ hết chành
@@ -987,7 +992,7 @@ export function CustomerForm({
                     className="col-span-2 sm:col-span-3">
                     <input
                       {...register("organization")}
-                      placeholder="Tên công ty / hộ kinh doanh"
+                      placeholder="Công ty TNHH Một Thành Viên...."
                       className={inputClass()}
                     />
                   </Field>
@@ -1384,13 +1389,13 @@ export function CustomerForm({
               <FormSection
                 title={
                   isOrgType
-                    ? "Hóa đơn — Tổ chức/Hộ kinh doanh"
-                    : "Hóa đơn — Cá nhân"
+                    ? "Hóa đơn — Tổ chức"
+                    : "Hóa đơn — Cá nhân/Hộ kinh doanh"
                 }
                 description={
                   isOrgType
-                    ? "Không bắt buộc. Nếu nhập Mã số thuế, Địa chỉ hoặc Email thì cần điền đủ cả 3."
-                    : "Không bắt buộc. Nếu nhập Tên người mua, Mã số thuế hoặc Địa chỉ thì cần điền đủ cả 3 và Email."
+                    ? "Không bắt buộc. Nếu nhập Mã số thuế hoặc Địa chỉ thì cần điền đủ cả 2."
+                    : "Không bắt buộc. Nếu nhập Tên người mua, Mã số thuế hoặc Địa chỉ thì cần điền đủ cả 3."
                 }>
                 {invoiceMissing.length > 0 && (
                   <div className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
@@ -1437,10 +1442,8 @@ export function CustomerForm({
                       <input
                         type="email"
                         {...register("invoiceEmail")}
-                        placeholder="email@gmail.com"
-                        className={inputClass(
-                          invoiceFieldError("invoiceEmail")
-                        )}
+                        placeholder="Không bắt buộc"
+                        className={inputClass()}
                       />
                     </Field>
                     <Field label="Số điện thoại">
@@ -1508,10 +1511,8 @@ export function CustomerForm({
                       <input
                         type="email"
                         {...register("orgInvoiceEmail")}
-                        placeholder="email@gmail.com"
-                        className={inputClass(
-                          invoiceFieldError("orgInvoiceEmail")
-                        )}
+                        placeholder="Không bắt buộc"
+                        className={inputClass()}
                       />
                     </Field>
                     <Field label="Số điện thoại">

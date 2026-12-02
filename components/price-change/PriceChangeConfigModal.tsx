@@ -51,6 +51,51 @@ export function PriceChangeConfigModal({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** Ô chọn nhiều nhân viên, kèm cảnh báo người chưa liên kết Lark. */
+function UserPicker({
+  label,
+  hint,
+  options,
+  values,
+  onChange,
+  members,
+}: {
+  label: string;
+  hint: string;
+  options: { value: string; label: string }[];
+  values: string[];
+  onChange: (values: string[]) => void;
+  members: PcConfig["members"];
+}) {
+  const missingLark = members.filter(
+    (m) => !m.hasLark && values.includes(String(m.id)),
+  );
+  return (
+    <div>
+      <label className="block text-sm font-medium text-gray-700 mb-1">
+        {label}
+      </label>
+      <FilterMultiSelect
+        options={options}
+        values={values}
+        onChange={onChange}
+        placeholder="Chưa chọn"
+        searchPlaceholder="Tìm nhân viên..."
+        multiLabel={(n) => `${n} người`}
+        panelWidth={320}
+      />
+      <p className="mt-1 text-xs text-gray-500">{hint}</p>
+      {missingLark.length > 0 && (
+        <p className="mt-1 flex items-center gap-1 text-xs text-amber-700">
+          <AlertTriangle className="h-3.5 w-3.5" />
+          Chưa liên kết Lark (không nhận được tin):{" "}
+          {missingLark.map((m) => m.name).join(", ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ConfigForm({
   config,
   onClose,
@@ -69,6 +114,9 @@ function ConfigForm({
       GROUPS.map((g) => [g, (config.approvers[g] ?? []).map(String)]),
     ) as Record<PcGroup, string[]>,
   );
+  const [costNotify, setCostNotify] = useState<string[]>(
+    (config.costNotifyUserIds ?? []).map(String),
+  );
   const [larkChatId, setLarkChatId] = useState(config.larkChatId ?? "");
   const chatIdInvalid =
     larkChatId.trim() !== "" && !/^oc_[A-Za-z0-9]+$/.test(larkChatId.trim());
@@ -76,9 +124,6 @@ function ConfigForm({
     value: String(u.id),
     label: u.name,
   }));
-  const noLark = new Set(
-    config.members.filter((m) => !m.hasLark).map((m) => String(m.id)),
-  );
   const label = "block text-sm font-medium text-gray-700 mb-1";
 
   const submit = () =>
@@ -89,6 +134,7 @@ function ConfigForm({
         ),
         larkChatId: larkChatId.trim(),
         remindersEnabled,
+        costNotifyUserIds: costNotify.map(Number),
       },
       { onSuccess: onClose },
     );
@@ -100,34 +146,27 @@ function ConfigForm({
           Bước Đề xuất do người tạo phiếu xử lý. Người trong nhóm nhận tin Lark
           khi phiếu tới bước của mình và được bấm duyệt / áp dụng.
         </p>
-        {GROUPS.map((g) => {
-          const missingLark = approvers[g].filter((id) => noLark.has(id));
-          return (
-            <div key={g}>
-              <label className={label}>{PC_GROUP_LABEL[g]}</label>
-              <FilterMultiSelect
-                options={userOpts}
-                values={approvers[g]}
-                onChange={(v) => setApprovers((a) => ({ ...a, [g]: v }))}
-                placeholder="Chưa chọn"
-                searchPlaceholder="Tìm nhân viên..."
-                multiLabel={(n) => `${n} người`}
-                panelWidth={320}
-              />
-              <p className="mt-1 text-xs text-gray-500">{PC_GROUP_HINT[g]}</p>
-              {missingLark.length > 0 && (
-                <p className="mt-1 flex items-center gap-1 text-xs text-amber-700">
-                  <AlertTriangle className="h-3.5 w-3.5" />
-                  Chưa liên kết Lark (không nhận được tin):{" "}
-                  {config.members
-                    .filter((m) => missingLark.includes(String(m.id)))
-                    .map((m) => m.name)
-                    .join(", ")}
-                </p>
-              )}
-            </div>
-          );
-        })}
+        {GROUPS.map((g) => (
+          <UserPicker
+            key={g}
+            label={PC_GROUP_LABEL[g]}
+            hint={PC_GROUP_HINT[g]}
+            options={userOpts}
+            values={approvers[g]}
+            onChange={(v) => setApprovers((a) => ({ ...a, [g]: v }))}
+            members={config.members}
+          />
+        ))}
+        <div className="border-t pt-4">
+          <UserPicker
+            label="Nhận thông báo giá vốn đã thay đổi"
+            hint="Chỉ để biết, không phải thao tác gì: sau khi Phòng Dữ Liệu áp dụng phiếu có đổi giá vốn, mỗi người nhận 1 tin Lark riêng, 1 thông báo trong app và được tag trong topic của phiếu ở nhóm Lark (nếu có khai chat_id bên dưới), ghi giá vốn cũ → mới. Người được chọn thấy giá vốn trong tin kể cả khi không có quyền xem trang này."
+            options={userOpts}
+            values={costNotify}
+            onChange={setCostNotify}
+            members={config.members}
+          />
+        </div>
         <div className="border-t pt-4">
           <label className={label}>Nhóm chat Lark (dạng topic) — chat_id</label>
           <input

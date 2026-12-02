@@ -15,8 +15,8 @@ import { BLANK, num } from "./kpiFormat";
 type CustomerRow = KpiSaleOrder["customers"]["rows"][number];
 
 /**
- * Trang Lên Đơn Hộ: người bán (người tạo hoá đơn) so với người đại diện của
- * khách, và doanh thu theo từng khách.
+ * Trang Lên Đơn Hộ: người bán (người tạo hoá đơn) so với dòng KPI được tính, và
+ * doanh thu theo từng khách.
  */
 export function OrderOnBehalfView({
   data,
@@ -32,8 +32,8 @@ export function OrderOnBehalfView({
   return (
     <div className="grid gap-3 xl:grid-cols-[2fr_3fr]">
       <Panel
-        title="Người Bán › Người Đại Diện"
-        subtitle="Doanh thu và số hoá đơn theo người lên đơn, tách theo người đại diện của khách">
+        title="Người Bán › Dòng KPI"
+        subtitle="Doanh thu và số hoá đơn theo người lên đơn, tách theo dòng KPI được tính">
         <SellerMatrix data={data} />
       </Panel>
       <Panel
@@ -83,7 +83,7 @@ function SellerMatrix({ data }: { data: KpiSaleOrder }) {
     .sort((a, b) => (a.key || "~").localeCompare(b.key || "~", "vi"));
   return (
     <KpiMatrix
-      rowHeader="Người Bán › Người Đại Diện"
+      rowHeader="Người Bán › Dòng KPI"
       groups={[]}
       measures={measures}
       rows={rows}
@@ -112,8 +112,8 @@ function CustomerTable({
         </span>
       ),
     },
-    { key: "salePic", label: "Người PIC" },
-    { key: "rep", label: "Người Đại Diện" },
+    { key: "salePic", label: "Sale PIC" },
+    { key: "rep", label: "Dòng KPI" },
     {
       key: "revenue",
       label: "Doanh Thu",

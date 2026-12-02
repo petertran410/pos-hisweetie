@@ -209,7 +209,7 @@ export function CustomerDetailRow({
                     {customer.isActive ? "Hoạt động" : "Ngừng hoạt động"}
                   </span>
                   <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
-                    {isOrg ? "Tổ chức/Hộ KD" : "Cá nhân"}
+                    {isOrg ? "Tổ chức" : "Cá nhân/Hộ KD"}
                   </span>
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-gray-500">

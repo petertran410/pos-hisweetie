@@ -1,4 +1,9 @@
-import type { PcGroup, PcStage, PcStatus } from "@/lib/types/price-change";
+import type {
+  PcGroup,
+  PcStage,
+  PcStatus,
+  PcTicket,
+} from "@/lib/types/price-change";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 
 export const PC_STAGE_LABEL: Record<PcStage, string> = {
@@ -10,7 +15,7 @@ export const PC_STAGE_LABEL: Record<PcStage, string> = {
   ENDED: "Đã kết thúc",
 };
 
-/** Thứ tự đầy đủ (phiếu chỉ đổi giá bán bỏ qua CEO). */
+/** Thứ tự bước của mọi phiếu (đổi giá vốn hay giá bán đều qua CEO). */
 export const PC_STAGE_ORDER: PcStage[] = [
   "PROPOSAL",
   "CHIEF_ACCOUNTANT",
@@ -18,6 +23,10 @@ export const PC_STAGE_ORDER: PcStage[] = [
   "DATA",
   "DONE",
 ];
+
+/** Phiếu cũ chỉ đổi giá bán: đã qua bước CEO mà không có quyết định (luật cũ bỏ qua CEO). */
+export const ceoSkipped = (t: Pick<PcTicket, "stage" | "ceoDecision">) =>
+  (t.stage === "DATA" || t.stage === "DONE") && !t.ceoDecision;
 
 export const PC_STAGE_COLOR: Record<PcStage, string> = {
   PROPOSAL: "bg-gray-100 text-gray-700",
@@ -40,6 +49,12 @@ export const PC_STATUS_COLOR: Record<PcStatus, string> = {
   REJECTED: "bg-red-100 text-red-700",
 };
 
+/** Trạng thái để hiển thị: phiếu đã kết thúc (không do từ chối) thì không còn đang / đã duyệt. */
+export const shownStatus = (
+  t: Pick<PcTicket, "stage" | "status">,
+): PcStatus | null =>
+  t.stage === "ENDED" && t.status !== "REJECTED" ? null : t.status;
+
 export const PC_TYPE_LABEL = { COST: "Giá vốn", SALE: "Giá bán" } as const;
 
 export const PC_GROUP_LABEL: Record<PcGroup, string> = {
@@ -50,7 +65,7 @@ export const PC_GROUP_LABEL: Record<PcGroup, string> = {
 
 export const PC_GROUP_HINT: Record<PcGroup, string> = {
   CHIEF_ACCOUNTANT: "Duyệt mọi phiếu thay đổi giá (bước đầu tiên sau đề xuất)",
-  CEO: "Duyệt phiếu có đổi giá vốn (phiếu chỉ đổi giá bán bỏ qua CEO)",
+  CEO: "Duyệt mọi phiếu thay đổi giá, sau khi Kế toán trưởng duyệt",
   DATA: "Áp dụng giá mới lên POS (ghi được kể cả khi không có quyền sửa hàng hóa)",
 };
 

@@ -37,7 +37,7 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "sellers",
     label: "Người bán (Hằng Tuần)",
-    hint: "Chỉ nhân viên có nhóm “Người Bán” mới được tính trong báo cáo Hằng Tuần. Để trống nhóm = không tính. Thứ tự nhỏ hơn hiện trước.",
+    hint: "Chỉ nhân viên có nhóm “Người Bán” mới được tính trong báo cáo Hằng Tuần. Để trống nhóm = không tính. Thứ tự nhỏ hơn hiện trước. Khi đã khai Quy tắc tính KPI (tab KPI Sale), danh sách này chỉ còn dùng cho hoá đơn trước 01/11/2026.",
   },
 ];
 

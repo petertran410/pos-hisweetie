@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { FormSection } from "@/components/products/FormSection";
 import {
   PC_STAGE_ORDER,
+  ceoSkipped,
   fmtDate,
   fmtDateTime,
 } from "@/lib/price-change/constants";
@@ -97,6 +98,7 @@ export function PriceChangeSections({ ticket }: { ticket: PcTicketDetail }) {
   const s = ticket.summary;
   const names = (list: { name: string }[]) =>
     list.map((x) => x.name).join(", ") || "—";
+  const noCeo = ceoSkipped(ticket);
   const types = [ticket.hasCost && "Giá vốn", ticket.hasSale && "Giá bán"]
     .filter(Boolean)
     .join(" + ");
@@ -158,10 +160,11 @@ export function PriceChangeSections({ ticket }: { ticket: PcTicketDetail }) {
         ticket={ticket}
         stage="CEO"
         title="CEO"
-        skipped={!ticket.hasCost}
+        skipped={noCeo}
         fields={
-          ticket.hasCost
-            ? [
+          noCeo
+            ? []
+            : [
                 {
                   label: "Quyết định",
                   value: <DecisionValue decision={ticket.ceoDecision} />,
@@ -170,7 +173,6 @@ export function PriceChangeSections({ ticket }: { ticket: PcTicketDetail }) {
                 { label: "Thời gian", value: fmtDateTime(ticket.ceoAt) },
                 { label: "Ghi chú", value: ticket.ceoNote || "—" },
               ]
-            : []
         }
       />
 

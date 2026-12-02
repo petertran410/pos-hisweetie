@@ -976,7 +976,7 @@ export function InvoiceDetailRow({
               )}
 
               {/* Action footer */}
-              <div className="flex items-center justify-between pt-4 mt-4 border-t border-gray-200">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-4 border-t border-gray-200">
                 <div className="flex gap-2">
                   {canCancel &&
                     hasPermCancel &&
@@ -1003,7 +1003,7 @@ export function InvoiceDetailRow({
                     Xuất file
                   </button>
                 </div>
-                <div className="flex gap-2">
+                <div className="ml-auto flex flex-wrap justify-end gap-2">
                   {canProcess &&
                     hasPermUpdate &&
                     !cashPackingLockApplies && (
@@ -1021,6 +1021,31 @@ export function InvoiceDetailRow({
                     className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                     {isSaving ? "Đang lưu..." : "Lưu"}
                   </button>
+                  {hasPermPrint &&
+                    invoice.status !== INVOICE_STATUS.CANCELLED && (
+                    <>
+                      <button
+                        onClick={handlePrintWarehouseExport}
+                        className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
+                        <Printer className="w-3.5 h-3.5" />
+                        In phiếu xuất kho
+                      </button>
+                      <button
+                        onClick={() => setShowLabelA6(true)}
+                        className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
+                        <Printer className="w-3.5 h-3.5" />
+                        In tem A6
+                      </button>
+                    </>
+                  )}
+                  {hasPermPrint && (
+                    <button
+                      onClick={handlePrint}
+                      className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
+                      <Printer className="w-3.5 h-3.5" />
+                      In
+                    </button>
+                  )}
                   <MoreActionsMenu
                     actions={[
                       canReportDelivered && hasPermReportDelivered && {
@@ -1041,23 +1066,6 @@ export function InvoiceDetailRow({
                           icon: Truck,
                           onClick: () => setShowDeliveryBooking(true),
                         },
-                      hasPermPrint &&
-                        invoice.status !== INVOICE_STATUS.CANCELLED && {
-                          label: "In phiếu xuất kho",
-                          icon: Printer,
-                          onClick: handlePrintWarehouseExport,
-                        },
-                      hasPermPrint &&
-                        invoice.status !== INVOICE_STATUS.CANCELLED && {
-                          label: "In tem A6",
-                          icon: Printer,
-                          onClick: () => setShowLabelA6(true),
-                        },
-                      hasPermPrint && {
-                        label: "In",
-                        icon: Printer,
-                        onClick: handlePrint,
-                      },
                     ]}
                   />
                 </div>

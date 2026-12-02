@@ -1,7 +1,11 @@
 "use client";
 
 import { useState, useEffect, Fragment, useMemo } from "react";
-import { useCustomers, useCustomersTotals, useExportCustomers } from "@/lib/hooks/useCustomers";
+import {
+  useCustomers,
+  useCustomersTotals,
+  useExportCustomers,
+} from "@/lib/hooks/useCustomers";
 import {
   Plus,
   ChevronDown,
@@ -18,7 +22,7 @@ import {
 } from "lucide-react";
 import type { Customer, CustomerFilters } from "@/lib/types/customer";
 import { CustomerDetailRow } from "./CustomerDetailRow";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
 import { CodeLink } from "../shared/CodeLink";
@@ -71,14 +75,14 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
   },
   {
     key: "createdAt",
-    label: "Ngày tạo",
+    label: "Thời gian tạo",
     visible: false,
     width: "200px",
     render: (c) => formatDateTime(c.createdAt),
   },
   {
     key: "updatedAt",
-    label: "Ngày cập nhật",
+    label: "Thời gian cập nhật",
     visible: false,
     width: "200px",
     render: (c) => formatDateTime(c.updatedAt),
@@ -118,32 +122,30 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
     label: "Số ngày nợ",
     visible: true,
     width: "120px",
-    render: () => "0",
-  },
-  {
-    key: "email",
-    label: "Email",
-    visible: false,
-    width: "200px",
-    render: (c) => c.email || "-",
-  },
-  {
-    key: "gender",
-    label: "Giới tính",
-    visible: false,
-    width: "100px",
     render: (c) => {
-      if (c.gender === true) return "Nam";
-      if (c.gender === false) return "Nữ";
-      return "-";
+      // null: còn nợ nhưng không có hóa đơn để tính mốc (vd nợ đầu kỳ)
+      if (c.debtDays == null) return "-";
+      return c.debtDays > 0 ? (
+        <span className="font-medium">{formatNumber(c.debtDays)}</span>
+      ) : (
+        <span className="text-gray-400">0</span>
+      );
     },
   },
   {
-    key: "birthDate",
-    label: "Sinh nhật",
-    visible: false,
-    width: "150px",
-    render: (c) => (c.birthDate ? formatDate(c.birthDate) : "-"),
+    key: "lastTransactionDate",
+    label: "Ngày giao dịch gần nhất",
+    visible: true,
+    width: "220px",
+    render: (c) => formatDateTime(c.lastTransactionDate ?? undefined),
+  },
+  {
+    // Không dùng key "email": trình duyệt của người dùng còn lưu cột đó là ẩn.
+    key: "customerEmail",
+    label: "Email",
+    visible: true,
+    width: "200px",
+    render: (c) => c.email || "-",
   },
   {
     key: "customerType",
@@ -199,13 +201,6 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
       return (addr as any)?.address || "-";
     },
   },
-  {
-    key: "phone",
-    label: "Điện thoại 2",
-    visible: false,
-    width: "150px",
-    render: (c) => c.phone || "-",
-  },
   // {
   //   key: "totalPoint",
   //   label: "Tổng điểm",
@@ -220,13 +215,13 @@ const DEFAULT_COLUMNS: ColumnConfig<Customer>[] = [
   //   width: "120px",
   //   render: (c) => c.rewardPoint.toLocaleString(),
   // },
-  {
-    key: "branch",
-    label: "Chi nhánh",
-    visible: false,
-    width: "150px",
-    render: (c) => c.branch?.name || "-",
-  },
+  // {
+  //   key: "branch",
+  //   label: "Chi nhánh",
+  //   visible: false,
+  //   width: "150px",
+  //   render: (c) => c.branch?.name || "-",
+  // },
 ];
 
 export function CustomersTable({
@@ -248,7 +243,8 @@ export function CustomersTable({
   const [sortBy, setSortBy] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
 
-  // Map cột (key trong bảng) → field sort của backend (field thật trên model Customer)
+  // Map cột (key trong bảng) → field sort của backend. Là field thật trên model
+  // Customer, trừ debtDays và lastTransactionDate được backend tính từ hóa đơn.
   const COLUMN_ORDER_BY: Record<string, string> = {
     code: "code",
     name: "name",
@@ -257,6 +253,8 @@ export function CustomersTable({
     debtAmount: "totalDebt",
     totalPurchased: "totalPurchased",
     totalRevenue: "totalRevenue",
+    debtDays: "debtDays",
+    lastTransactionDate: "lastTransactionDate",
   };
 
   const SORTABLE_COLUMNS = new Set(Object.keys(COLUMN_ORDER_BY));
@@ -374,11 +372,7 @@ export function CustomersTable({
   };
 
   // Có ít nhất 1 cột tiền đang hiển thị thì mới render row tổng.
-  const TOTAL_KEYS = new Set([
-    "debtAmount",
-    "totalPurchased",
-    "totalRevenue",
-  ]);
+  const TOTAL_KEYS = new Set(["debtAmount", "totalPurchased", "totalRevenue"]);
   const hasTotalRow = visibleColumns.some((c) => TOTAL_KEYS.has(c.key));
 
   const toggleSelectAll = () =>

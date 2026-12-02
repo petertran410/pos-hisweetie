@@ -5,11 +5,13 @@ import { X, Search, ChevronDown, Camera } from "lucide-react";
 import { useInvoicesForReturnOrder } from "@/lib/hooks/useInvoices";
 import { useBranches } from "@/lib/hooks/useBranches";
 import { useBranchStore } from "@/lib/store/branch";
-import { formatCurrency, formatNumberInput } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
+import { round2 } from "@/lib/utils/nsx-pricing";
 import { invoicesApi } from "@/lib/api/invoices";
 import { API_URL } from "@/lib/config/api";
 import { useAuthStore } from "@/lib/store/auth";
 import { CodeLink } from "../shared/CodeLink";
+import { NumericInput } from "../ui/NumericInput";
 
 interface CreateReturnOrderModalProps {
   onClose: () => void;
@@ -162,7 +164,10 @@ export function CreateReturnOrderModal({
         invoiceQuantity: Number(detail.remainingQuantity ?? detail.quantity),
         invoicePrice: Number(detail.price),
         requestQuantity: 0,
-        returnPrice: Number(detail.price),
+        // Mặc định = "Giá bán" trên hóa đơn (đơn giá − giảm giá dòng).
+        returnPrice: round2(
+          Number(detail.price) - Number(detail.discount || 0)
+        ),
         note: "",
         saleGoodQuantity: 0,
         saleDamagedQuantity: 0,
@@ -470,7 +475,7 @@ export function CreateReturnOrderModal({
                     <th className="px-2 py-2 text-right w-16">Loại B</th>
                     <th className="px-2 py-2 text-right w-16">Cận date</th>
                     <th className="px-2 py-2 text-right w-20">SL trả</th>
-                    <th className="px-2 py-2 text-right w-24">Giá nhập lại</th>
+                    <th className="px-2 py-2 text-right w-28">Giá nhập lại</th>
                     <th className="px-2 py-2 text-right w-28">Thành tiền</th>
                   </tr>
                 </thead>
@@ -574,26 +579,13 @@ export function CreateReturnOrderModal({
                           {saleTotal || "-"}
                         </td>
                         <td className="px-2 py-2 text-right">
-                          <input
-                            type="text"
-                            value={formatNumberInput(
-                              getDisplay(
-                                index,
-                                "returnPrice",
-                                item.returnPrice
-                              )
-                            )}
-                            onChange={(e) =>
-                              handleFieldChange(
-                                index,
-                                "returnPrice",
-                                e.target.value
-                              )
+                          <NumericInput
+                            value={item.returnPrice}
+                            onValueChange={(value) =>
+                              updateReturnItem(index, "returnPrice", value)
                             }
-                            onBlur={() =>
-                              handleFieldBlur(index, "returnPrice")
-                            }
-                            className="w-20 px-1 py-1 border rounded text-right text-sm"
+                            maxFractionDigits={2}
+                            className="w-24 px-1 py-1 border rounded text-right text-sm"
                           />
                         </td>
                         <td className="px-2 py-2 text-right text-sm font-medium">

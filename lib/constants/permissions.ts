@@ -27,6 +27,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   customer_demand: "Demand khách hàng",
   customer_demands: "Demand khách hàng",
   suppliers: "Nhà cung cấp",
+  factories: "Nhà máy",
   order_suppliers: "Đơn đặt NCC",
   purchase_orders: "Nhập hàng",
   supplier_returns: "Trả hàng nhập",

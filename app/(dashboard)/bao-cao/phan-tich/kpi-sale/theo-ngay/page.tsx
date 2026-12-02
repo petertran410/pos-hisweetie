@@ -11,6 +11,7 @@ import {
   KpiState,
   UpdatedAt,
 } from "@/components/reports/analytics/kpi-sale/KpiSaleFilters";
+import { currentMonthFilter } from "@/components/reports/analytics/kpi-sale/kpiFormat";
 import type { KpiSaleDailyFilters } from "@/lib/api/analytics-kpi-sale";
 import {
   useKpiSaleDaily,
@@ -18,13 +19,20 @@ import {
 } from "@/lib/hooks/useAnalyticsKpiSale";
 import { formatNumber } from "@/lib/utils";
 
-// Phân tích › KPI Sale › Theo Ngày (thay trang Power BI cùng tên).
-export default function Page() {
-  const [filters, setFilters] = useState<KpiSaleDailyFilters>({
-    year: new Date().getFullYear(),
+/** Mặc định xem từ đầu tháng hiện tại. */
+const initial = (): KpiSaleDailyFilters => {
+  const { year, months } = currentMonthFilter();
+  return {
+    year,
+    from: `${year}-${String(months[0]).padStart(2, "0")}-01`,
     page: 1,
     pageSize: 100,
-  });
+  };
+};
+
+// Phân tích › KPI Sale › Theo Ngày (thay trang Power BI cùng tên).
+export default function Page() {
+  const [filters, setFilters] = useState<KpiSaleDailyFilters>(initial);
   const [code, setCode] = useState("");
   const { data: options } = useKpiSaleOptions();
   const { data, isLoading, isFetching, error } = useKpiSaleDaily(filters);
@@ -34,7 +42,7 @@ export default function Page() {
     setFilters((f) => ({ ...f, ...patch, page: 1 }));
   const y = filters.year;
   const hasExtra =
-    !!filters.from ||
+    filters.from !== initial().from ||
     !!filters.to ||
     !!filters.sellers?.length ||
     !!filters.groups?.length ||
@@ -58,12 +66,11 @@ export default function Page() {
           })
         }
         options={options}
-        userLabel="Nhân Viên PIC"
         showMonths={false}
         hasExtra={hasExtra}
         onReset={() => {
           setCode("");
-          setFilters({ year: y, page: 1, pageSize: filters.pageSize });
+          setFilters(initial());
         }}
         extra={
           <>
@@ -71,7 +78,8 @@ export default function Page() {
               <DatePickerInput
                 value={filters.from ?? ""}
                 onChange={(v) => change({ from: v || undefined })}
-                placeholder={`Ngày mua từ 01/01/${y}`}
+                minDate={options?.rulesFrom}
+                placeholder={`Ngày mua từ 01/${y === 2026 ? "11" : "01"}/${y}`}
                 className="flex-1 min-w-0"
               />
               <span className="text-gray-400">–</span>

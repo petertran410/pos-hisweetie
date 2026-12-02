@@ -30,6 +30,7 @@ import {
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { INVOICE_STATUS } from "@/lib/types/invoice";
 import { CancelOrderModal } from "./CancelOrderModal";
+import { OrderPaymentsTab } from "./OrderPaymentsTab";
 import { DeliveryBookingModal } from "../invoices/DeliveryBookingModal";
 import { MoreActionsMenu } from "../shared/MoreActionsMenu";
 import { printDeliverySlip, printEntity } from "@/lib/utils/print";
@@ -82,6 +83,7 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
   const statusDropdownRef = useRef<HTMLDivElement>(null);
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showDeliveryBooking, setShowDeliveryBooking] = useState(false);
+  const [activeTab, setActiveTab] = useState<"info" | "payments">("info");
   const cancelOrder = useCancelOrder();
 
   const hasPermCancel = useCan("orders", "cancel");
@@ -468,7 +470,7 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
             <div className="bg-white border border-gray-200 overflow-hidden">
               <div className="p-4">
                 <div className="border-b border-gray-200 pb-3 mb-4">
-                  <div className="flex border-b pb-2 items-center justify-between mb-4">
+                  <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <span className="text-lg font-bold text-gray-900">
                         <CodeLink
@@ -514,7 +516,33 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
                     </span>
                   </div>
 
-                  <div className="space-y-3">
+                  {/* Tabs */}
+                  <div className="flex gap-1 border-b border-gray-200 mb-4">
+                    {(
+                      [
+                        { key: "info", label: "Thông tin" },
+                        { key: "payments", label: "Lịch sử thanh toán" },
+                      ] as const
+                    ).map((t) => (
+                      <button
+                        key={t.key}
+                        onClick={() => setActiveTab(t.key)}
+                        className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                          activeTab === t.key
+                            ? "border-brand text-brand"
+                            : "border-transparent text-gray-600 hover:text-gray-900"
+                        }`}>
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {activeTab === "payments" && (
+                    <OrderPaymentsTab order={order} />
+                  )}
+
+                  {/* Tab "Thông tin" chỉ ẩn, không gỡ, để giữ nguyên ô đang mở/đang nhập */}
+                  <div className={activeTab === "info" ? "space-y-3" : "hidden"}>
                     {/* Info grid — 3 cols */}
                     <div className="grid grid-cols-3 gap-x-8 pb-4 mb-4">
                       <div className="flex flex-col gap-2 mb-2 border-b pb-1">
@@ -947,7 +975,10 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
                         </div>
                       </div>
                     </div>
+                  </div>
 
+                  {/* Action footer */}
+                  <div className="mt-3">
                     <div className="flex items-center justify-between pt-4 border-t border-gray-200">
                       <div className="flex gap-2">
                         {canCancelOrder && hasPermCancel && (

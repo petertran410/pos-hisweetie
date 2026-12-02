@@ -11,9 +11,9 @@ import { pcHref } from "@/lib/price-change/constants";
 import type { PcFilters } from "@/lib/types/price-change";
 
 /**
- * Thay đổi giá sản phẩm (chuyển từ Lark Base). Chỉ đổi giá bán: Đề xuất → Kế toán trưởng
- * → Phòng Dữ Liệu; có đổi giá vốn: thêm CEO trước Phòng Dữ Liệu. Link ?Code=TDG000001
- * mở sẵn phiếu (&open=1: mở luôn modal duyệt / áp dụng — link trong tin Lark).
+ * Thay đổi giá sản phẩm (chuyển từ Lark Base). Mọi phiếu: Đề xuất → Kế toán trưởng
+ * → CEO → Phòng Dữ Liệu → Hoàn thành. Link ?Code=TDG000001 mở sẵn phiếu
+ * (&open=1: mở luôn modal duyệt / áp dụng — link trong tin Lark).
  */
 export default function PriceChangePage() {
   const router = useRouter();

@@ -7,10 +7,14 @@ import { API_URL } from "@/lib/config/api";
 import { useAuthStore } from "../store/auth";
 import { useBranchStore } from "../store/branch";
 
-export function useSuppliers(filters?: SupplierFilters) {
+export function useSuppliers(
+  filters?: SupplierFilters,
+  options?: { enabled?: boolean }
+) {
   return useQuery({
     queryKey: ["suppliers", filters],
     queryFn: () => suppliersApi.getSuppliers(filters),
+    enabled: options?.enabled ?? true,
   });
 }
 
