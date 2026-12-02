@@ -2,7 +2,10 @@
 
 import type { ReactNode } from "react";
 import { Info, Loader2 } from "lucide-react";
-import type { DlclPeriod } from "@/lib/api/analytics-khach-hang-dlcl";
+import type {
+  DlclPeriod,
+  StrategicProgram,
+} from "@/lib/api/analytics-khach-hang-dlcl";
 import { periodText } from "./dlclFormat";
 import { formatDate } from "@/lib/utils";
 
@@ -87,6 +90,17 @@ export function DlclNote({ children }: { children: ReactNode }) {
       <Info className="w-4 h-4 shrink-0 mt-px" />
       <div>{children}</div>
     </div>
+  );
+}
+
+/** Danh mục đã cấu hình cho chương trình (nối sau thương hiệu trong DlclNote). */
+export function DlclCategories({ program }: { program: StrategicProgram }) {
+  if (!program.categories.length) return null;
+  return (
+    <>
+      {" "}
+      · danh mục <b>{program.categories.join(", ")}</b>
+    </>
   );
 }
 

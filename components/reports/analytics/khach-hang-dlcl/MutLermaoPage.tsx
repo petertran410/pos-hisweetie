@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { Panel } from "../shared/AnalyticsCharts";
+import { metricTitle } from "../analyticsFormat";
+import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
   DlclFilters,
   MutLermaoReport,
@@ -14,7 +16,70 @@ import { DlclFilterBar } from "./DlclFilterBar";
 import { DlclPivotTable } from "./DlclPivotTable";
 import { DlclDetailTable } from "./DlclDetailTable";
 import { MomWaterfall } from "./DlclCharts";
-import { DlclBody, DlclNote, DlclPeriodBadge } from "./DlclPageFrame";
+import { DlclExportButton } from "./DlclExportButton";
+import {
+  detailSheet,
+  listSheet,
+  pivotSheet,
+  type DlclSheet,
+} from "./dlclExcel";
+import { measureLabel } from "./dlclFormat";
+import type { DetailField } from "./dlclDetailFields";
+import {
+  DlclBody,
+  DlclCategories,
+  DlclNote,
+  DlclPeriodBadge,
+} from "./DlclPageFrame";
+
+const CUSTOMER_HEADER = "Tên khách cha / Tên Hàng";
+const PRODUCT_HEADER = "Tên Hàng / Tên khách cha";
+const PRODUCT_LABELS = {
+  amount: "Tổng tiền hàng",
+  quantity: "Số lượng hàng",
+  mom: "Tăng trưởng MoM (%)",
+};
+const DETAIL_FIELDS: DetailField[] = [
+  "date",
+  "invoiceCode",
+  "customerName",
+  "customerCode",
+  "productCode",
+  "productName",
+  "quantity",
+  "price",
+  "discount",
+  "amount",
+  "free",
+  "parentName",
+];
+
+const toSheets = (d: MutLermaoReport, metric: AnalyticsMetric): DlclSheet[] => [
+  ...(d.byCustomer
+    ? [pivotSheet("Theo khách hàng", d.byCustomer, CUSTOMER_HEADER, metric)]
+    : []),
+  ...(d.byProduct
+    ? [
+        pivotSheet(
+          "Theo hàng hóa",
+          d.byProduct,
+          PRODUCT_HEADER,
+          metric,
+          PRODUCT_LABELS,
+        ),
+      ]
+    : []),
+  listSheet(
+    "Tăng trưởng qua tháng",
+    [
+      { label: "Tháng", format: "text" },
+      { label: metricTitle(metric), format: "int" },
+      { label: measureLabel("mom", metric), format: "mom" },
+    ],
+    d.growth.map((g) => [g.label, g.value, g.mom]),
+  ),
+  ...(d.detail ? [detailSheet("Chi tiết", d.detail, DETAIL_FIELDS)] : []),
+];
 
 /** Phân tích › Khách Hàng › ĐLCL Mứt Lermao — khách thuộc nhóm "KH ĐLCL Mứt Lermao", mọi mặt hàng. */
 export function MutLermaoPage() {
@@ -29,6 +94,7 @@ export function MutLermaoPage() {
   );
   const metric = filters.metric ?? "amount";
   const tableKey = JSON.stringify(filters);
+  const excelSheets = (d: MutLermaoReport) => toSheets(d, metric);
 
   return (
     <>
@@ -36,7 +102,20 @@ export function MutLermaoPage() {
         filters={filters}
         onChange={setFilters}
         options={options}
-        status={<DlclPeriodBadge period={data?.period} fetching={isFetching} />}
+        status={
+          <>
+            <DlclPeriodBadge period={data?.period} fetching={isFetching} />
+            <DlclExportButton
+              page="dlcl-mut-lermao"
+              title="ĐLCL Mứt Lermao"
+              filters={filters}
+              options={options}
+              data={data}
+              disabled={isFetching || !!error}
+              sheets={excelSheets}
+            />
+          </>
+        }
       />
       <DlclBody
         data={data}
@@ -47,16 +126,17 @@ export function MutLermaoPage() {
           <>
             <DlclNote>
               Khách thuộc nhóm{" "}
-              <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>. “Tính
-              toán bởi” chỉ đổi cột Tăng Trưởng MoM và biểu đồ tăng trưởng; MoM
-              so với tháng liền trước (tháng 1 so với tháng 12 năm trước).
+              <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>
+              <DlclCategories program={d.program} />. “Tính toán bởi” chỉ đổi
+              cột Tăng Trưởng MoM và biểu đồ tăng trưởng; MoM so với tháng liền
+              trước (tháng 1 so với tháng 12 năm trước).
             </DlclNote>
             <Panel title="Tổng Hợp Theo Khách Hàng">
               {d.byCustomer && (
                 <DlclPivotTable
                   key={`c-${tableKey}`}
                   pivot={d.byCustomer}
-                  rowHeader="Tên khách cha / Tên Hàng"
+                  rowHeader={CUSTOMER_HEADER}
                   metric={metric}
                 />
               )}
@@ -66,13 +146,9 @@ export function MutLermaoPage() {
                 <DlclPivotTable
                   key={`p-${tableKey}`}
                   pivot={d.byProduct}
-                  rowHeader="Tên Hàng / Tên khách cha"
+                  rowHeader={PRODUCT_HEADER}
                   metric={metric}
-                  labels={{
-                    amount: "Tổng tiền hàng",
-                    quantity: "Số lượng hàng",
-                    mom: "Tăng trưởng MoM (%)",
-                  }}
+                  labels={PRODUCT_LABELS}
                 />
               )}
             </Panel>
@@ -86,20 +162,7 @@ export function MutLermaoPage() {
                 <DlclDetailTable
                   detail={d.detail}
                   filename={`dlcl-mut-lermao-${filters.year}.csv`}
-                  fields={[
-                    "date",
-                    "invoiceCode",
-                    "customerName",
-                    "customerCode",
-                    "productCode",
-                    "productName",
-                    "quantity",
-                    "price",
-                    "discount",
-                    "amount",
-                    "free",
-                    "parentName",
-                  ]}
+                  fields={DETAIL_FIELDS}
                 />
               )}
             </Panel>
