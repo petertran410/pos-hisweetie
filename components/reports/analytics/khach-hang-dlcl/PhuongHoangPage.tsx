@@ -70,6 +70,7 @@ const DETAIL_FIELDS: DetailField[] = [
 const toSheets = (
   d: PhuongHoangReport,
   metric: AnalyticsMetric,
+  detailed = false,
 ): DlclSheet[] => [
   ...(d.byCustomer
     ? [
@@ -112,7 +113,16 @@ const toSheets = (
     ],
     d.trend.map((p) => [p.label, p.value]),
   ),
-  ...(d.detail ? [detailSheet("Chi tiết", d.detail, DETAIL_FIELDS)] : []),
+  ...(d.detail
+    ? [
+        detailSheet(
+          "Chi tiết",
+          d.detail,
+          DETAIL_FIELDS,
+          detailed ? (d.returns ?? []) : undefined,
+        ),
+      ]
+    : []),
 ];
 
 /** Phân tích › Khách Hàng › ĐLCL Phượng Hoàng — khách nhóm "KH ĐL Trà Phượng Hoàng", hàng Phượng Hoàng. */
@@ -129,7 +139,8 @@ export function PhuongHoangPage() {
   const tableKey = JSON.stringify(filters);
   // Hóa đơn của 1 hàng bảng theo khách (undefined = đóng).
   const [invoiceRow, setInvoiceRow] = useState<string | null | undefined>();
-  const excelSheets = (d: PhuongHoangReport) => toSheets(d, metric);
+  const excelSheets = (d: PhuongHoangReport, detailed: boolean) =>
+    toSheets(d, metric, detailed);
 
   return (
     <>
