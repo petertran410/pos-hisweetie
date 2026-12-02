@@ -27,7 +27,7 @@ const iconBtn =
 /** Mô tả từng chương trình trên màn cấu hình. */
 const PROGRAM_HINT: Record<string, string> = {
   lermao:
-    "Trang ĐLCL Lermao: mỗi đại lý là 1 cột sản lượng. Mã khách so khớp kiểu “mã khách CHỨA chuỗi” (như Power BI), nhiều mã cách nhau dấu phẩy.",
+    "Trang ĐLCL Lermao: mỗi đại lý là 1 cột sản lượng. Mã khách so khớp kiểu “mã khách CHỨA chuỗi” (như Power BI), nhiều mã cách nhau dấu phẩy. Tên đại lý cũng là người đại diện: trang Mứt Lermao, Boduo và Phượng Hoàng gộp số các khách khớp mã về tên này (khách khớp nhiều đại lý thuộc về mã khớp dài nhất).",
   "mut-lermao":
     "Trang ĐLCL Mứt Lermao: khách thuộc nhóm khách bên dưới. Để trống ngành hàng / thương hiệu / danh mục = mọi mặt hàng.",
   boduo:

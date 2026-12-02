@@ -104,6 +104,17 @@ export function DlclCategories({ program }: { program: StrategicProgram }) {
   );
 }
 
+/** Câu giải thích gộp khách theo người đại diện (trang Mứt Lermao / Boduo). */
+export function DlclRepNote({ fallback }: { fallback: string }) {
+  return (
+    <>
+      {" "}
+      Khách có mã trong danh sách đại lý (Cấu hình › ĐLCL › ĐLCL Lermao) được
+      gộp số về <b>người đại diện</b>; khách khác giữ {fallback}.
+    </>
+  );
+}
+
 /** Nút chọn trục Ngày / Thứ / Tháng (auto_period). */
 export function AxisSeg<T extends string>({
   value,

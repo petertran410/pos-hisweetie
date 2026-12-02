@@ -30,10 +30,11 @@ import {
   DlclCategories,
   DlclNote,
   DlclPeriodBadge,
+  DlclRepNote,
 } from "./DlclPageFrame";
 
-const CUSTOMER_HEADER = "Tên khách cha / Tên Hàng";
-const PRODUCT_HEADER = "Tên Hàng / Tên khách cha";
+const CUSTOMER_HEADER = "Người đại diện / Tên Hàng";
+const PRODUCT_HEADER = "Tên Hàng / Người đại diện";
 const PRODUCT_LABELS = {
   amount: "Tổng tiền hàng",
   quantity: "Số lượng hàng",
@@ -44,6 +45,7 @@ const DETAIL_FIELDS: DetailField[] = [
   "invoiceCode",
   "customerName",
   "customerCode",
+  "representative",
   "productCode",
   "productName",
   "quantity",
@@ -127,7 +129,8 @@ export function MutLermaoPage() {
             <DlclNote>
               Khách thuộc nhóm{" "}
               <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>
-              <DlclCategories program={d.program} />. “Tính toán bởi” chỉ đổi
+              <DlclCategories program={d.program} />.
+              <DlclRepNote fallback="tên khách cha" /> “Tính toán bởi” chỉ đổi
               cột Tăng Trưởng MoM và biểu đồ tăng trưởng; MoM so với tháng liền
               trước (tháng 1 so với tháng 12 năm trước).
             </DlclNote>

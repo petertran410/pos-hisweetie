@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { normalizeRectForFixed } from "@/lib/utils/zoom";
-import { FilterMultiSelect } from "@/components/ui/filters";
+import { FilterMultiSelect, FilterNumberRange } from "@/components/ui/filters";
 
 interface CashFlowsSidebarProps {
   filters: any;
@@ -484,6 +484,11 @@ export function CashFlowsSidebar({
   >([]);
   const [creatorIds, setCreatorIds] = useState<string[]>([]);
   const [partnerName, setPartnerName] = useState("");
+  // Khoảng số tiền; undefined = chưa nhập (bỏ trống mốc đó).
+  const [minAmount, setMinAmount] = useState<number | undefined>();
+  const [maxAmount, setMaxAmount] = useState<number | undefined>();
+  const amountRangeInvalid =
+    minAmount != null && maxAmount != null && minAmount > maxAmount;
 
   const [dateMode, setDateMode] = useState<"preset" | "custom">("preset");
   const [selectedPreset, setSelectedPreset] = useState("all_time");
@@ -505,6 +510,7 @@ export function CashFlowsSidebar({
     if (selectedBankAccountIds.length > 0) n++;
     if (creatorIds.length > 0) n++;
     if (partnerName) n++;
+    if (minAmount != null || maxAmount != null) n++;
     if (selectedPreset !== "all_time" || dateMode === "custom") n++;
     return n;
   }, [
@@ -515,6 +521,8 @@ export function CashFlowsSidebar({
     selectedBankAccountIds,
     creatorIds,
     partnerName,
+    minAmount,
+    maxAmount,
     selectedPreset,
     dateMode,
   ]);
@@ -573,6 +581,8 @@ export function CashFlowsSidebar({
         f.accountIds = selectedBankAccountIds;
       if (creatorIds.length > 0) f.userIds = creatorIds.map(Number);
       if (partnerName) f.partnerName = partnerName;
+      if (minAmount != null) f.minAmount = minAmount;
+      if (maxAmount != null) f.maxAmount = maxAmount;
 
       if (selectedPreset !== "all_time" || dateMode === "custom") {
         const range =
@@ -600,6 +610,8 @@ export function CashFlowsSidebar({
     selectedBankAccountIds,
     creatorIds,
     partnerName,
+    minAmount,
+    maxAmount,
     dateMode,
     selectedPreset,
     fromDate,
@@ -614,6 +626,8 @@ export function CashFlowsSidebar({
     setSelectedBankAccountIds([]);
     setCreatorIds([]);
     setPartnerName("");
+    setMinAmount(undefined);
+    setMaxAmount(undefined);
     setDateMode("preset");
     setSelectedPreset("all_time");
     setFromDate("");
@@ -854,6 +868,32 @@ export function CashFlowsSidebar({
             placeholder="Tất cả"
             onChange={setSelectedStatus}
           />
+        </div>
+
+        {/* ── Số tiền: từ – đến (bỏ trống 1 ô = không giới hạn phía đó) ── */}
+        <div>
+          <label
+            className="block text-sm font-medium mb-2"
+            style={{ color: "var(--dt-text-secondary)" }}>
+            Số tiền
+          </label>
+          {/* debounceMs 0: sidebar đã debounce 300ms cho mọi bộ lọc. */}
+          <FilterNumberRange
+            from={minAmount}
+            to={maxAmount}
+            onChange={(from, to) => {
+              setMinAmount(from);
+              setMaxAmount(to);
+            }}
+            thousandSeparator
+            stacked
+            debounceMs={0}
+          />
+          {amountRangeInvalid && (
+            <p className="mt-1 text-xs text-red-600">
+              Số tiền &quot;Từ&quot; đang lớn hơn &quot;Đến&quot;.
+            </p>
+          )}
         </div>
 
         {/* ── Phương thức ── */}

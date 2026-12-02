@@ -130,6 +130,9 @@ export interface CashFlowQueryParams {
   isReceipt?: boolean;
   startDate?: string;
   endDate?: string;
+  /** Khoảng số tiền (VND), tính cả 2 mốc. */
+  minAmount?: number;
+  maxAmount?: number;
   status?: number;
   ids?: number[];
   pageSize?: number;
