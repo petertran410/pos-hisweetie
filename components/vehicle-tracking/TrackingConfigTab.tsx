@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { KeyRound, Pause, Play, RefreshCw, Search } from "lucide-react";
 import { LeadCard } from "@/components/reports/lead/leadUi";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
+import { toast } from "sonner";
 import { confirmAction } from "@/lib/chat/confirm";
 import { useCan } from "@/lib/hooks/useCan";
 import { useVehicles } from "@/lib/hooks/useVehicles";
@@ -145,7 +146,9 @@ function RuntimeCard() {
         <Item
           label="Tự đăng nhập lại"
           value={
-            rt.loginConfigured ? "Đã cấu hình" : "Chưa cấu hình (chỉ dán tay)"
+            rt.loginConfigured
+              ? `Làm mới 06:00 / 20:00${rt.nextRefreshAt ? ` · kế tiếp ${fmtDateTime(rt.nextRefreshAt)}` : ""}`
+              : "Chưa cấu hình (chỉ dán tay)"
           }
           warn={!rt.loginConfigured}
         />
@@ -203,7 +206,20 @@ function AccountTree({
 
 function TokenCard() {
   const action = useTrackingRuntimeAction();
+  const { data: rt } = useTrackingRuntime();
   const [token, setToken] = useState("");
+  const refresh = async () => {
+    if (
+      !(await confirmAction(
+        "Đăng nhập lại VN Track để lấy token mới ngay? Lần này tính vào giới hạn số lần đăng nhập mỗi ngày.",
+      ))
+    )
+      return;
+    action.mutate(
+      { action: "refresh_token" },
+      { onSuccess: () => toast.success("Đã làm mới token VN Track") },
+    );
+  };
   const submit = async () => {
     const t = token.trim();
     if (!t) return;
@@ -222,6 +238,22 @@ function TokenCard() {
     <LeadCard
       title="Token dự phòng"
       subtitle="Khi tự đăng nhập lại bị chặn (vượt số lần/ngày) — đăng nhập VN Track trên web rồi dán token vào đây. Token được mã hoá, không hiển thị lại."
+      right={
+        rt?.loginConfigured ? (
+          <button
+            type="button"
+            disabled={action.isPending}
+            onClick={() => void refresh()}
+            className="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[13px] font-medium disabled:opacity-50"
+            style={{ borderColor: "var(--dt-border)" }}
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${action.isPending && action.variables?.action === "refresh_token" ? "animate-spin" : ""}`}
+            />
+            Làm mới ngay
+          </button>
+        ) : undefined
+      }
     >
       <form
         className="flex flex-wrap gap-2"

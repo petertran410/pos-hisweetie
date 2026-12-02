@@ -11,6 +11,7 @@ import {
   MapPinned,
   Pencil,
   RotateCcw,
+  Truck,
   Undo2,
   X,
 } from "lucide-react";
@@ -48,6 +49,7 @@ import { toMapVehicle } from "./TrackingMapTab";
 import { vehicleMapColor } from "@/lib/vehicle-tracking/vehicle-icons";
 import { isDepot, planLine, splitByProgress, tripStops } from "./tripMapData";
 import { Chip, Empty, ErrorNote, useNow } from "./ui";
+import { AssignCarrierModal } from "./AssignCarrierModal";
 
 /** "10.77, 106.70" / "10.77 106.70" → toạ độ hợp lệ hoặc null */
 export function parseLatLng(text: string): { lat: number; lng: number } | null {
@@ -97,6 +99,12 @@ export function TripDetailPanel({
     () => deliveryTripsApi.replan(tripId),
     "Đã lập lại kế hoạch",
   );
+  const assignCarrier = useTripAction(
+    (v: { stopId: number; carrierId: number }) =>
+      deliveryTripsApi.assignCarrier(v.stopId, v.carrierId),
+    "Đã chuyển sang giao chành, tuyến đã tính lại",
+  );
+  const [carrierStop, setCarrierStop] = useState<DeliveryTripStop | null>(null);
 
   const editable =
     canManage &&
@@ -190,7 +198,8 @@ export function TripDetailPanel({
     reorder.isPending ||
     setLocation.isPending ||
     skip.isPending ||
-    replan.isPending;
+    replan.isPending ||
+    assignCarrier.isPending;
 
   return (
     <div className="space-y-3">
@@ -403,8 +412,24 @@ export function TripDetailPanel({
             )
               skip.mutate({ stopId: s.id, skipped });
           }}
+          // Đổi điểm giao sang chành: chuyến chưa xuất kho (lập lại kế hoạch) hoặc đang chạy (điểm chưa tới)
+          onAssignCarrier={editable ? setCarrierStop : undefined}
         />
       </LeadCard>
+      {carrierStop && (
+        <AssignCarrierModal
+          trip={trip}
+          stop={carrierStop}
+          pending={assignCarrier.isPending}
+          onPick={(carrierId) =>
+            assignCarrier.mutate(
+              { stopId: carrierStop.id, carrierId },
+              { onSuccess: () => setCarrierStop(null) },
+            )
+          }
+          onClose={() => setCarrierStop(null)}
+        />
+      )}
 
       <EventsTimeline trip={trip} />
     </div>
@@ -424,6 +449,7 @@ function StopsTable({
   onMove,
   onSetLocation,
   onSkip,
+  onAssignCarrier,
 }: {
   trip: DeliveryTripDetail;
   rows: DeliveryTripStop[];
@@ -437,6 +463,8 @@ function StopsTable({
   onMove: (id: number, to: number) => void;
   onSetLocation: (stopId: number, lat: number, lng: number) => Promise<unknown>;
   onSkip: (s: DeliveryTripStop) => void;
+  /** Có = được gắn chành cho điểm ngoài khu vực / thiếu chành chưa tới (chuyến chưa xong, quyền quản lý) */
+  onAssignCarrier?: (s: DeliveryTripStop) => void;
 }) {
   const [dragId, setDragId] = useState<number | null>(null);
   const [overId, setOverId] = useState<number | null>(null);
@@ -572,6 +600,30 @@ function StopsTable({
                     {s.geocodeStatus === "manual" && (
                       <Chip tone="info">sửa tay</Chip>
                     )}
+                    {s.outOfArea && (
+                      <Chip
+                        tone="warn"
+                        title="Ngoài khu vực giao tận nơi của kho — nên giao qua chành"
+                      >
+                        ngoài khu vực{s.province ? ` · ${s.province}` : ""}
+                      </Chip>
+                    )}
+                    {onAssignCarrier &&
+                      s.status === "pending" &&
+                      (s.outOfArea || s.flag === "no_carrier") && (
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onAssignCarrier(s);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[12px] font-medium text-brand hover:bg-gray-50 disabled:opacity-50"
+                          style={{ borderColor: "var(--dt-border)" }}
+                        >
+                          <Truck className="h-3.5 w-3.5" /> Gắn chành
+                        </button>
+                      )}
                   </div>
                   {s.kind === "carrier" && s.carrier && (
                     <div className="text-[12px]">
@@ -586,8 +638,7 @@ function StopsTable({
                       >
                         {s.carrier.code}
                       </Link>{" "}
-                      ·{" "}
-                      <span className="font-medium">{s.carrier.name}</span>
+                      · <span className="font-medium">{s.carrier.name}</span>
                     </div>
                   )}
                   {s.address && (

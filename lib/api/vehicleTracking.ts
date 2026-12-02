@@ -61,6 +61,16 @@ export const deliveryTripsApi = {
     apiClient.patch(`/delivery-trips/stops/${stopId}/location`, body),
   skip: (stopId: number, skipped: boolean): Promise<DeliveryTripDetail> =>
     apiClient.post(`/delivery-trips/stops/${stopId}/skip`, { skipped }),
+  // Gắn chành + chuyển chứng từ sang giao chành rồi lập lại kế hoạch (TrackAsia) → chừa thời gian
+  assignCarrier: (
+    stopId: number,
+    carrierId: number,
+  ): Promise<DeliveryTripDetail> =>
+    apiClient.post(
+      `/delivery-trips/stops/${stopId}/carrier`,
+      { carrierId },
+      60_000,
+    ),
   missingCarriers: (branchId?: number): Promise<MissingCarrierCustomer[]> =>
     apiClient.get("/delivery-trips/missing-carriers", { branchId }),
 };
