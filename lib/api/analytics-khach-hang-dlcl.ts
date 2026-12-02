@@ -108,6 +108,7 @@ export type DetailRow = [
   number | null, // amount
   boolean, // free (giảm 100% hoá đơn)
   string | null, // parentName
+  string | null, // representative (người đại diện, trang Mứt Lermao / Boduo)
 ];
 
 export interface DetailTable {

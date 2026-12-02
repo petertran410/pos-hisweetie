@@ -32,17 +32,19 @@ import {
   DlclCategories,
   DlclNote,
   DlclPeriodBadge,
+  DlclRepNote,
 } from "./DlclPageFrame";
 
-const CUSTOMER_HEADER = "Tên Khách Cha / Tên Hàng Hóa";
+const CUSTOMER_HEADER = "Người đại diện / Tên Hàng Hóa";
 const CUSTOMER_LABELS = { value: "Giá trị", mom: "Tăng trưởng (%)" };
-const PRODUCT_HEADER = "Tên hàng / Tên Khách Cha";
+const PRODUCT_HEADER = "Tên hàng / Người đại diện";
 const PRODUCT_LABELS = { quantity: "Số lượng hàng" };
 const DETAIL_FIELDS: DetailField[] = [
   "date",
   "invoiceCode",
   "customerCode",
   "customerName",
+  "representative",
   "productCode",
   "productName",
   "quantity",
@@ -148,6 +150,7 @@ export function PhuongHoangPage() {
               <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>, hàng{" "}
               <b>{d.program.productType}</b> · <b>{d.program.brand}</b>
               <DlclCategories program={d.program} />.
+              <DlclRepNote fallback="tên khách cha" />
             </DlclNote>
             <div className="grid gap-3 xl:grid-cols-[2fr_3fr]">
               <Panel title="Top 5 sản phẩm bán chạy của KH Ưu tiên Phượng Hoàng">

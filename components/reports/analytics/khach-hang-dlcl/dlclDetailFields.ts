@@ -13,7 +13,8 @@ export type DetailField =
   | "discount"
   | "amount"
   | "free"
-  | "parentName";
+  | "parentName"
+  | "representative";
 
 export const DETAIL_FIELD_INDEX: Record<DetailField, number> = {
   date: 0,
@@ -28,6 +29,7 @@ export const DETAIL_FIELD_INDEX: Record<DetailField, number> = {
   amount: 9,
   free: 10,
   parentName: 11,
+  representative: 12,
 };
 
 export const DETAIL_LABEL: Record<DetailField, string> = {
@@ -43,6 +45,7 @@ export const DETAIL_LABEL: Record<DetailField, string> = {
   amount: "Tổng tiền hàng",
   free: "Giảm 100% hóa đơn",
   parentName: "Tên khách cha",
+  representative: "Người đại diện",
 };
 
 export const DETAIL_NUMERIC = new Set<DetailField>([

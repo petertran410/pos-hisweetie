@@ -30,10 +30,12 @@ import {
   DlclCategories,
   DlclNote,
   DlclPeriodBadge,
+  DlclRepNote,
 } from "./DlclPageFrame";
 
 const TITLE = "Doanh số sản phẩm BODUO của các khách hàng KEY được chiết khấu";
 
+const CUSTOMER_HEADER = "Người đại diện";
 const CUSTOMER_LABELS = { value: "Giá trị", mom: "Tăng trưởng (%)" };
 const CATEGORY_LABELS = { value: "Giá trị", mom: "Tăng Trưởng (%)" };
 const DETAIL_FIELDS: DetailField[] = [
@@ -41,6 +43,7 @@ const DETAIL_FIELDS: DetailField[] = [
   "invoiceCode",
   "customerCode",
   "customerName",
+  "representative",
   "productCode",
   "productName",
   "quantity",
@@ -64,7 +67,7 @@ const toSheets = (d: BoduoReport, metric: AnalyticsMetric): DlclSheet[] => [
         pivotSheet(
           "Theo khách hàng",
           d.byCustomer,
-          "Tên khách",
+          CUSTOMER_HEADER,
           metric,
           CUSTOMER_LABELS,
         ),
@@ -153,13 +156,14 @@ export function BoduoPage() {
               <b>{d.program.productType}</b> · <b>{d.program.brand}</b>
               <DlclCategories program={d.program} />. Biểu đồ tròn giữ đúng
               Power BI: lọc khách <b>VIP Cty</b> (không phải nhóm Boduo).
+              <DlclRepNote fallback="tên khách" />
             </DlclNote>
             <Panel title="Tình hình kinh doanh sản phẩm BODUO của các khách hàng KEY được chiết khấu">
               {d.byCustomer && (
                 <DlclPivotTable
                   key={`c-${tableKey}`}
                   pivot={d.byCustomer}
-                  rowHeader="Tên khách"
+                  rowHeader={CUSTOMER_HEADER}
                   metric={metric}
                   labels={CUSTOMER_LABELS}
                 />
