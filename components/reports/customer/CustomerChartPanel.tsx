@@ -18,6 +18,7 @@ import {
   CustomerViewType,
 } from "@/lib/api/reports";
 import { money, moneyAxis, vi, DT_COLORS } from "@/lib/dashboard/format";
+import { CustomerSearchInput } from "./CustomerSearchInput";
 
 interface Props {
   filters: CustomerReportFilters;
@@ -66,15 +67,18 @@ export function CustomerChartPanel({ filters, viewType }: Props) {
   return (
     <div className="flex-1 flex flex-col overflow-hidden bg-white mt-4 mr-4 mb-4 border rounded-xl min-w-0">
       {/* ── Header: tiêu đề + context ── */}
-      <div className="border-b px-5 py-3 shrink-0">
-        <h2 className="text-base font-semibold text-gray-900">{title}</h2>
-        <p className="text-xs text-gray-500 mt-0.5">
-          {isDebt
-            ? "Tất cả chi nhánh · Nợ cuối kỳ"
-            : isShipping
-              ? "Tất cả chi nhánh · Phí ship hóa đơn"
-              : "Tất cả chi nhánh · Đã trừ trả hàng"}
-        </p>
+      <div className="border-b px-5 py-3 shrink-0 flex items-center justify-between gap-4">
+        <div className="min-w-0">
+          <h2 className="text-base font-semibold text-gray-900">{title}</h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {isDebt
+              ? "Tất cả chi nhánh · Nợ cuối kỳ"
+              : isShipping
+                ? "Tất cả chi nhánh · Phí ship hóa đơn"
+                : "Tất cả chi nhánh · Đã trừ trả hàng"}
+          </p>
+        </div>
+        <CustomerSearchInput />
       </div>
 
       {/* ── KPI strip ── */}

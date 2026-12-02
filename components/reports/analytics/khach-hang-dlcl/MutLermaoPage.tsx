@@ -17,8 +17,10 @@ import { DlclPivotTable } from "./DlclPivotTable";
 import { DlclDetailTable } from "./DlclDetailTable";
 import { MomWaterfall } from "./DlclCharts";
 import { DlclExportButton } from "./DlclExportButton";
+import { DlclRowInvoicesModal } from "./DlclRowInvoicesModal";
 import {
   detailSheet,
+  invoiceGroupSheet,
   listSheet,
   pivotSheet,
   type DlclSheet,
@@ -96,6 +98,8 @@ export function MutLermaoPage() {
   );
   const metric = filters.metric ?? "amount";
   const tableKey = JSON.stringify(filters);
+  // Hóa đơn của 1 hàng bảng theo khách (undefined = đóng).
+  const [invoiceRow, setInvoiceRow] = useState<string | null | undefined>();
   const excelSheets = (d: MutLermaoReport) => toSheets(d, metric);
 
   return (
@@ -115,6 +119,19 @@ export function MutLermaoPage() {
               data={data}
               disabled={isFetching || !!error}
               sheets={excelSheets}
+              detailSheets={(d) =>
+                d.detail && d.byCustomer
+                  ? [
+                      invoiceGroupSheet(
+                        "Hóa đơn theo khách",
+                        "Người đại diện / Khách cha",
+                        d.byCustomer.rows.map((r) => r.label),
+                        d.detail,
+                        (r) => r[12] ?? r[11],
+                      ),
+                    ]
+                  : []
+              }
             />
           </>
         }
@@ -139,6 +156,7 @@ export function MutLermaoPage() {
                 <DlclPivotTable
                   key={`c-${tableKey}`}
                   pivot={d.byCustomer}
+                  onRowInvoices={setInvoiceRow}
                   rowHeader={CUSTOMER_HEADER}
                   metric={metric}
                 />
@@ -172,6 +190,14 @@ export function MutLermaoPage() {
           </>
         )}
       </DlclBody>
+      {invoiceRow !== undefined && (
+        <DlclRowInvoicesModal
+          page="dlcl-mut-lermao"
+          filters={filters}
+          label={invoiceRow}
+          onClose={() => setInvoiceRow(undefined)}
+        />
+      )}
     </>
   );
 }

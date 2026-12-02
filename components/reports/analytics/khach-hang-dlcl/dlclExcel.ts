@@ -1,6 +1,7 @@
 import type { CellObject, WorkSheet } from "xlsx-js-style";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
+  DetailRow,
   DetailTable,
   DlclFilters,
   DlclOptions,
@@ -154,6 +155,115 @@ export function detailSheet(
           i === 0 ? "Tổng" : f === "quantity" || f === "amount" ? sum(f) : null,
         )
       : undefined,
+    filter: true,
+  };
+}
+
+/**
+ * Xuất chi tiết: hóa đơn của từng hàng bảng theo khách (người đại diện / khách cha / khách).
+ * Gom từ bảng chi tiết dòng hàng (đủ dòng) theo hàng → hóa đơn; tiền hàng = dòng hàng khớp bộ
+ * lọc, nên mỗi hàng cộng lại bằng cột Tổng của bảng theo khách. Hàng con thu gọn được.
+ */
+export function invoiceGroupSheet(
+  name: string,
+  rowHeader: string,
+  /** Thứ tự hàng như bảng theo khách trên màn hình. */
+  order: (string | null)[],
+  detail: DetailTable,
+  labelOf: (r: DetailRow) => string | null,
+): DlclSheet {
+  type Inv = {
+    date: string;
+    code: string;
+    customerCode: string | null;
+    customerName: string | null;
+    quantity: number;
+    amount: number | null;
+  };
+  const groups = new Map<string, Map<string, Inv>>();
+  const keyOf = (label: string | null) => label ?? BLANK_LABEL;
+  for (const r of detail.rows) {
+    const k = keyOf(labelOf(r));
+    if (!groups.has(k)) groups.set(k, new Map());
+    const ik = `${r[1]}\u0001${r[3] ?? ""}`;
+    const g = groups.get(k)!;
+    const inv = g.get(ik) ?? {
+      date: r[0],
+      code: r[1],
+      customerCode: r[3],
+      customerName: r[2],
+      quantity: 0,
+      amount: null,
+    };
+    inv.quantity += r[6];
+    if (r[9] !== null) inv.amount = (inv.amount ?? 0) + r[9];
+    g.set(ik, inv);
+  }
+  const labels = [...new Set([...order.map(keyOf), ...groups.keys()])];
+  const sum = (list: Inv[], f: "quantity" | "amount") =>
+    list.reduce((s, x) => s + (x[f] ?? 0), 0);
+  const rows: SheetRow[] = [];
+  let count = 0;
+  const all: Inv[] = [];
+  for (const label of labels) {
+    const list = [...(groups.get(label)?.values() ?? [])].sort(
+      (a, b) => b.date.localeCompare(a.date) || b.code.localeCompare(a.code),
+    );
+    count += list.length;
+    all.push(...list);
+    rows.push({
+      cells: [
+        label,
+        null,
+        `${list.length} hóa đơn`,
+        null,
+        null,
+        sum(list, "quantity"),
+        sum(list, "amount"),
+      ],
+      bold: true,
+    });
+    for (const x of list) {
+      rows.push({
+        cells: [
+          label,
+          x.date,
+          x.code,
+          x.customerCode,
+          x.customerName,
+          x.quantity,
+          x.amount,
+        ],
+        child: true,
+      });
+    }
+  }
+  return {
+    name,
+    head: [
+      [
+        rowHeader,
+        "Ngày",
+        "Mã hóa đơn",
+        "Mã khách",
+        "Tên khách",
+        "Số lượng hàng",
+        "Tổng tiền hàng",
+      ],
+    ],
+    keyCols: 1,
+    span: 1,
+    formats: ["text", "date", "text", "text", "text", "int", "int"],
+    rows,
+    total: [
+      "Tổng",
+      null,
+      `${count} hóa đơn`,
+      null,
+      null,
+      sum(all, "quantity"),
+      sum(all, "amount"),
+    ],
     filter: true,
   };
 }
