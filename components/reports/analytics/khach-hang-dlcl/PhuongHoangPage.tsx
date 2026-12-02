@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { HBarChart, Panel } from "../shared/AnalyticsCharts";
-import { BLANK_LABEL } from "../analyticsFormat";
+import { BLANK_LABEL, metricTitle } from "../analyticsFormat";
+import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
   DlclFilters,
   PhuongHoangReport,
@@ -16,13 +17,89 @@ import { DlclFilterBar } from "./DlclFilterBar";
 import { DlclPivotTable } from "./DlclPivotTable";
 import { DlclDetailTable } from "./DlclDetailTable";
 import { TrendLineChart } from "./DlclCharts";
+import { DlclExportButton } from "./DlclExportButton";
+import {
+  detailSheet,
+  listSheet,
+  pivotSheet,
+  type DlclSheet,
+} from "./dlclExcel";
+import type { DetailField } from "./dlclDetailFields";
 import {
   AXIS_OPTIONS,
   AxisSeg,
   DlclBody,
+  DlclCategories,
   DlclNote,
   DlclPeriodBadge,
 } from "./DlclPageFrame";
+
+const CUSTOMER_HEADER = "Tên Khách Cha / Tên Hàng Hóa";
+const CUSTOMER_LABELS = { value: "Giá trị", mom: "Tăng trưởng (%)" };
+const PRODUCT_HEADER = "Tên hàng / Tên Khách Cha";
+const PRODUCT_LABELS = { quantity: "Số lượng hàng" };
+const DETAIL_FIELDS: DetailField[] = [
+  "date",
+  "invoiceCode",
+  "customerCode",
+  "customerName",
+  "productCode",
+  "productName",
+  "quantity",
+  "price",
+  "discount",
+  "amount",
+  "free",
+  "parentName",
+];
+
+const toSheets = (
+  d: PhuongHoangReport,
+  metric: AnalyticsMetric,
+): DlclSheet[] => [
+  ...(d.byCustomer
+    ? [
+        pivotSheet(
+          "Theo khách hàng",
+          d.byCustomer,
+          CUSTOMER_HEADER,
+          metric,
+          CUSTOMER_LABELS,
+        ),
+      ]
+    : []),
+  ...(d.byProduct
+    ? [
+        pivotSheet(
+          "Theo hàng hóa",
+          d.byProduct,
+          PRODUCT_HEADER,
+          "quantity",
+          PRODUCT_LABELS,
+        ),
+      ]
+    : []),
+  listSheet(
+    "Top 5 sản phẩm",
+    [
+      { label: "Tên hàng", format: "text" },
+      { label: metricTitle(metric), format: "int" },
+    ],
+    d.top5.map((t) => [t.name ?? BLANK_LABEL, t.value]),
+  ),
+  listSheet(
+    "Xu hướng",
+    [
+      {
+        label: AXIS_OPTIONS.find((a) => a.key === d.axis)?.label ?? "",
+        format: "text",
+      },
+      { label: metricTitle(metric), format: "int" },
+    ],
+    d.trend.map((p) => [p.label, p.value]),
+  ),
+  ...(d.detail ? [detailSheet("Chi tiết", d.detail, DETAIL_FIELDS)] : []),
+];
 
 /** Phân tích › Khách Hàng › ĐLCL Phượng Hoàng — khách nhóm "KH ĐL Trà Phượng Hoàng", hàng Phượng Hoàng. */
 export function PhuongHoangPage() {
@@ -36,6 +113,7 @@ export function PhuongHoangPage() {
     useDlclReport<PhuongHoangReport>("dlcl-phuong-hoang", filters);
   const metric = filters.metric ?? "amount";
   const tableKey = JSON.stringify(filters);
+  const excelSheets = (d: PhuongHoangReport) => toSheets(d, metric);
 
   return (
     <>
@@ -43,7 +121,20 @@ export function PhuongHoangPage() {
         filters={filters}
         onChange={setFilters}
         options={options}
-        status={<DlclPeriodBadge period={data?.period} fetching={isFetching} />}
+        status={
+          <>
+            <DlclPeriodBadge period={data?.period} fetching={isFetching} />
+            <DlclExportButton
+              page="dlcl-phuong-hoang"
+              title="ĐLCL Phượng Hoàng"
+              filters={filters}
+              options={options}
+              data={data}
+              disabled={isFetching || !!error}
+              sheets={excelSheets}
+            />
+          </>
+        }
       />
       <DlclBody
         data={data}
@@ -55,7 +146,8 @@ export function PhuongHoangPage() {
             <DlclNote>
               Khách thuộc nhóm{" "}
               <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>, hàng{" "}
-              <b>{d.program.productType}</b> · <b>{d.program.brand}</b>.
+              <b>{d.program.productType}</b> · <b>{d.program.brand}</b>
+              <DlclCategories program={d.program} />.
             </DlclNote>
             <div className="grid gap-3 xl:grid-cols-[2fr_3fr]">
               <Panel title="Top 5 sản phẩm bán chạy của KH Ưu tiên Phượng Hoàng">
@@ -92,9 +184,9 @@ export function PhuongHoangPage() {
                 <DlclPivotTable
                   key={`c-${tableKey}`}
                   pivot={d.byCustomer}
-                  rowHeader="Tên Khách Cha / Tên Hàng Hóa"
+                  rowHeader={CUSTOMER_HEADER}
                   metric={metric}
-                  labels={{ value: "Giá trị", mom: "Tăng trưởng (%)" }}
+                  labels={CUSTOMER_LABELS}
                 />
               )}
             </Panel>
@@ -103,9 +195,9 @@ export function PhuongHoangPage() {
                 <DlclPivotTable
                   key={`p-${tableKey}`}
                   pivot={d.byProduct}
-                  rowHeader="Tên hàng / Tên Khách Cha"
+                  rowHeader={PRODUCT_HEADER}
                   metric="quantity"
-                  labels={{ quantity: "Số lượng hàng" }}
+                  labels={PRODUCT_LABELS}
                   maxHeight={440}
                 />
               )}
@@ -115,20 +207,7 @@ export function PhuongHoangPage() {
                 <DlclDetailTable
                   detail={d.detail}
                   filename={`dlcl-phuong-hoang-${filters.year}.csv`}
-                  fields={[
-                    "date",
-                    "invoiceCode",
-                    "customerCode",
-                    "customerName",
-                    "productCode",
-                    "productName",
-                    "quantity",
-                    "price",
-                    "discount",
-                    "amount",
-                    "free",
-                    "parentName",
-                  ]}
+                  fields={DETAIL_FIELDS}
                 />
               )}
             </Panel>

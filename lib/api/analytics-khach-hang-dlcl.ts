@@ -124,6 +124,8 @@ export interface StrategicProgram {
   customerGroupName: string | null;
   productType: string | null;
   brand: string | null;
+  /** Danh mục sản phẩm; rỗng = mọi danh mục. */
+  categories: string[];
   sortOrder: number;
 }
 
@@ -244,6 +246,7 @@ export interface StrategicProgramsConfig {
   customerGroups: string[];
   productTypes: string[];
   brands: string[];
+  categories: string[];
 }
 
 export type DistributorInput = Omit<
@@ -266,7 +269,7 @@ export const analyticsDlclApi = {
     data: Partial<
       Pick<
         StrategicProgram,
-        "name" | "customerGroupName" | "productType" | "brand"
+        "name" | "customerGroupName" | "productType" | "brand" | "categories"
       >
     >,
   ) => apiClient.patch(`${CFG}/programs/${encodeURIComponent(code)}`, data),

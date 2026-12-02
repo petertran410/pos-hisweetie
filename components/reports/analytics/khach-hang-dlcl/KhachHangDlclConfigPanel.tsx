@@ -2,7 +2,10 @@
 
 import { Fragment, useState } from "react";
 import { Check, Pencil, Plus, Trash2, X } from "lucide-react";
-import { FilterSearchableSelect } from "@/components/ui/filters";
+import {
+  FilterMultiSelect,
+  FilterSearchableSelect,
+} from "@/components/ui/filters";
 import {
   analyticsDlclApi,
   type DistributorInput,
@@ -26,18 +29,18 @@ const PROGRAM_HINT: Record<string, string> = {
   lermao:
     "Trang ĐLCL Lermao: mỗi đại lý là 1 cột sản lượng. Mã khách so khớp kiểu “mã khách CHỨA chuỗi” (như Power BI), nhiều mã cách nhau dấu phẩy.",
   "mut-lermao":
-    "Trang ĐLCL Mứt Lermao: khách thuộc nhóm khách bên dưới, mọi mặt hàng.",
+    "Trang ĐLCL Mứt Lermao: khách thuộc nhóm khách bên dưới. Để trống ngành hàng / thương hiệu / danh mục = mọi mặt hàng.",
   boduo:
-    "Trang ĐLCL Boduo: khách thuộc nhóm khách + ngành hàng / thương hiệu bên dưới.",
+    "Trang ĐLCL Boduo: khách thuộc nhóm khách + ngành hàng / thương hiệu / danh mục bên dưới.",
   "phuong-hoang":
-    "Trang ĐLCL Phượng Hoàng: khách thuộc nhóm khách + ngành hàng / thương hiệu bên dưới.",
+    "Trang ĐLCL Phượng Hoàng: khách thuộc nhóm khách + ngành hàng / thương hiệu / danh mục bên dưới.",
   internal:
     "Khách nội bộ: bỏ qua khi tính ngày bán đầu tiên của sản phẩm (bộ lọc “Giai đoạn SP” — Mới / Giai đoạn 2 / 3…). So khớp đúng mã.",
 };
 
 /**
  * Cấu hình các trang ĐLCL (Phân tích › Khách Hàng): chương trình đại lý chiến lược
- * (nhóm khách, ngành hàng, thương hiệu) và danh sách đại lý / khách nội bộ.
+ * (nhóm khách, ngành hàng, thương hiệu, danh mục) và danh sách đại lý / khách nội bộ.
  * Thay các mã khách viết cứng trong DAX của Power BI.
  */
 export function KhachHangDlclConfigPanel() {
@@ -82,11 +85,12 @@ export function KhachHangDlclConfigPanel() {
             </p>
             {current.code !== "internal" && (
               <ProgramForm
-                key={`${current.code}|${current.customerGroupName}|${current.productType}|${current.brand}`}
+                key={`${current.code}|${current.customerGroupName}|${current.productType}|${current.brand}|${JSON.stringify(current.categories)}`}
                 program={current}
                 customerGroups={data.customerGroups}
                 productTypes={data.productTypes}
                 brands={data.brands}
+                categories={data.categories}
               />
             )}
             {(current.code === "lermao" || current.code === "internal") && (
@@ -102,22 +106,25 @@ export function KhachHangDlclConfigPanel() {
   );
 }
 
-// ── Chương trình: nhóm khách / ngành hàng / thương hiệu ──────────────────────
+// ── Chương trình: nhóm khách / ngành hàng / thương hiệu / danh mục ───────────
 function ProgramForm({
   program,
   customerGroups,
   productTypes,
   brands,
+  categories,
 }: {
   program: StrategicProgram;
   customerGroups: string[];
   productTypes: string[];
   brands: string[];
+  categories: string[];
 }) {
   const [draft, setDraft] = useState({
     customerGroupName: program.customerGroupName ?? "",
     productType: program.productType ?? "",
     brand: program.brand ?? "",
+    categories: program.categories,
   });
   const save = useAnalyticsConfigMutation(
     () =>
@@ -125,17 +132,22 @@ function ProgramForm({
         customerGroupName: draft.customerGroupName || null,
         productType: draft.productType || null,
         brand: draft.brand || null,
+        categories: draft.categories,
       }),
     "Đã lưu chương trình",
   );
   const dirty =
     draft.customerGroupName !== (program.customerGroupName ?? "") ||
     draft.productType !== (program.productType ?? "") ||
-    draft.brand !== (program.brand ?? "");
+    draft.brand !== (program.brand ?? "") ||
+    draft.categories.length !== program.categories.length ||
+    draft.categories.some((c) => !program.categories.includes(c));
+  // Danh mục đã lưu nhưng bị đổi tên / xoá vẫn phải hiện để bỏ chọn được.
+  const categoryOptions = [...new Set([...categories, ...program.categories])];
   const opts = (list: string[]) => list.map((v) => ({ value: v, label: v }));
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto] items-end">
+    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_1fr_auto] items-end">
       <label className="space-y-1 text-[12px] text-gray-500">
         <span>Nhóm khách (khách thuộc chương trình)</span>
         <FilterSearchableSelect
@@ -161,6 +173,17 @@ function ProgramForm({
           value={draft.brand}
           onChange={(v) => setDraft({ ...draft, brand: v })}
           placeholder="Mọi thương hiệu"
+        />
+      </label>
+      <label className="space-y-1 text-[12px] text-gray-500">
+        <span>Danh mục</span>
+        <FilterMultiSelect
+          options={opts(categoryOptions)}
+          values={draft.categories}
+          onChange={(v) => setDraft({ ...draft, categories: v })}
+          placeholder="Mọi danh mục"
+          searchPlaceholder="Tìm danh mục..."
+          multiLabel={(n) => `${n} danh mục`}
         />
       </label>
       <button

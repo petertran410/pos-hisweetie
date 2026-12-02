@@ -1,0 +1,361 @@
+import type { CellObject, WorkSheet } from "xlsx-js-style";
+import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
+import type {
+  DetailTable,
+  DlclFilters,
+  DlclOptions,
+  DlclPeriod,
+  Pivot,
+  PivotMeasure,
+  PivotNode,
+  StrategicProgram,
+} from "@/lib/api/analytics-khach-hang-dlcl";
+import { formatDate } from "@/lib/utils";
+import { BLANK_LABEL, metricTitle } from "../analyticsFormat";
+import { measureLabel, momColor, periodText } from "./dlclFormat";
+import {
+  DETAIL_FIELD_INDEX,
+  DETAIL_LABEL,
+  DETAIL_NUMERIC,
+  type DetailField,
+} from "./dlclDetailFields";
+
+// Xuất Excel các trang ĐLCL: mỗi bảng / biểu đồ của trang là 1 sheet, cộng sheet "Bộ lọc".
+
+type Value = string | number | null;
+/** int: #,##0 · pct: 0.00% · mom: 0.00% tô màu như trên bảng · date: YYYY-MM-DD → ngày thật của Excel. */
+export type DlclFormat = "text" | "int" | "pct" | "mom" | "date";
+
+interface SheetRow {
+  cells: Value[];
+  bold?: boolean;
+  /** Hàng con (gộp nhóm trong Excel, thu gọn / mở rộng được). */
+  child?: boolean;
+}
+
+export interface DlclSheet {
+  name: string;
+  /** 1 dòng tiêu đề, hoặc 2 dòng (cột tháng gộp ô phía trên các chỉ số). */
+  head: string[][];
+  /** Số cột đầu là tên hàng (tiêu đề gộp dọc khi có 2 dòng tiêu đề). */
+  keyCols: number;
+  /** Số cột của mỗi nhóm tiêu đề khi có 2 dòng tiêu đề. */
+  span: number;
+  formats: DlclFormat[];
+  rows: SheetRow[];
+  total?: Value[];
+  filter?: boolean;
+}
+
+const measureFormat = (m: PivotMeasure): DlclFormat =>
+  m === "mom" ? "mom" : m === "margin" ? "pct" : "int";
+
+/** Bảng matrix → sheet. rowHeader "A / B": cấp 1 và cấp 2 tách thành 2 cột. */
+export function pivotSheet(
+  name: string,
+  pivot: Pivot,
+  rowHeader: string,
+  metric: AnalyticsMetric,
+  labels?: Partial<Record<PivotMeasure, string>>,
+): DlclSheet {
+  const keys = rowHeader.split(" / ");
+  const { columns, measures } = pivot;
+  const multi = measures.length > 1;
+  const colNames = columns.map((c) =>
+    [c.group, c.label ?? BLANK_LABEL].filter(Boolean).join(" "),
+  );
+  const flat = (cells: (number | null)[][]) =>
+    columns.flatMap((_, ci) => measures.map((_m, mi) => cells[ci]?.[mi]));
+  const line = (key: string[], n: PivotNode): Value[] => [
+    ...keys.map((_, i) => key[i] ?? ""),
+    ...flat(n.cells).map((v) => v ?? null),
+  ];
+
+  const rows: SheetRow[] = [];
+  for (const r of pivot.rows) {
+    const parent = r.label ?? BLANK_LABEL;
+    rows.push({ cells: line([parent], r), bold: !!r.children?.length });
+    for (const c of r.children ?? []) {
+      rows.push({
+        cells: line([parent, c.label ?? BLANK_LABEL], c),
+        child: true,
+      });
+    }
+  }
+  const measureNames = measures.map(
+    (m) => labels?.[m] ?? measureLabel(m, metric),
+  );
+  return {
+    name,
+    head: multi
+      ? [
+          [
+            ...keys,
+            ...colNames.flatMap((c) => measures.map((_, i) => (i ? "" : c))),
+          ],
+          [...keys.map(() => ""), ...columns.flatMap(() => measureNames)],
+        ]
+      : [[...keys, ...colNames]],
+    keyCols: keys.length,
+    span: measures.length,
+    formats: [
+      ...keys.map((): DlclFormat => "text"),
+      ...columns.flatMap(() => measures.map(measureFormat)),
+    ],
+    rows,
+    total: [
+      "Tổng",
+      ...keys.slice(1).map(() => ""),
+      ...flat(pivot.total).map((v) => v ?? null),
+    ],
+  };
+}
+
+/** Bảng phẳng 1 dòng tiêu đề (số liệu của biểu đồ, bộ lọc…). */
+export function listSheet(
+  name: string,
+  columns: { label: string; format: DlclFormat }[],
+  rows: Value[][],
+): DlclSheet {
+  return {
+    name,
+    head: [columns.map((c) => c.label)],
+    keyCols: 1,
+    span: 1,
+    formats: columns.map((c) => c.format),
+    rows: rows.map((cells) => ({ cells })),
+  };
+}
+
+/** Bảng chi tiết từng dòng hàng → sheet có bộ lọc tự động + dòng Tổng. */
+export function detailSheet(
+  name: string,
+  detail: DetailTable,
+  fields: DetailField[],
+): DlclSheet {
+  const value = (r: DetailTable["rows"][number], f: DetailField): Value => {
+    const v = r[DETAIL_FIELD_INDEX[f]];
+    if (f === "free") return v ? "Có" : "Không";
+    return typeof v === "boolean" ? null : v;
+  };
+  const sum = (f: DetailField) =>
+    detail.rows.reduce((s, r) => s + Number(r[DETAIL_FIELD_INDEX[f]] ?? 0), 0);
+  return {
+    name,
+    head: [fields.map((f) => DETAIL_LABEL[f])],
+    keyCols: 1,
+    span: 1,
+    formats: fields.map((f) =>
+      f === "date" ? "date" : DETAIL_NUMERIC.has(f) ? "int" : "text",
+    ),
+    rows: detail.rows.map((r) => ({ cells: fields.map((f) => value(r, f)) })),
+    total: detail.rows.length
+      ? fields.map((f, i) =>
+          i === 0 ? "Tổng" : f === "quantity" || f === "amount" ? sum(f) : null,
+        )
+      : undefined,
+    filter: true,
+  };
+}
+
+/** Sheet "Bộ lọc": báo cáo, kỳ, cấu hình chương trình và các bộ lọc đang chọn. */
+export function infoSheet(o: {
+  title: string;
+  period: DlclPeriod | null;
+  updatedAt: string;
+  program: StrategicProgram;
+  filters: DlclFilters;
+  options?: DlclOptions;
+  columnNames?: string[];
+}): DlclSheet {
+  const { filters: f, program: p } = o;
+  const rows: [string, string | null | undefined][] = [
+    ["Báo cáo", o.title],
+    ["Kỳ", periodText(o.period)],
+    ["Tháng", f.months?.length ? f.months.join(", ") : "Cả năm"],
+    ["Tính toán bởi", f.metric && metricTitle(f.metric)],
+    ["Chương trình: nhóm khách", p.customerGroupName],
+    ["Chương trình: ngành hàng", p.productType],
+    ["Chương trình: thương hiệu", p.brand],
+    ["Chương trình: danh mục", p.categories.join(", ")],
+    ["Cột ĐLCL", f.distributorIds?.length ? o.columnNames?.join(", ") : null],
+    ["Nhóm khách", f.customerType],
+    [
+      "Nhóm đặc biệt",
+      o.options?.customerGroups.find((g) => g.id === f.customerGroupId)?.name,
+    ],
+    ["Tên khách cha", f.parentName],
+    ["Vùng miền", f.region],
+    ["Nhóm hàng", f.productGroup],
+    ["Ngành hàng", f.productType],
+    ["Thương hiệu", f.brand],
+    ["Giai đoạn SP", f.productPhase],
+    ["Tên sản phẩm", f.productName],
+    ["Dữ liệu cập nhật lúc", formatDate(o.updatedAt)],
+  ];
+  return listSheet(
+    "Bộ lọc",
+    [
+      { label: "Mục", format: "text" },
+      { label: "Giá trị", format: "text" },
+    ],
+    rows.filter(([, v]) => v).map(([k, v]) => [k, v ?? null]),
+  );
+}
+
+// ── Ghi file ────────────────────────────────────────────────────────────────
+const THIN = { style: "thin", color: { rgb: "9CA3AF" } };
+const BORDER = { top: THIN, bottom: THIN, left: THIN, right: THIN };
+const FONT = { name: "Calibri", sz: 11 };
+const solid = (rgb: string) => ({ patternType: "solid", fgColor: { rgb } });
+const NUM_FMT: Record<DlclFormat, string | undefined> = {
+  text: undefined,
+  int: "#,##0",
+  pct: "0.00%",
+  mom: "0.00%",
+  date: "dd/mm/yyyy",
+};
+
+/** YYYY-MM-DD → số thứ tự ngày của Excel (tính theo UTC để không lệch múi giờ). */
+const dateSerial = (iso: string) =>
+  Math.round((Date.parse(`${iso}T00:00:00Z`) - Date.UTC(1899, 11, 30)) / 864e5);
+
+// numFmt nằm trong style: xlsx-js-style chép cell.z vào chính object style nên không dùng z
+// khi nhiều ô chung 1 style.
+function bodyCell(
+  v: Value | undefined,
+  format: DlclFormat,
+  kind: "normal" | "bold" | "total",
+): CellObject | null {
+  if (v === null || v === undefined || v === "") {
+    if (kind !== "total") return null;
+    return {
+      t: "s",
+      v: "",
+      s: { fill: solid("FEF9C3"), border: BORDER },
+    };
+  }
+  const mom = format === "mom" && typeof v === "number" ? momColor(v) : null;
+  const s = {
+    font: {
+      ...FONT,
+      bold: kind !== "normal",
+      ...(mom && { color: { rgb: mom.replace("#", "") } }),
+    },
+    ...(kind === "total" && { fill: solid("FEF9C3"), border: BORDER }),
+    ...(typeof v === "number" && { numFmt: NUM_FMT[format] }),
+  };
+  if (format === "date" && typeof v === "string" && /^\d{4}-/.test(v))
+    return { t: "n", v: dateSerial(v), s: { ...s, numFmt: NUM_FMT.date } };
+  return typeof v === "number" ? { t: "n", v, s } : { t: "s", v, s };
+}
+
+/** Bề rộng cột theo nội dung (số tính theo dạng đã có dấu phẩy). */
+function widths(sheet: DlclSheet) {
+  const len = (v: Value | undefined, f: DlclFormat) => {
+    if (v === null || v === undefined) return 0;
+    if (f === "date") return 10;
+    if (typeof v !== "number") return v.length;
+    if (f === "mom" || f === "pct") return 9;
+    const n = String(Math.round(Math.abs(v))).length;
+    return n + Math.floor((n - 1) / 3) + 1;
+  };
+  const lists = [
+    ...sheet.rows.slice(0, 500).map((r) => r.cells),
+    ...(sheet.total ? [sheet.total] : []),
+  ];
+  return sheet.formats.map((f, i) => {
+    const head = sheet.head[sheet.head.length - 1][i] || sheet.head[0][i];
+    const longest = lists.reduce(
+      (m, cells) => Math.max(m, len(cells[i], f)),
+      head.length,
+    );
+    return { wch: Math.min(60, Math.max(10, longest + 2)) };
+  });
+}
+
+function buildSheet(
+  sheet: DlclSheet,
+  encode: (c: { r: number; c: number }) => string,
+): WorkSheet {
+  const ws: WorkSheet = {};
+  const nCols = sheet.formats.length;
+  const nHead = sheet.head.length;
+  sheet.head.forEach((cells, r) =>
+    cells.forEach((v, c) => {
+      ws[encode({ r, c })] = {
+        t: "s",
+        v,
+        s: {
+          font: { ...FONT, bold: true },
+          fill: solid("E5E7EB"),
+          border: BORDER,
+          alignment: { horizontal: "center", vertical: "center" },
+        },
+      };
+    }),
+  );
+  const put = (
+    cells: Value[],
+    r: number,
+    kind: "normal" | "bold" | "total",
+  ) => {
+    for (let c = 0; c < nCols; c++) {
+      const cell = bodyCell(cells[c], sheet.formats[c], kind);
+      if (cell) ws[encode({ r, c })] = cell;
+    }
+  };
+  sheet.rows.forEach((row, i) =>
+    put(row.cells, nHead + i, row.bold ? "bold" : "normal"),
+  );
+  const bodyEnd = nHead + sheet.rows.length;
+  if (sheet.total) put(sheet.total, bodyEnd, "total");
+
+  const lastRow = bodyEnd - (sheet.total ? 0 : 1);
+  ws["!ref"] = `A1:${encode({ r: Math.max(lastRow, 0), c: nCols - 1 })}`;
+  ws["!cols"] = widths(sheet);
+  if (nHead === 2) {
+    const merges = [];
+    for (let c = 0; c < sheet.keyCols; c++)
+      merges.push({ s: { r: 0, c }, e: { r: 1, c } });
+    for (let c = sheet.keyCols; c < nCols; c += sheet.span)
+      merges.push({ s: { r: 0, c }, e: { r: 0, c: c + sheet.span - 1 } });
+    ws["!merges"] = merges;
+  }
+  if (sheet.rows.some((r) => r.child)) {
+    ws["!rows"] = [
+      ...sheet.head.map(() => ({})),
+      ...sheet.rows.map((r) => (r.child ? { level: 1 } : {})),
+    ];
+    // Nút thu gọn nằm ở hàng cha (phía trên hàng con).
+    (ws as WorkSheet & { "!outline"?: { above: boolean } })["!outline"] = {
+      above: true,
+    };
+  }
+  if (sheet.filter && sheet.rows.length)
+    ws["!autofilter"] = {
+      ref: `A${nHead}:${encode({ r: bodyEnd - 1, c: nCols - 1 })}`,
+    };
+  return ws;
+}
+
+/** Ghi các sheet ra file .xlsx. Nạp thư viện khi bấm nút. */
+export async function writeDlclExcel(fileBase: string, sheets: DlclSheet[]) {
+  const mod = await import("xlsx-js-style");
+  const XLSX = mod.default ?? mod;
+  const wb = XLSX.utils.book_new();
+  for (const s of sheets) {
+    XLSX.utils.book_append_sheet(
+      wb,
+      buildSheet(s, XLSX.utils.encode_cell),
+      s.name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31),
+    );
+  }
+  const d = new Date();
+  const p = (n: number) => String(n).padStart(2, "0");
+  XLSX.writeFile(
+    wb,
+    `${fileBase}_${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.xlsx`,
+    { compression: true },
+  );
+}
