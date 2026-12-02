@@ -129,11 +129,16 @@ export function listSheet(
   };
 }
 
-/** Bảng chi tiết từng dòng hàng → sheet có bộ lọc tự động + dòng Tổng. */
+/**
+ * Bảng chi tiết từng dòng hàng → sheet có bộ lọc tự động + dòng Tổng.
+ * Có returns (xuất chi tiết): thêm dòng phiếu trả (cột Loại), cột Số lượng trả hàng, Tiền hàng
+ * trả, Tổng tiền hàng sau trả hàng (dòng trả mang số âm → cộng cột này ra số sau trả).
+ */
 export function detailSheet(
   name: string,
   detail: DetailTable,
   fields: DetailField[],
+  returns?: ReturnRow[],
 ): DlclSheet {
   const value = (r: DetailTable["rows"][number], f: DetailField): Value => {
     const v = r[DETAIL_FIELD_INDEX[f]];
@@ -142,6 +147,85 @@ export function detailSheet(
   };
   const sum = (f: DetailField) =>
     detail.rows.reduce((s, r) => s + Number(r[DETAIL_FIELD_INDEX[f]] ?? 0), 0);
+  const fieldFormat = (f: DetailField): DlclFormat =>
+    f === "date" ? "date" : DETAIL_NUMERIC.has(f) ? "int" : "text";
+  if (returns) {
+    const retValue = (r: ReturnRow, f: DetailField): Value => {
+      const map: Partial<Record<DetailField, Value>> = {
+        date: r.date,
+        invoiceCode: r.code,
+        customerName: r.customerName,
+        customerCode: r.customerCode,
+        productCode: r.productCode,
+        productName: r.productName,
+        price: r.price,
+        parentName: r.parentName,
+        representative: r.representative,
+      };
+      return map[f] ?? null;
+    };
+    type Line = { date: string; code: string; cells: Value[] };
+    const sale: Line[] = detail.rows.map((r) => {
+      const amount = (r[DETAIL_FIELD_INDEX.amount] as number | null) ?? null;
+      return {
+        date: r[0],
+        code: r[1],
+        cells: [
+          "Hóa đơn",
+          ...fields.map((f) => value(r, f)),
+          null,
+          null,
+          amount,
+        ],
+      };
+    });
+    const ret: Line[] = returns.map((r) => ({
+      date: r.date,
+      code: r.code,
+      cells: [
+        "Trả hàng",
+        ...fields.map((f) => retValue(r, f)),
+        r.quantity,
+        r.amount,
+        -r.amount,
+      ],
+    }));
+    const lines = [...sale, ...ret].sort(
+      (a, b) => b.date.localeCompare(a.date) || b.code.localeCompare(a.code),
+    );
+    const retQty = returns.reduce((s, r) => s + r.quantity, 0);
+    const retAmount = returns.reduce((s, r) => s + r.amount, 0);
+    return {
+      name,
+      head: [
+        [
+          "Loại",
+          ...fields.map((f) =>
+            f === "invoiceCode" ? "Mã hóa đơn / phiếu trả" : DETAIL_LABEL[f],
+          ),
+          "Số lượng trả hàng",
+          "Tiền hàng trả",
+          "Tổng tiền hàng sau trả hàng",
+        ],
+      ],
+      keyCols: 1,
+      span: 1,
+      formats: ["text", ...fields.map(fieldFormat), "int", "int", "int"],
+      rows: lines.map((l) => ({ cells: l.cells })),
+      total: lines.length
+        ? [
+            "Tổng",
+            ...fields.map((f) =>
+              f === "quantity" || f === "amount" ? sum(f) : null,
+            ),
+            retQty,
+            retAmount,
+            sum("amount") - retAmount,
+          ]
+        : undefined,
+      filter: true,
+    };
+  }
   return {
     name,
     head: [fields.map((f) => DETAIL_LABEL[f])],

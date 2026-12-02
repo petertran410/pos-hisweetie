@@ -61,7 +61,11 @@ const DETAIL_FIELDS: DetailField[] = [
   "parentName",
 ];
 
-const toSheets = (d: MutLermaoReport, metric: AnalyticsMetric): DlclSheet[] => [
+const toSheets = (
+  d: MutLermaoReport,
+  metric: AnalyticsMetric,
+  detailed = false,
+): DlclSheet[] => [
   ...(d.byCustomer
     ? [pivotSheet("Theo khách hàng", d.byCustomer, CUSTOMER_HEADER, metric)]
     : []),
@@ -85,7 +89,16 @@ const toSheets = (d: MutLermaoReport, metric: AnalyticsMetric): DlclSheet[] => [
     ],
     d.growth.map((g) => [g.label, g.value, g.mom]),
   ),
-  ...(d.detail ? [detailSheet("Chi tiết", d.detail, DETAIL_FIELDS)] : []),
+  ...(d.detail
+    ? [
+        detailSheet(
+          "Chi tiết",
+          d.detail,
+          DETAIL_FIELDS,
+          detailed ? (d.returns ?? []) : undefined,
+        ),
+      ]
+    : []),
 ];
 
 /** Phân tích › Khách Hàng › ĐLCL Mứt Lermao — khách thuộc nhóm "KH ĐLCL Mứt Lermao", mọi mặt hàng. */
@@ -103,7 +116,8 @@ export function MutLermaoPage() {
   const tableKey = JSON.stringify(filters);
   // Hóa đơn của 1 hàng bảng theo khách (undefined = đóng).
   const [invoiceRow, setInvoiceRow] = useState<string | null | undefined>();
-  const excelSheets = (d: MutLermaoReport) => toSheets(d, metric);
+  const excelSheets = (d: MutLermaoReport, detailed: boolean) =>
+    toSheets(d, metric, detailed);
 
   return (
     <>

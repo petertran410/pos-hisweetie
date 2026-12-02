@@ -44,7 +44,8 @@ export function DlclExportButton<T extends ExportableReport>({
   data: T | undefined;
   /** Đang tải theo bộ lọc mới: số trên màn hình còn là của bộ lọc cũ. */
   disabled?: boolean;
-  sheets: (data: T) => DlclSheet[];
+  /** detailed = bản "Xuất chi tiết" (sheet Chi tiết kèm dòng trả hàng). */
+  sheets: (data: T, detailed: boolean) => DlclSheet[];
   /** Sheet thêm của bản chi tiết (đặt trước các sheet tổng quan). */
   detailSheets?: (data: T) => DlclSheet[];
 }) {
@@ -61,7 +62,7 @@ export function DlclExportButton<T extends ExportableReport>({
         `${page}-${filters.year}${withDetail ? "-chi-tiet" : ""}`,
         [
           ...(withDetail && detailSheets ? detailSheets(d) : []),
-          ...sheets(d),
+          ...sheets(d, withDetail && !!detailSheets),
           infoSheet({
             title,
             period: d.period,

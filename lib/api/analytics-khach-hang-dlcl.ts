@@ -124,7 +124,7 @@ export interface DetailTable {
   rows: DetailRow[];
 }
 
-/** Phiếu trả hàng (chỉ có khi xuất file, full = true) — gom theo phiếu × khách. */
+/** Dòng phiếu trả hàng (chỉ có khi xuất file, full = true) — phiếu × khách × sản phẩm. */
 export interface ReturnRow {
   date: string;
   code: string;
@@ -132,6 +132,10 @@ export interface ReturnRow {
   customerName: string | null;
   parentName: string | null;
   representative: string | null;
+  productCode: string | null;
+  productName: string | null;
+  /** Giá trả. */
+  price: number;
   quantity: number;
   amount: number;
 }
