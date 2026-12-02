@@ -11,7 +11,7 @@ import {
   type StrategicProgram,
 } from "@/lib/api/analytics-khach-hang-dlcl";
 import { formatNumber } from "@/lib/utils";
-import { ExportButton } from "../ke-toan/KeToanShared";
+import { ExportMenu } from "@/components/reports/ExportMenu";
 import { infoSheet, writeDlclExcel, type DlclSheet } from "./dlclExcel";
 
 interface ExportableReport {
@@ -24,6 +24,7 @@ interface ExportableReport {
 
 /**
  * Nút "Xuất Excel" của các trang ĐLCL: xuất mọi bảng / biểu đồ theo bộ lọc đang chọn.
+ * Có detailSheets → thêm mục "Xuất chi tiết (kèm hóa đơn)": như tổng quan + các sheet hóa đơn.
  * Bảng chi tiết trên màn hình chỉ tải các dòng mới nhất → khi xuất tải lại đủ dòng.
  */
 export function DlclExportButton<T extends ExportableReport>({
@@ -34,6 +35,7 @@ export function DlclExportButton<T extends ExportableReport>({
   data,
   disabled,
   sheets,
+  detailSheets,
 }: {
   page: DlclPage;
   title: string;
@@ -43,31 +45,47 @@ export function DlclExportButton<T extends ExportableReport>({
   /** Đang tải theo bộ lọc mới: số trên màn hình còn là của bộ lọc cũ. */
   disabled?: boolean;
   sheets: (data: T) => DlclSheet[];
+  /** Sheet thêm của bản chi tiết (đặt trước các sheet tổng quan). */
+  detailSheets?: (data: T) => DlclSheet[];
 }) {
-  const onExport = async () => {
+  const run = async (withDetail: boolean) => {
     if (!data) return;
-    const d = data.detail?.truncated
-      ? await analyticsDlclApi.get<T>(page, { ...filters, full: true })
-      : data;
-    await writeDlclExcel(`${page}-${filters.year}`, [
-      ...sheets(d),
-      infoSheet({
-        title,
-        period: d.period,
-        updatedAt: d.updatedAt,
-        program: d.program,
-        filters,
-        options,
-        columnNames: d.columns?.map((c) => c.name),
-      }),
-    ]);
-    if (d.detail?.truncated)
-      toast.warning(
-        `Sheet Chi tiết chỉ có ${formatNumber(d.detail.rows.length)} / ${formatNumber(d.detail.count)} dòng mới nhất — thu hẹp bộ lọc để xuất hết.`,
+    try {
+      const d = data.detail?.truncated
+        ? await analyticsDlclApi.get<T>(page, { ...filters, full: true })
+        : data;
+      await writeDlclExcel(
+        `${page}-${filters.year}${withDetail ? "-chi-tiet" : ""}`,
+        [
+          ...(withDetail && detailSheets ? detailSheets(d) : []),
+          ...sheets(d),
+          infoSheet({
+            title,
+            period: d.period,
+            updatedAt: d.updatedAt,
+            program: d.program,
+            filters,
+            options,
+            columnNames: d.columns?.map((c) => c.name),
+          }),
+        ],
       );
-    else toast.success("Xuất file thành công");
+      if (d.detail?.truncated)
+        toast.warning(
+          `Dữ liệu chi tiết chỉ có ${formatNumber(d.detail.rows.length)} / ${formatNumber(d.detail.count)} dòng mới nhất — thu hẹp bộ lọc để xuất hết.`,
+        );
+      else toast.success("Xuất file thành công");
+    } catch (e) {
+      toast.error((e as Error).message || "Không xuất được file");
+    }
   };
   return (
-    <ExportButton onExport={onExport} disabled={disabled || !data?.period} />
+    <ExportMenu
+      variant="outline"
+      onExportOverview={() => run(false)}
+      onExportDetail={detailSheets ? () => run(true) : undefined}
+      detailLabel="Xuất chi tiết (kèm hóa đơn)"
+      disabled={disabled || !data?.period}
+    />
   );
 }

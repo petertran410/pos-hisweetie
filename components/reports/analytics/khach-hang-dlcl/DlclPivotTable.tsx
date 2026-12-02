@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { ChevronDown, ChevronRight, Loader2, Receipt } from "lucide-react";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
   Pivot,
@@ -24,6 +24,7 @@ export function DlclPivotTable({
   metric,
   labels,
   onExpand,
+  onRowInvoices,
   maxHeight = 560,
   pageSize = 100,
   heat = false,
@@ -34,6 +35,8 @@ export function DlclPivotTable({
   /** Đổi tên measure (mặc định theo measureLabel). */
   labels?: Partial<Record<PivotMeasure, string>>;
   onExpand?: (label: string) => Promise<PivotNode[]>;
+  /** Hiện nút xem hóa đơn ở hàng cấp 1 (bảng theo khách / người đại diện). */
+  onRowInvoices?: (label: string | null) => void;
   maxHeight?: number;
   pageSize?: number;
   /** Tô nền theo độ lớn trong từng cột (định dạng có điều kiện của Power BI). */
@@ -272,6 +275,16 @@ export function DlclPivotTable({
                           title={r.label ?? BLANK_LABEL}>
                           {r.label ?? BLANK_LABEL}
                         </span>
+                        {onRowInvoices && (
+                          <button
+                            type="button"
+                            onClick={() => onRowInvoices(r.label)}
+                            className="ml-auto p-0.5 rounded shrink-0 text-gray-400 hover:bg-gray-100 hover:text-[var(--dt-primary)]"
+                            title="Xem hóa đơn"
+                            aria-label={`Xem hóa đơn của ${r.label ?? BLANK_LABEL}`}>
+                            <Receipt className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                     {cells(r.cells, true)}

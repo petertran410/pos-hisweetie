@@ -6,6 +6,8 @@ import {
   type DlclFilters,
   type DlclPage,
   type PivotNode,
+  type RowInvoices,
+  ROW_BLANK,
 } from "@/lib/api/analytics-khach-hang-dlcl";
 import { useAuthStore } from "@/lib/store/auth";
 
@@ -56,6 +58,22 @@ export function useDlclExpand(page: DlclPage, filters: DlclFilters) {
     },
     [qc, page, filters],
   );
+}
+
+/** Hóa đơn của 1 hàng bảng theo khách; label undefined = chưa mở. */
+export function useDlclRowInvoices(
+  page: DlclPage,
+  filters: DlclFilters,
+  label: string | null | undefined,
+) {
+  const ready = useReady();
+  const f = { ...filters, invoicesOf: label ?? ROW_BLANK };
+  return useAnalyticsQuery({
+    queryKey: [...KEY, page, "invoices", f],
+    queryFn: () => analyticsDlclApi.get<RowInvoices>(page, f),
+    enabled: ready && label !== undefined,
+    staleTime: 60_000,
+  });
 }
 
 // ── Cấu hình ────────────────────────────────────────────────────────────────

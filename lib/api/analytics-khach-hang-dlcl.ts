@@ -36,6 +36,8 @@ export interface DlclFilters {
   productPhase?: string;
   productName?: string;
   distributorIds?: number[];
+  /** Hóa đơn của 1 hàng bảng theo khách (ROW_BLANK = hàng Trống). */
+  invoicesOf?: string;
   expand?: string;
   full?: boolean;
 }
@@ -228,6 +230,27 @@ export interface XuatDataReport extends PageBase {
   productFiltered?: boolean;
   pivot: Pivot | null;
 }
+
+/** Hóa đơn của 1 hàng (người đại diện / khách cha / khách) ở bảng theo khách. */
+export interface RowInvoice {
+  date: string;
+  code: string;
+  customerCode: string | null;
+  customerName: string | null;
+  representative: string | null;
+  quantity: number;
+  amount: number | null;
+}
+
+export interface RowInvoices {
+  period: DlclPeriod | null;
+  count?: number;
+  truncated?: boolean;
+  invoices?: RowInvoice[];
+}
+
+/** Giá trị invoicesOf cho hàng không có tên (Trống). */
+export const ROW_BLANK = "__blank__";
 
 // ── Cấu hình ────────────────────────────────────────────────────────────────
 export interface StrategicDistributor {

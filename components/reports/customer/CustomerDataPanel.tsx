@@ -23,6 +23,7 @@ import {
 } from "@/lib/api/reports";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { CustomerSearchInput } from "./CustomerSearchInput";
 
 interface Props {
   filters: CustomerReportFilters;
@@ -138,10 +139,11 @@ function CustomerSummaryPanel({
             {VIEW_TITLE[viewType]}
           </h2>
           {summary && (
-            <span className="text-sm text-gray-500">
+            <span className="text-sm text-gray-500 whitespace-nowrap">
               • {summary.totalRows} dòng
             </span>
           )}
+          <CustomerSearchInput />
         </div>
         {canExport("khach-hang") && (
           <ExportMenu
@@ -424,10 +426,11 @@ function CustomerProductPanel({
             Hàng bán theo khách
           </h2>
           {summary && (
-            <span className="text-sm text-gray-500">
+            <span className="text-sm text-gray-500 whitespace-nowrap">
               • {summary.totalRows} dòng
             </span>
           )}
+          <CustomerSearchInput />
         </div>
         {canExport("khach-hang") && (
           <ExportMenu
@@ -1292,10 +1295,11 @@ function CustomerDebtPanel({ filters }: { filters: CustomerReportFilters }) {
             Công nợ theo khách
           </h2>
           {summary && (
-            <span className="text-sm text-gray-500">
+            <span className="text-sm text-gray-500 whitespace-nowrap">
               • {summary.totalRows} khách hàng
             </span>
           )}
+          <CustomerSearchInput />
         </div>
         {canExport("khach-hang") && (
           <ExportMenu

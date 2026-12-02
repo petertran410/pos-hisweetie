@@ -62,8 +62,6 @@ export function CustomerReportSidebar({
 
   const [branchId, setBranchId] = useState("");
   const [customerGroupId, setCustomerGroupId] = useState("");
-  const [customerKeyword, setCustomerKeyword] = useState("");
-  const [customerKeywordDebounced, setCustomerKeywordDebounced] = useState("");
   const [pageSize, setPageSize] = useState<number>(500);
 
   // ── Bộ lọc sản phẩm ──
@@ -97,14 +95,6 @@ export function CustomerReportSidebar({
       onViewTypeChange(visibleViewTypes[0].value);
     }
   }, [visibleViewTypes, viewType, onViewTypeChange]);
-
-  useEffect(() => {
-    const t = setTimeout(
-      () => setCustomerKeywordDebounced(customerKeyword.trim()),
-      300,
-    );
-    return () => clearTimeout(t);
-  }, [customerKeyword]);
 
   const parentOptions = useMemo(
     () =>
@@ -144,7 +134,6 @@ export function CustomerReportSidebar({
       const f: CustomerReportFilters = { viewType };
       if (branchId) f.branchId = parseInt(branchId);
       if (customerGroupId) f.customerGroupId = parseInt(customerGroupId);
-      if (customerKeywordDebounced) f.customerKeyword = customerKeywordDebounced;
 
       const isSaleReport =
         viewType === "CustomerBySale" ||
@@ -175,7 +164,6 @@ export function CustomerReportSidebar({
     viewType,
     branchId,
     customerGroupId,
-    customerKeywordDebounced,
     timeRange,
     pageSize,
     selectedTypes,
@@ -405,20 +393,6 @@ export function CustomerReportSidebar({
             </div>
           </>
         )}
-
-        {/* ── Tìm khách hàng ── */}
-        <div>
-          <label className="text-sm font-medium text-gray-700 mb-1.5 block">
-            Khách hàng
-          </label>
-          <input
-            type="text"
-            placeholder="Theo mã, tên, SĐT..."
-            value={customerKeyword}
-            onChange={(e) => setCustomerKeyword(e.target.value)}
-            className="w-full border rounded-lg px-2 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-brand bg-white"
-          />
-        </div>
       </div>
     </aside>
   );

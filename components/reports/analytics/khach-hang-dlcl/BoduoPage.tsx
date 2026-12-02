@@ -18,8 +18,10 @@ import { DlclPivotTable } from "./DlclPivotTable";
 import { DlclDetailTable } from "./DlclDetailTable";
 import { TrendLineChart } from "./DlclCharts";
 import { DlclExportButton } from "./DlclExportButton";
+import { DlclRowInvoicesModal } from "./DlclRowInvoicesModal";
 import {
   detailSheet,
+  invoiceGroupSheet,
   listSheet,
   pivotSheet,
   type DlclSheet,
@@ -116,6 +118,8 @@ export function BoduoPage() {
   );
   const metric = filters.metric ?? "amount";
   const tableKey = JSON.stringify(filters);
+  // Hóa đơn của 1 hàng bảng theo khách (undefined = đóng).
+  const [invoiceRow, setInvoiceRow] = useState<string | null | undefined>();
   const excelSheets = (d: BoduoReport) => toSheets(d, metric);
   const byCategory = useMemo(
     () => (data?.byCategory ? toCategoryPivot(data.byCategory) : null),
@@ -139,6 +143,19 @@ export function BoduoPage() {
               data={data}
               disabled={isFetching || !!error}
               sheets={excelSheets}
+              detailSheets={(d) =>
+                d.detail && d.byCustomer
+                  ? [
+                      invoiceGroupSheet(
+                        "Hóa đơn theo khách",
+                        "Người đại diện / Khách",
+                        d.byCustomer.rows.map((r) => r.label),
+                        d.detail,
+                        (r) => r[12] ?? r[2],
+                      ),
+                    ]
+                  : []
+              }
             />
           </>
         }
@@ -163,6 +180,7 @@ export function BoduoPage() {
                 <DlclPivotTable
                   key={`c-${tableKey}`}
                   pivot={d.byCustomer}
+                  onRowInvoices={setInvoiceRow}
                   rowHeader={CUSTOMER_HEADER}
                   metric={metric}
                   labels={CUSTOMER_LABELS}
@@ -217,6 +235,14 @@ export function BoduoPage() {
           </>
         )}
       </DlclBody>
+      {invoiceRow !== undefined && (
+        <DlclRowInvoicesModal
+          page="dlcl-boduo"
+          filters={filters}
+          label={invoiceRow}
+          onClose={() => setInvoiceRow(undefined)}
+        />
+      )}
     </>
   );
 }
