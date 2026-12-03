@@ -1,6 +1,8 @@
+import { useMemo } from "react";
 import {
   keepPreviousData,
   useMutation,
+  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -42,6 +44,54 @@ export function useTrail(params: TrailParams | null) {
     staleTime: 30_000,
     retry: false,
   });
+}
+
+/**
+ * Đường xe thực đi (vệt GPS từ lúc rời kho) của các chuyến đang chạy → vẽ nét liền "đã đi" kể cả khi xe lệch
+ * khỏi lộ trình. Map theo tripId, điểm [lat, lng] theo giờ GPS tăng dần.
+ */
+export function useTripTrails(
+  trips: {
+    id: number;
+    status: string;
+    actualDepartAt: string | null;
+    vehicle: { id: number };
+  }[],
+) {
+  const running = trips.filter(
+    (t) => t.status === "running" && !!t.actualDepartAt,
+  );
+  const queries = useQueries({
+    queries: running.map((t) => ({
+      queryKey: [VT_KEY, "trip-trail", t.id, t.vehicle.id, t.actualDepartAt],
+      queryFn: () =>
+        vehicleTrackingApi.trail({
+          vehicleId: t.vehicle.id,
+          from: t.actualDepartAt!,
+          to: new Date().toISOString(),
+        }),
+      refetchInterval: 60_000,
+      staleTime: 30_000,
+      retry: false,
+    })),
+  });
+  const version =
+    running.map((t) => t.id).join(",") +
+    "|" +
+    queries.map((q) => q.dataUpdatedAt).join(",");
+  return useMemo(() => {
+    const out = new Map<number, [number, number][]>();
+    running.forEach((t, i) => {
+      const data = queries[i]?.data;
+      if (data && data.length > 1)
+        out.set(
+          t.id,
+          data.map((p) => [p.lat, p.lng]),
+        );
+    });
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version]);
 }
 
 export function useTrackingRuntime(enabled = true) {

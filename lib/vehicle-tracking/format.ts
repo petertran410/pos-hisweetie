@@ -118,6 +118,7 @@ export const EVENT_LABEL: Record<string, string> = {
   OFFLINE: "Mất tín hiệu",
   TRIP_DONE: "Về kho, xong chuyến",
   STALE_PLAN: "Quá 12 giờ chưa rời kho",
+  ROUTE_REORDERED: "Tự tối ưu lại lộ trình",
 };
 /** Sự kiện cần chú ý (toast cảnh báo, chấm đỏ ở timeline) */
 export const ALERT_EVENTS = new Set([
@@ -128,7 +129,10 @@ export const ALERT_EVENTS = new Set([
   "OFFLINE",
   "DWELL_TOO_LONG",
   "STALE_PLAN",
+  "ROUTE_REORDERED",
 ]);
+/** Cảnh báo "đổi lộ trình" còn hiện trên thanh Cần chú ý trong khoảng này sau khi phát sinh (phút) */
+export const REORDER_ALERT_MIN = 30;
 export const eventLabel = (type: string) => EVENT_LABEL[type] ?? type;
 
 export type Tone = "ok" | "warn" | "err" | "info" | "muted";

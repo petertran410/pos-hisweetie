@@ -186,7 +186,10 @@ export interface StopPackingSlip {
 
 export interface DeliveryTripStop {
   id: number;
+  /** Thứ tự hiện hành (đã tối ưu lại theo thực tế nếu xe đến sai thứ tự) */
   seq: number;
+  /** Thứ tự theo lộ trình kế hoạch ban đầu (lúc xuất kho); null = chuyến chưa rời kho */
+  plannedSeq: number | null;
   seqSource: number;
   kind: StopKind;
   name: string;
@@ -235,6 +238,28 @@ export interface DeliveryTripEvent {
   detail: Record<string, unknown> | null;
 }
 
+/** Điểm trong 1 phiên bản lộ trình (chỉ điểm khách / chành; kho đầu / cuối ngầm hiểu) */
+export interface RouteVersionStop {
+  stopId: number;
+  seq: number;
+  kind: StopKind;
+  name: string;
+  plannedArriveAt: string | null;
+}
+
+/** Lịch sử lộ trình: bản 0 = kế hoạch lúc xuất kho, 1.. = mỗi lần tự tối ưu lại khi xe đến sai thứ tự */
+export interface DeliveryTripRouteVersion {
+  id: number;
+  version: number;
+  kind: "planned" | "optimized";
+  triggerStopId: number | null;
+  expectedStopId: number | null;
+  stops: RouteVersionStop[];
+  distanceM: number | null;
+  durationS: number | null;
+  createdAt: string;
+}
+
 export interface DeliveryTripDetail extends DeliveryTripListItem {
   routingProfile: "car" | "moto" | "truck" | null;
   /** Polyline Google encoded (precision 5) */
@@ -243,6 +268,7 @@ export interface DeliveryTripDetail extends DeliveryTripListItem {
   savingS: number | null;
   stops: DeliveryTripStop[];
   events: DeliveryTripEvent[];
+  routeVersions: DeliveryTripRouteVersion[];
 }
 
 export interface MissingCarrierCustomer {
