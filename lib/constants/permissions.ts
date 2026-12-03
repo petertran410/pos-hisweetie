@@ -26,6 +26,8 @@ export const RESOURCE_LABELS: Record<string, string> = {
   customer_groups: "Nhóm khách hàng",
   customer_demand: "Demand khách hàng",
   customer_demands: "Demand khách hàng",
+  quotes: "Báo giá",
+  quote_templates: "Mẫu báo giá",
   suppliers: "Nhà cung cấp",
   factories: "Nhà máy",
   order_suppliers: "Đơn đặt NCC",
@@ -233,6 +235,8 @@ const RESOURCE_ACTION_LABELS: Record<string, string> = {
   "warehouse_cash:confirm_amount": "Xác nhận số tiền thực nhận",
   // Khách hàng không xóa thật, chỉ ngừng hoạt động (isActive = false)
   "customers:delete": "Ngừng hoạt động",
+  // Không có → chỉ xem báo giá mình tạo (Trưởng Bộ Phận Sale có quyền này)
+  "quotes:view_all": "Xem báo giá của mọi người",
   "new_product_price:view": "Xem & xử lý bước được giao",
   "new_product_price:create": "Tạo đề xuất",
   "new_product_price:config": "Cấu hình người duyệt & áp dụng giá",
