@@ -11,6 +11,7 @@ import { FilterSearchableSelect } from "@/components/ui/filters";
 import { confirmAction } from "@/lib/chat/confirm";
 import { useCarriers, useDeleteCarrier, useGeocodeCarriers } from "@/lib/hooks/useCarriers";
 import { useBranches } from "@/lib/hooks/useBranches";
+import { useIsAdmin } from "@/lib/hooks/useCan";
 import { CARRIER_TYPE_LABEL, carrierRegion, type Carrier, type CarrierType } from "@/lib/types/carrier";
 
 const money = (n: number | null) => (n === null ? "—" : n === 0 ? "Free" : n.toLocaleString("vi-VN"));
@@ -53,6 +54,7 @@ export default function CarriersPage() {
   });
   const remove = useDeleteCarrier();
   const geocode = useGeocodeCarriers();
+  const isAdmin = useIsAdmin();
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
 
@@ -68,7 +70,8 @@ export default function CarriersPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            {data?.geocoding.configured && (
+            {/* Chỉ tài khoản Admin / Super Admin */}
+            {isAdmin && data?.geocoding.configured && (
               <PermissionGate resource="carriers" action="update">
                 <button
                   onClick={() => geocode.mutate()}
