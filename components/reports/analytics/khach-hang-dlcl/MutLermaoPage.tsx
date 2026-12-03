@@ -125,6 +125,7 @@ export function MutLermaoPage() {
         filters={filters}
         onChange={setFilters}
         options={options}
+        withRep
         status={
           <>
             <DlclPeriodBadge period={data?.period} fetching={isFetching} />

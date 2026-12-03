@@ -10,6 +10,7 @@ import type {
   DlclFilters,
   DlclOptions,
 } from "@/lib/api/analytics-khach-hang-dlcl";
+import { KD_NO_REP, KD_NO_REP_LABEL } from "@/lib/api/analytics-kinh-doanh";
 import { METRIC_OPTIONS } from "../analyticsFormat";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 
@@ -57,6 +58,8 @@ interface Props {
   keep?: (keyof DlclFilters)[];
   /** Hiện ở cuối hàng đầu (kỳ đang xem, đang tải…). */
   status?: ReactNode;
+  /** Hiện ô Người đại diện (các trang ĐLCL). */
+  withRep?: boolean;
 }
 
 /** Thanh lọc các trang ĐLCL / Biên Thương Mại / Chi Tiết / Xuất Data (thay slicer Power BI). */
@@ -70,6 +73,7 @@ export function DlclFilterBar({
   extra,
   keep = [],
   status,
+  withRep,
 }: Props) {
   const set = (patch: Partial<DlclFilters>) =>
     onChange({ ...filters, ...patch });
@@ -82,6 +86,7 @@ export function DlclFilterBar({
   const years = (options?.years ?? [filters.year]).slice().reverse();
   const hasExtra =
     !!filters.months?.length ||
+    !!filters.representatives?.length ||
     !!filters.customerType ||
     !!filters.customerGroupId ||
     !!filters.parentName ||
@@ -177,7 +182,22 @@ export function DlclFilterBar({
         )}
       </div>
 
-      <div className="grid gap-2.5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5 2xl:grid-cols-9">
+      <div
+        className={`grid gap-2.5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5 ${withRep ? "2xl:grid-cols-10" : "2xl:grid-cols-9"}`}>
+        {withRep && (
+          <FilterMultiSelect
+            options={[
+              ...strOpts(options?.representatives),
+              { value: KD_NO_REP, label: KD_NO_REP_LABEL },
+            ]}
+            values={filters.representatives ?? []}
+            onChange={(vals) =>
+              set({ representatives: vals.length ? vals : undefined })
+            }
+            placeholder="Người đại diện: Tất cả"
+            multiLabel={(n) => `${n} người đại diện`}
+          />
+        )}
         {on("customerType") && (
           <FilterSearchableSelect
             options={strOpts(options?.customerTypes)}

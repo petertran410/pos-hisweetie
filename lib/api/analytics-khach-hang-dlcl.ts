@@ -34,6 +34,8 @@ export interface DlclFilters {
   brand?: string;
   productPhase?: string;
   productName?: string;
+  /** Người đại diện (đại lý ĐLCL Lermao); KD_NO_REP = khách chưa có người đại diện. */
+  representatives?: string[];
   distributorIds?: number[];
   /** Hóa đơn của 1 hàng bảng theo khách (ROW_BLANK = hàng Trống). */
   invoicesOf?: string;
@@ -52,6 +54,8 @@ export interface DlclOptions {
   brands: string[];
   productPhases: string[];
   productNames: string[];
+  /** Người đại diện (đại lý ĐLCL Lermao) — bộ lọc Người đại diện. */
+  representatives?: string[];
 }
 
 export interface DlclPeriod {

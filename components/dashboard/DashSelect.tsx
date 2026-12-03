@@ -32,7 +32,7 @@ export const customLabel = (c?: CustomDates) =>
     ? c.from === c.to
       ? fmtDay(c.from)
       : `${fmtDay(c.from)} – ${fmtDay(c.to)}`
-    : "Tùy chọn ngày";
+    : "Chọn ngày cụ thể";
 
 /** Đóng popover khi click ra ngoài / bấm Esc. */
 function useDismiss(
@@ -197,7 +197,7 @@ function usePopoverAlignLeft(
 
 /**
  * Dropdown kiểu dt-select (có dấu ✓ ở mục đang chọn). Bật `allowCustom` để có
- * thêm mục "Tùy chọn ngày" — mở lịch chọn 1 ngày / khoảng ngày; khi đó key
+ * thêm mục "Chọn ngày cụ thể" — mở lịch chọn 1 ngày / khoảng ngày; khi đó key
  * trả về là "custom" kèm khoảng ngày đã chọn.
  */
 export function DashSelect<K extends string>({
@@ -291,7 +291,7 @@ export function DashSelect<K extends string>({
                       className="w-4 h-4"
                       style={{ color: "var(--dt-text-muted)" }}
                     />
-                    {isCustom ? customLabel(custom) : "Tùy chọn ngày…"}
+                    {isCustom ? customLabel(custom) : "Chọn ngày cụ thể…"}
                   </span>
                   {isCustom && (
                     <Check
@@ -320,7 +320,7 @@ export function DashSelect<K extends string>({
 }
 
 /**
- * Nhóm nút (dt-seg) + nút cuối "Tùy chọn ngày" mở lịch. Popover đặt ngoài
+ * Nhóm nút (dt-seg) + nút cuối "Chọn ngày cụ thể" mở lịch. Popover đặt ngoài
  * .dt-seg vì .dt-seg có overflow:hidden.
  */
 export function DashRangeSeg<K extends string>({
@@ -348,7 +348,7 @@ export function DashRangeSeg<K extends string>({
       onClick={() => setOpen((v) => !v)}
       className="inline-flex items-center gap-[6px]">
       <Calendar className="w-[14px] h-[14px]" />
-      {isCustom ? customLabel(custom) : "Tùy chọn"}
+      {isCustom ? customLabel(custom) : "Chọn ngày cụ thể"}
     </button>
   );
 

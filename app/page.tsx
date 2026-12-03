@@ -14,6 +14,7 @@ import {
   type RangeKey,
   type PeriodKey,
   type TopMetric,
+  type BuyerMetric,
   type CategoryDimension,
   type CustomDates,
   PERIOD_LABEL,
@@ -60,16 +61,20 @@ const RANGES: { key: RangeKey; label: string }[] = [
   { key: "today", label: "Hôm nay" },
   { key: "yesterday", label: "Hôm qua" },
   { key: "week", label: "7 ngày" },
+  { key: "d30", label: "30 ngày qua" },
   { key: "month", label: "Tháng này" },
   { key: "lastMonth", label: "Tháng trước" },
+  { key: "all", label: "Tất cả" },
 ];
 
 const RANGE_LABEL: Record<RangeKey, string> = {
   today: "Theo giờ · hôm nay",
   yesterday: "Theo giờ · hôm qua",
   week: "Theo ngày · 7 ngày qua",
+  d30: "Theo ngày · 30 ngày qua",
   month: "Theo ngày · tháng này",
   lastMonth: "Theo ngày · tháng trước",
+  all: "Theo tháng · tất cả",
   custom: "",
 };
 
@@ -79,6 +84,11 @@ const rangeSubtitle = (r: RangeKey, c?: CustomDates) =>
 const TOP_METRICS: { key: TopMetric; label: string }[] = [
   { key: "rev", label: "Theo doanh thu" },
   { key: "qty", label: "Theo số lượng" },
+  { key: "profit", label: "Theo lợi nhuận" },
+];
+
+const BUYER_METRICS: { key: BuyerMetric; label: string }[] = [
+  { key: "rev", label: "Theo doanh thu" },
   { key: "profit", label: "Theo lợi nhuận" },
 ];
 
@@ -141,6 +151,9 @@ function HomeContent() {
   const [topCustom, setTopCustom] = useState<CustomDates>();
   const [buyerRange, setBuyerRange] = useState<RangeKey>("month");
   const [buyerCustom, setBuyerCustom] = useState<CustomDates>();
+  const [buyerMetricSel, setBuyerMetric] = useState<BuyerMetric>("rev");
+  // Lợi nhuận chỉ admin xem (như các chỗ lợi nhuận khác của trang).
+  const buyerMetric: BuyerMetric = canSeeProfit ? buyerMetricSel : "rev";
   const [catDim, setCatDim] = useState<CategoryDimension>("parent");
   // Toggle hiển thị đường trên biểu đồ doanh thu/lợi nhuận (luôn giữ tối thiểu 1).
   const [showRev, setShowRev] = useState(true);
@@ -225,13 +238,14 @@ function HomeContent() {
 
   const buc = cust(buyerRange, buyerCustom);
   const topBuyers = useQuery({
-    queryKey: ["dash-top-buyers", buyerRange, branchId, buc],
+    queryKey: ["dash-top-buyers", buyerRange, branchId, buc, buyerMetric],
     queryFn: () =>
       dashboardApi.getTopBuyers({
         limit: 10,
         range: buyerRange,
         custom: buc,
         branchId,
+        metric: buyerMetric,
       }),
     enabled,
   });
@@ -274,6 +288,8 @@ function HomeContent() {
   }
 
   const s = stats.data;
+  // Tất cả: không có kỳ trước để so → ẩn % so với kỳ trước.
+  const allTime = range === "all";
   const taskTabs = [
     { key: "orders" as TaskType, label: "Đơn cần xử lý", roles: [] },
     { key: "debt" as TaskType, label: "Công nợ đến hạn", roles: [] },
@@ -379,9 +395,9 @@ function HomeContent() {
               accent="#00B7CC"
               name="Doanh thu"
               value={money(s?.currentRevenue ?? 0)}
-              delta={s ? deltaPct(s.revenueChange) : undefined}
+              delta={s && !allTime ? deltaPct(s.revenueChange) : undefined}
               deltaDir={dir(s?.revenueChange ?? 0)}
-              vs="so với kỳ trước"
+              vs={allTime ? "từ trước tới nay" : "so với kỳ trước"}
             />
             {canSeeProfit && (
               <KpiCard
@@ -407,9 +423,9 @@ function HomeContent() {
               accent="#2E8B8F"
               name="Số hóa đơn"
               value={vi(s?.invoiceCount ?? 0)}
-              delta={s ? deltaPct(s.invoiceChange) : undefined}
+              delta={s && !allTime ? deltaPct(s.invoiceChange) : undefined}
               deltaDir={dir(s?.invoiceChange ?? 0)}
-              vs="so với kỳ trước"
+              vs={allTime ? "từ trước tới nay" : "so với kỳ trước"}
             />
             <KpiCard
               icon={<AlignJustify className="w-[18px] h-[18px]" />}
@@ -418,9 +434,9 @@ function HomeContent() {
               accent="#1A5F6A"
               name="Giá trị TB/đơn"
               value={money(s?.aov ?? 0)}
-              delta={s ? deltaPct(s.aovChange) : undefined}
+              delta={s && !allTime ? deltaPct(s.aovChange) : undefined}
               deltaDir={dir(s?.aovChange ?? 0)}
-              vs="so với kỳ trước"
+              vs={allTime ? "từ trước tới nay" : "so với kỳ trước"}
             />
             <KpiCard
               icon={<CreditCard className="w-[18px] h-[18px]" />}
@@ -552,7 +568,7 @@ function HomeContent() {
                     style={{ color: "var(--dt-text-muted)" }}>
                     Tỷ trọng doanh thu ·{" "}
                     {rangeSubtitle(range, rangeCustom).replace(
-                      /^Theo (giờ|ngày) · /,
+                      /^Theo (giờ|ngày|tháng) · /,
                       ""
                     )}
                   </div>
@@ -624,7 +640,15 @@ function HomeContent() {
                 <h3 className="text-[15.5px] font-bold">
                   Top 10 khách mua nhiều nhất
                 </h3>
-                <div className="ml-auto">
+                <div className="ml-auto flex items-center gap-2 flex-wrap">
+                  {canSeeProfit && (
+                    <DashSelect
+                      ariaLabel="Tiêu chí xếp hạng khách"
+                      options={BUYER_METRICS}
+                      value={buyerMetric}
+                      onChange={(v) => setBuyerMetric(v)}
+                    />
+                  )}
                   <DashSelect
                     ariaLabel="Thời gian top khách mua nhiều nhất"
                     options={RANGES}
@@ -641,6 +665,7 @@ function HomeContent() {
               <div className="p-[18px_20px] flex-1">
                 <TopBuyers
                   items={topBuyers.data ?? []}
+                  metric={buyerMetric}
                   loading={topBuyers.isLoading}
                 />
               </div>
