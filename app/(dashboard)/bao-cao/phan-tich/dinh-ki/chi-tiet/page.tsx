@@ -1,13 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { AnalyticsReportShell } from "@/components/reports/analytics/AnalyticsReportShell";
-import { DetailTables } from "@/components/reports/analytics/dinh-ki/DetailTables";
-
-// Phân tích › Định Kì › Chi Tiết (thay trang Power BI cùng tên — 4 bảng pivot).
+// Đã gộp vào Phân tích › Kinh Doanh: giữ route cũ để link / bookmark cũ vẫn mở đúng trang.
 export default function Page() {
-  return (
-    <AnalyticsReportShell report="dinh-ki">
-      <DetailTables />
-    </AnalyticsReportShell>
-  );
+  redirect("/bao-cao/phan-tich/kinh-doanh/bc-dinh-ki?view=detail");
 }

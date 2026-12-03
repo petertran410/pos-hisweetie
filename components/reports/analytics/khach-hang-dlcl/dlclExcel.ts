@@ -12,6 +12,7 @@ import type {
   PivotNode,
   StrategicProgram,
 } from "@/lib/api/analytics-khach-hang-dlcl";
+import type { AccountRow } from "@/lib/api/analytics-kinh-doanh";
 import { formatDate } from "@/lib/utils";
 import { BLANK_LABEL, metricTitle } from "../analyticsFormat";
 import { measureLabel, momColor, periodText } from "./dlclFormat";
@@ -47,6 +48,8 @@ export interface DlclSheet {
   rows: SheetRow[];
   total?: Value[];
   filter?: boolean;
+  /** Ô gộp dọc trong thân bảng: row = chỉ số hàng thân bảng (0 = hàng đầu sau tiêu đề). */
+  merges?: { row: number; col: number; rows: number }[];
 }
 
 const measureFormat = (m: PivotMeasure): DlclFormat =>
@@ -267,22 +270,31 @@ export function invoiceGroupSheet(
     customerName: string | null;
     quantity: number;
     amount: number | null;
+    /** Giảm giá hóa đơn (phần chia cho các dòng hàng trong phạm vi trang). */
+    discount: number | null;
   };
   const groups = new Map<string, Map<string, Doc>>();
   const keyOf = (label: string | null) => label ?? BLANK_LABEL;
   const add = (
     label: string | null,
     key: string,
-    doc: Omit<Doc, "quantity" | "amount">,
+    doc: Omit<Doc, "quantity" | "amount" | "discount">,
     q: number,
     amt: number | null,
+    disc: number | null = null,
   ) => {
     const k = keyOf(label);
     if (!groups.has(k)) groups.set(k, new Map());
     const g = groups.get(k)!;
-    const d = g.get(key) ?? { ...doc, quantity: 0, amount: null };
+    const d = g.get(key) ?? {
+      ...doc,
+      quantity: 0,
+      amount: null,
+      discount: null,
+    };
     d.quantity += q;
     if (amt !== null) d.amount = (d.amount ?? 0) + amt;
+    if (disc !== null) d.discount = (d.discount ?? 0) + disc;
     g.set(key, d);
   };
   for (const r of detail.rows)
@@ -298,6 +310,7 @@ export function invoiceGroupSheet(
       },
       r[6],
       r[9],
+      r[13] ?? null,
     );
   for (const r of returns.rows)
     add(
@@ -328,6 +341,7 @@ export function invoiceGroupSheet(
       qty: s(inv, "quantity"),
       retQty: s(ret, "quantity"),
       amount,
+      discount: inv.reduce((t, x) => t + roundOrZero(x.discount), 0),
       retAmount,
       net: amount - retAmount,
     };
@@ -344,6 +358,7 @@ export function invoiceGroupSheet(
     t.qty,
     t.retQty || null,
     t.amount,
+    t.discount || null,
     t.retAmount || null,
     t.net,
   ];
@@ -371,6 +386,7 @@ export function invoiceGroupSheet(
           inv ? x.quantity : null,
           inv ? null : x.quantity,
           inv ? x.amount : null,
+          inv && x.discount ? Math.round(x.discount) : null,
           inv ? null : x.amount,
           inv ? x.amount : x.amount === null ? null : -x.amount,
         ],
@@ -391,6 +407,7 @@ export function invoiceGroupSheet(
         "Số lượng hàng",
         "Số lượng trả hàng",
         "Tổng tiền hàng",
+        "Giảm giá trên hóa đơn",
         "Tiền hàng trả",
         "Tổng tiền hàng sau trả hàng",
       ],
@@ -409,11 +426,107 @@ export function invoiceGroupSheet(
       "int",
       "int",
       "int",
+      "int",
     ],
     rows,
     total: summary("Tổng", totals(all)),
     filter: true,
   };
+}
+
+const roundOrZero = (v: number | null) => (v ? Math.round(v) : 0);
+
+/**
+ * Doanh số · lợi nhuận · công nợ theo tài khoản (Kinh Doanh › Khách Hàng › Theo Dõi Nhóm Khách). Các tài khoản cùng mã gốc
+ * (KH005032, KH005032.1) nằm liền nhau; cột Công nợ chung gộp ô các dòng đó và cộng công nợ lại.
+ * withProfit = false (không có quyền xem lợi nhuận): bỏ cột Giá vốn / Lợi nhuận / Biên lợi nhuận.
+ */
+export function accountSheet(
+  name: string,
+  rows: AccountRow[],
+  withProfit: boolean,
+): DlclSheet {
+  const all: {
+    label: string;
+    format: DlclFormat;
+    value: (r: AccountRow) => Value;
+    profit?: boolean;
+  }[] = [
+    { label: "Mã khách", format: "text", value: (r) => r.code },
+    { label: "Tên khách", format: "text", value: (r) => r.name },
+    {
+      label: "Thuộc nhóm",
+      format: "text",
+      value: (r) => (r.inGroup ? "Có" : "Ngoài nhóm"),
+    },
+    { label: "Tổng tiền hàng", format: "int", value: (r) => r.amount },
+    {
+      label: "Giảm giá trên hóa đơn",
+      format: "int",
+      value: (r) => r.invoiceDiscount,
+    },
+    { label: "Tiền hàng trả", format: "int", value: (r) => r.returnAmount },
+    { label: "Doanh thu thuần", format: "int", value: (r) => r.netRevenue },
+    { label: "Giá vốn", format: "int", value: (r) => r.cost, profit: true },
+    { label: "Lợi nhuận", format: "int", value: (r) => r.profit, profit: true },
+    {
+      label: "Biên lợi nhuận",
+      format: "pct",
+      value: (r) => r.margin,
+      profit: true,
+    },
+    { label: "Công nợ riêng", format: "int", value: (r) => r.debt },
+    { label: "Công nợ chung", format: "int", value: (r) => r.familyDebt },
+  ];
+  const cols = all.filter((c) => withProfit || !c.profit);
+  const familyCol = cols.length - 1;
+  const merges: NonNullable<DlclSheet["merges"]> = [];
+  const body: SheetRow[] = rows.map((r, i) => {
+    const span = familySpan(rows, i);
+    if (span > 1) merges.push({ row: i, col: familyCol, rows: span });
+    const cells = cols.map((c) => c.value(r));
+    // Ô gộp chỉ giữ giá trị ở dòng đầu (dòng sau nằm dưới ô gộp).
+    if (span === 0) cells[familyCol] = null;
+    return { cells };
+  });
+  const sum = (f: (r: AccountRow) => number) =>
+    rows.reduce((s, r) => s + f(r), 0);
+  const total: AccountRow = {
+    code: "Tổng",
+    name: "",
+    base: "",
+    inGroup: true,
+    amount: sum((r) => r.amount),
+    invoiceDiscount: sum((r) => r.invoiceDiscount),
+    returnAmount: sum((r) => r.returnAmount),
+    netRevenue: sum((r) => r.netRevenue),
+    cost: sum((r) => r.cost),
+    profit: sum((r) => r.profit),
+    margin: null,
+    debt: sum((r) => r.debt),
+    familyDebt: sum((r) => r.debt),
+  };
+  if (total.netRevenue) total.margin = total.profit / total.netRevenue;
+  return {
+    name,
+    head: [cols.map((c) => c.label)],
+    keyCols: 1,
+    span: 1,
+    formats: cols.map((c) => c.format),
+    rows: body,
+    total: rows.length
+      ? cols.map((c, i) => (i === 2 ? null : i === 1 ? "" : c.value(total)))
+      : undefined,
+    merges,
+  };
+}
+
+/** Số dòng liền nhau cùng mã gốc tính từ dòng i (0 = dòng nằm trong nhóm phía trên). */
+export function familySpan(rows: AccountRow[], i: number): number {
+  if (i > 0 && rows[i - 1].base === rows[i].base) return 0;
+  let n = 1;
+  while (i + n < rows.length && rows[i + n].base === rows[i].base) n++;
+  return n;
 }
 
 /** Sheet "Bộ lọc": báo cáo, kỳ, cấu hình chương trình và các bộ lọc đang chọn. */
@@ -572,14 +685,21 @@ function buildSheet(
   const lastRow = bodyEnd - (sheet.total ? 0 : 1);
   ws["!ref"] = `A1:${encode({ r: Math.max(lastRow, 0), c: nCols - 1 })}`;
   ws["!cols"] = widths(sheet);
+  const merges: { s: { r: number; c: number }; e: { r: number; c: number } }[] =
+    [];
   if (nHead === 2) {
-    const merges = [];
     for (let c = 0; c < sheet.keyCols; c++)
       merges.push({ s: { r: 0, c }, e: { r: 1, c } });
     for (let c = sheet.keyCols; c < nCols; c += sheet.span)
       merges.push({ s: { r: 0, c }, e: { r: 0, c: c + sheet.span - 1 } });
-    ws["!merges"] = merges;
   }
+  for (const m of sheet.merges ?? []) {
+    const r = nHead + m.row;
+    merges.push({ s: { r, c: m.col }, e: { r: r + m.rows - 1, c: m.col } });
+    const cell = ws[encode({ r, c: m.col })] as CellObject | undefined;
+    if (cell) cell.s = { ...(cell.s ?? {}), alignment: { vertical: "center" } };
+  }
+  if (merges.length) ws["!merges"] = merges;
   if (sheet.rows.some((r) => r.child)) {
     ws["!rows"] = [
       ...sheet.head.map(() => ({})),

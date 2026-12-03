@@ -22,6 +22,7 @@ import {
   QUOTE_STATUS_COLOR,
   QUOTE_STATUS_LABEL,
 } from "@/lib/types/quote";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { QuotePreviewModal } from "./QuotePreviewModal";
 
 type Props = {
@@ -102,9 +103,8 @@ export function QuotesTable({ filters, onChange }: Props) {
   const { data, isLoading } = useQuotes(filters);
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
-  const pageSize = filters.pageSize ?? 20;
+  const pageSize = filters.pageSize ?? 15;
   const page = filters.page ?? 1;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   // Gõ tìm kiếm: chờ 300ms mới gọi API (như trang Đặt hàng).
   const [search, setSearch] = useState(filters.search ?? "");
@@ -411,31 +411,14 @@ export function QuotesTable({ filters, onChange }: Props) {
         </table>
       </div>
 
-      {/* Pagination */}
-      {total > 0 && (
-        <div className="flex items-center justify-between px-4 py-2 border-t bg-white text-sm shrink-0">
-          <span className="text-gray-500">
-            {total} {library ? "mẫu" : "báo giá"}
-          </span>
-          <div className="flex items-center gap-2">
-            <button
-              disabled={page <= 1}
-              onClick={() => onChange({ page: page - 1 })}
-              className="px-3 py-1 rounded border disabled:opacity-40">
-              Trước
-            </button>
-            <span>
-              {page} / {totalPages}
-            </span>
-            <button
-              disabled={page >= totalPages}
-              onClick={() => onChange({ page: page + 1 })}
-              className="px-3 py-1 rounded border disabled:opacity-40">
-              Sau
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={pageSize}
+        unit={library ? "mẫu" : "báo giá"}
+        onPageChange={(next) => onChange({ page: next })}
+        onLimitChange={(next) => onChange({ pageSize: next, page: 1 })}
+      />
 
       {previewId && preview && preview.id === previewId && (
         <QuotePreviewModal quote={preview} onClose={() => setPreviewId(null)} />

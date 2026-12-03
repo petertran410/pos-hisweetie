@@ -11,7 +11,6 @@ import {
   StatusPill,
   TabEmpty,
   TabLoading,
-  TabPagination,
   TabTable,
   Td,
   Th,
@@ -19,6 +18,7 @@ import {
 } from "./CustomerTabUI";
 import { useMemo, useState } from "react";
 import { DocumentPreviewModal } from "../shared/DocumentPreviewModal";
+import { TablePagination, paginate } from "../shared/TablePagination";
 
 interface CustomerInvoicesTabProps {
   customerId: number;
@@ -195,8 +195,11 @@ export function CustomerInvoicesTab({ customerId }: CustomerInvoicesTabProps) {
     return items;
   }, [invoicesData, returnsData]);
 
-  const totalPages = Math.ceil(timeline.length / limit);
-  const paginatedItems = timeline.slice((page - 1) * limit, page * limit);
+  const {
+    pageItems: paginatedItems,
+    total,
+    page: current,
+  } = paginate(timeline, page, limit);
 
   if (isLoading) return <TabLoading />;
 
@@ -214,12 +217,13 @@ export function CustomerInvoicesTab({ customerId }: CustomerInvoicesTabProps) {
     <>
       <TabTable
         footer={
-          <TabPagination
-            page={page}
-            totalPages={totalPages}
-            total={timeline.length}
+          <TablePagination
+            hideOnSinglePage
+            page={current}
+            total={total}
+            limit={limit}
             unit="bản ghi"
-            onChange={setPage}
+            onPageChange={setPage}
           />
         }>
         <thead>

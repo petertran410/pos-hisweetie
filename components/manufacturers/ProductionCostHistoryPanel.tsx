@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronLeft,
-  ChevronRight,
   Check,
   ChartNoAxesCombined,
   Table2,
@@ -26,6 +24,7 @@ import {
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { BatchCostApplyModal } from "@/components/productions/BatchCostApplyModal";
 import { ProductPicker } from "./ProductionPickers";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 const money = (value: number | null) =>
   value == null
@@ -39,6 +38,7 @@ const field =
 const iconButton =
   "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded border text-gray-600 hover:bg-gray-50 disabled:opacity-40";
 const td = "whitespace-nowrap px-3 py-2.5 align-top";
+const PAGE_SIZE = 20;
 
 function CostTooltip({
   active,
@@ -99,7 +99,7 @@ export function ProductionCostHistoryPanel({
     toDate: toDate ? new Date(`${toDate}T23:59:59.999`).toISOString() : undefined,
     variantKey: variantKey || undefined,
     page,
-    pageSize: 20,
+    pageSize: PAGE_SIZE,
   };
   const history = useQuery({
     queryKey: ["production-cost-history", mode, params],
@@ -362,36 +362,21 @@ export function ProductionCostHistoryPanel({
               </tbody>
             </table>
           </div>
-          <footer className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t px-4 py-2 text-xs text-gray-600">
-            <span>
-              {history.data.total.toLocaleString("vi-VN")} đợt · Đơn giá VND
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                title="Trang trước"
-                aria-label="Trang trước"
-                className={iconButton}
-                disabled={page <= 1}
-                onClick={() =>
-                  setPagination({ key: filterKey, page: page - 1 })
+          <footer className="flex shrink-0 items-center gap-3 border-t px-4 text-xs text-gray-500">
+            <span className="shrink-0">Đơn giá VND</span>
+            <div className="min-w-0 flex-1">
+              <TablePagination
+                size="sm"
+                framed={false}
+                hideOnSinglePage={false}
+                page={page}
+                total={history.data.total}
+                limit={PAGE_SIZE}
+                unit="đợt"
+                onPageChange={(next) =>
+                  setPagination({ key: filterKey, page: next })
                 }
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <span>
-                Trang {page} / {Math.max(1, Math.ceil(history.data.total / 20))}
-              </span>
-              <button
-                title="Trang sau"
-                aria-label="Trang sau"
-                className={iconButton}
-                disabled={page * 20 >= history.data.total}
-                onClick={() =>
-                  setPagination({ key: filterKey, page: page + 1 })
-                }
-              >
-                <ChevronRight size={16} />
-              </button>
+              />
             </div>
           </footer>
         </>

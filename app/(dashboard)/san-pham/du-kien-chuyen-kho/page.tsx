@@ -6,7 +6,7 @@ import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuar
 import { TransferPlanningSidebar } from "@/components/transfer-planning/TransferPlanningSidebar";
 import { TransferPlanningToolbar } from "@/components/transfer-planning/TransferPlanningToolbar";
 import { TransferPlanningTable } from "@/components/transfer-planning/TransferPlanningTable";
-import { TransferPlanningPagination } from "@/components/transfer-planning/TransferPlanningPagination";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { TransferPlanningDetailPanel } from "@/components/transfer-planning/TransferPlanningDetailPanel";
 import {
   TransferDrilldownModal,
@@ -15,6 +15,7 @@ import {
 import { AddToTransferModal } from "@/components/transfer-planning/AddToTransferModal";
 import { buildTransferPlanningColumns } from "@/components/transfer-planning/columns";
 import { useColumnVisibility } from "@/lib/hooks/useColumnVisibility";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useTransferPlanning,
   transferPlanningApi,
@@ -36,7 +37,6 @@ const DEFAULT_FILTERS: TransferPlanningFilters = {
   middleNames: ["Nhập khẩu chính ngạch"],
   excludeTradeMarkIds: [17],
   page: 1,
-  limit: 25,
   sortBy: "suggestedQuantity",
   sortDirection: "desc",
 };
@@ -45,6 +45,8 @@ export default function TransferPlanningPage() {
   // ── Filters state ──
   const [filters, setFilters] =
     useState<TransferPlanningFilters>(DEFAULT_FILTERS);
+  // Số dòng/trang nhớ riêng, không bị "Đặt lại bộ lọc" xóa.
+  const [limit, setLimit] = usePageSize("transferPlanningPageSize");
 
   const [selectedItemId, setSelectedItemId] = useState<number | null>(null);
   const [drilldownItem, setDrilldownItem] = useState<{
@@ -69,28 +71,15 @@ export default function TransferPlanningPage() {
     buildTransferPlanningColumns()
   );
 
-  // Backend chưa hỗ trợ availabilityFilter nên chỉ dùng filter này phía client.
-  const backendFilters = useMemo(() => {
-    const next = { ...filters };
-    delete next.availabilityFilter;
-    return next;
-  }, [filters]);
+  // Mọi bộ lọc (kể cả availabilityFilter) chạy ở backend trước khi đếm và
+  // phân trang, nên total và số trang luôn phủ toàn bộ dòng khớp.
+  const queryFilters = useMemo(() => ({ ...filters, limit }), [filters, limit]);
 
   // ── Data Query ──
   const { data, isLoading, isError, refetch } =
-    useTransferPlanning(backendFilters);
+    useTransferPlanning(queryFilters);
 
-  // Backend chưa hỗ trợ availabilityFilter → client-side filter sau khi có data
-  const items = useMemo(() => {
-    const raw = data?.data ?? [];
-    if (!filters.availabilityFilter) return raw;
-    const key = filters.availabilityFilter;
-    return raw.filter((item) =>
-      key === "under"
-        ? item.stockHN < item.computed.suggestedQuantity
-        : item.stockHN >= item.computed.suggestedQuantity
-    );
-  }, [data, filters.availabilityFilter]);
+  const items = useMemo(() => data?.data ?? [], [data]);
 
   // Side panel dùng CHÍNH object item từ dữ liệu bảng (cùng nguồn backend live)
   // để đảm bảo 100% đồng nhất với cột hiển thị, tránh lệch do dữ liệu tĩnh cũ.
@@ -98,7 +87,7 @@ export default function TransferPlanningPage() {
     () => items.find((i) => i.id === selectedItemId) ?? null,
     [items, selectedItemId]
   );
-  const total = filters.availabilityFilter ? items.length : (data?.total ?? 0);
+  const total = data?.total ?? 0;
   const summary = data?.summary;
 
   const handleFiltersChange = useCallback(
@@ -229,12 +218,16 @@ export default function TransferPlanningPage() {
           />
 
           {/* Pagination Footer */}
-          <TransferPlanningPagination
+          <TablePagination
             page={filters.page || 1}
-            limit={filters.limit || 25}
             total={total}
+            limit={limit}
+            unit="SKU"
             onPageChange={(page) => handleFiltersChange({ page })}
-            onLimitChange={(limit) => handleFiltersChange({ limit })}
+            onLimitChange={(next) => {
+              setLimit(next);
+              handleFiltersChange({ page: 1 });
+            }}
           />
         </main>
 

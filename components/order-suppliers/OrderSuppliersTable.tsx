@@ -17,8 +17,6 @@ import { OrderSupplierDetailRow } from "./OrderSupplierDetailRow";
 import {
   Plus,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Loader2,
 } from "lucide-react";
@@ -28,6 +26,8 @@ import { PermissionGate } from "../permissions/PermissionGate";
 import { useAuthStore } from "@/lib/store/auth";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -338,7 +338,7 @@ export function OrderSuppliersTable({
   const [search, setSearch] = useState(filters.search || "");
   const [debouncedSearch, setDebouncedSearch] = useState(filters.search || "");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("orderSuppliersPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
 
   // Debounce search 300ms
@@ -416,7 +416,6 @@ export function OrderSuppliersTable({
 
   const orderSuppliers = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const colSpan = visibleColumns.length + 2; // checkbox + chevron
 
@@ -662,66 +661,17 @@ export function OrderSuppliersTable({
           </table>
         </div>
 
-        {/* ── Pagination ── */}
-        <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Hiển thị</span>
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-              {[10, 15, 20, 50].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-gray-500">/ trang</span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              const p = Math.min(
-                Math.max(page - 2 + i, i + 1),
-                totalPages - (Math.min(5, totalPages) - 1 - i)
-              );
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={`w-7 h-7 text-xs rounded border font-medium transition-colors ${
-                    p === page
-                      ? "bg-brand text-white border-brand"
-                      : "hover:bg-gray-50 text-gray-600 border-gray-200"
-                  }`}>
-                  {p}
-                </button>
-              );
-            })}
-
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <span className="text-xs text-gray-400">
-            Trang {page}/{totalPages}
-            {total > 0 ? ` · ${formatNumber(total)} phiếu` : ""}
-          </span>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="phiếu"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
     </PermissionGate>
   );

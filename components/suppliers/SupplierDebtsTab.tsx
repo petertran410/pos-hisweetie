@@ -14,6 +14,7 @@ import { PayablePaymentModal } from "../manufacturers/PayablePaymentModal";
 import { manufacturersApi } from "@/lib/api/manufacturers";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { CodeLink } from "../shared/CodeLink";
+import { TablePagination, paginate } from "../shared/TablePagination";
 import { PermissionGate } from "../permissions/PermissionGate";
 import {
   ExportDebtModal,
@@ -46,8 +47,11 @@ export function SupplierDebtsTab({
   // Giá vốn nguyên liệu đang ở nhà máy (phiếu Gửi sản xuất "Đã gửi") —
   // theo dõi riêng, KHÔNG nằm trong nợ cần trả.
   const heldMaterialValue = Number(data?.heldMaterialValue ?? 0);
-  const totalPages = Math.ceil(timeline.length / limit);
-  const paginatedTimeline = timeline.slice((page - 1) * limit, page * limit);
+  const {
+    pageItems: paginatedTimeline,
+    total: timelineTotal,
+    page: currentPage,
+  } = paginate(timeline, page, limit);
 
   const handleExportDebt = async (opts: ExportDebtOptions) => {
     const { preset, fromDate, toDate, ...rest } = opts;
@@ -278,37 +282,15 @@ export function SupplierDebtsTab({
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <div className="flex items-center justify-center gap-2 mt-4">
-          <button
-            onClick={() => setPage(1)}
-            disabled={page === 1}
-            className="px-3 py-1 border rounded text-md disabled:opacity-50">
-            «
-          </button>
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page === 1}
-            className="px-3 py-1 border rounded text-md disabled:opacity-50">
-            ‹
-          </button>
-          <span className="text-md text-gray-600">
-            {page} / {totalPages}
-          </span>
-          <button
-            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            disabled={page === totalPages}
-            className="px-3 py-1 border rounded text-md disabled:opacity-50">
-            ›
-          </button>
-          <button
-            onClick={() => setPage(totalPages)}
-            disabled={page === totalPages}
-            className="px-3 py-1 border rounded text-md disabled:opacity-50">
-            »
-          </button>
-        </div>
-      )}
+      <TablePagination
+        hideOnSinglePage
+        page={currentPage}
+        total={timelineTotal}
+        limit={limit}
+        unit="giao dịch"
+        onPageChange={setPage}
+        framed={false}
+      />
 
       {showPaymentModal && (
         <PayablePaymentModal

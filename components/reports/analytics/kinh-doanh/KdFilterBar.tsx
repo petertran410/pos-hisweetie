@@ -5,7 +5,14 @@ import {
   FilterMultiSelect,
   FilterSearchableSelect,
 } from "@/components/ui/filters";
-import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
+import {
+  MAIN_PRODUCT_TYPES,
+  OTHER_TEAM_ID,
+  OTHER_TEAM_LABEL,
+  SALE_CHANNEL_OPTIONS,
+  type AnalyticsMetric,
+  type SaleChannel,
+} from "@/lib/api/analytics-reports";
 import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
 import { useAnalyticsFilterOptions } from "@/lib/hooks/useAnalyticsReports";
 import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
@@ -32,7 +39,10 @@ export type KdFilterKey =
   | "product"
   | "parent"
   | "region"
-  | "specialGroup";
+  | "specialGroup"
+  /** Phạm vi sổ bán hàng: loại hàng (chọn nhiều) + bỏ / gồm nội bộ. */
+  | "scope"
+  | "channel";
 
 interface Props {
   filters: KdFilters;
@@ -40,10 +50,16 @@ interface Props {
   show: KdFilterKey[];
   /** Ghi chú nhỏ bên phải (vd phạm vi áp dụng của bộ lọc). */
   note?: string;
+  /** Thay danh sách chỉ số (vd thêm Lợi nhuận / Biên LN khi có quyền Quản trị). */
+  metrics?: { key: string; label: string }[];
+  /** Chỉ số đang chọn khi trang giữ riêng (vd Lợi nhuận — KdFilters chỉ có chỉ số bán hàng). */
+  metric?: string;
+  onMetricChange?: (key: string) => void;
 }
 
 /** Slicer lấy danh sách từ /kinh-doanh/options (các slicer khác dùng filter-options chung). */
 const KD_OPTION_KEYS: KdFilterKey[] = [
+  "scope",
   "customerType",
   "specialGroup",
   "parent",
@@ -54,7 +70,15 @@ const KD_OPTION_KEYS: KdFilterKey[] = [
 ];
 
 /** Thanh lọc các trang Kinh Doanh (thay slicer Power BI). */
-export function KdFilterBar({ filters, onChange, show, note }: Props) {
+export function KdFilterBar({
+  filters,
+  onChange,
+  show,
+  note,
+  metrics,
+  metric,
+  onMetricChange,
+}: Props) {
   const on = (k: KdFilterKey) => show.includes(k);
   const { data: base } = useAnalyticsFilterOptions();
   // Chỉ tải danh sách Kinh Doanh khi trang có slicer cần tới (vd. Đối Thủ chỉ lọc tháng).
@@ -67,7 +91,10 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
 
   const hasExtra =
     !!filters.months?.length ||
-    !!filters.saleTeamId ||
+    filters.saleTeamId !== undefined ||
+    !!filters.productTypes?.length ||
+    filters.excludeInternal === false ||
+    !!filters.channel ||
     !!filters.customerGroupId ||
     !!filters.customerType ||
     !!filters.productGroup ||
@@ -90,13 +117,29 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
       key: "saleTeam",
       el: (
         <FilterSearchableSelect
-          options={(base?.saleTeams ?? []).map((t) => ({
-            value: String(t.id),
-            label: t.name,
-          }))}
+          options={[
+            ...(base?.saleTeams ?? []).map((t) => ({
+              value: String(t.id),
+              label: t.name,
+            })),
+            { value: String(OTHER_TEAM_ID), label: OTHER_TEAM_LABEL },
+          ]}
           value={str(filters.saleTeamId)}
-          onChange={(v) => set({ saleTeamId: v ? Number(v) : undefined })}
+          onChange={(v) =>
+            set({ saleTeamId: v === "" ? undefined : Number(v) })
+          }
           placeholder="Nhóm bán: Tất cả"
+        />
+      ),
+    },
+    {
+      key: "channel",
+      el: (
+        <FilterSearchableSelect
+          options={SALE_CHANNEL_OPTIONS}
+          value={str(filters.channel)}
+          onChange={(v) => set({ channel: (v || undefined) as SaleChannel })}
+          placeholder="Kênh bán: Tất cả"
         />
       ),
     },
@@ -254,16 +297,71 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
         )}
         {on("metric") && (
           <div className="dt-seg">
-            {METRIC_OPTIONS.map((o) => (
+            {(metrics ?? METRIC_OPTIONS).map((o) => (
               <button
                 key={o.key}
                 type="button"
-                data-on={(filters.metric ?? "amount") === o.key}
-                onClick={() => set({ metric: o.key as AnalyticsMetric })}>
+                data-on={(metric ?? filters.metric ?? "amount") === o.key}
+                onClick={() =>
+                  onMetricChange
+                    ? onMetricChange(o.key)
+                    : set({ metric: o.key as AnalyticsMetric })
+                }>
                 {o.label}
               </button>
             ))}
           </div>
+        )}
+        {on("scope") && (
+          <>
+            <div className="w-56">
+              <FilterMultiSelect
+                options={strOpts(kd?.productTypes)}
+                values={filters.productTypes ?? []}
+                onChange={(vals) =>
+                  set({ productTypes: vals.length ? vals : undefined })
+                }
+                placeholder="Phạm vi loại hàng: Tất cả"
+                multiLabel={(n) => `${n} loại hàng`}
+              />
+            </div>
+            <div className="dt-seg dt-seg-sm">
+              <button
+                type="button"
+                title="Chỉ tính Hàng OEM, Hàng thương hiệu, Hàng thương mại"
+                data-on={
+                  (filters.productTypes ?? []).length ===
+                    MAIN_PRODUCT_TYPES.length &&
+                  MAIN_PRODUCT_TYPES.every((t) =>
+                    (filters.productTypes ?? []).includes(t),
+                  )
+                }
+                onClick={() => set({ productTypes: [...MAIN_PRODUCT_TYPES] })}>
+                Hàng chính
+              </button>
+              <button
+                type="button"
+                data-on={!filters.productTypes?.length}
+                onClick={() => set({ productTypes: undefined })}>
+                Mọi loại hàng
+              </button>
+            </div>
+            <div className="dt-seg dt-seg-sm">
+              <button
+                type="button"
+                title="Bỏ khách / nhân viên trong Cấu hình › Loại trừ nội bộ"
+                data-on={filters.excludeInternal !== false}
+                onClick={() => set({ excludeInternal: undefined })}>
+                Bỏ nội bộ
+              </button>
+              <button
+                type="button"
+                data-on={filters.excludeInternal === false}
+                onClick={() => set({ excludeInternal: false })}>
+                Gồm nội bộ
+              </button>
+            </div>
+          </>
         )}
         <div className="flex-1" />
         {note && (

@@ -17,6 +17,7 @@ import {
 } from "@/lib/api/reports";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 interface Props {
   filters: SaleReportFilters;
@@ -368,7 +369,12 @@ function SaleProfitInvoiceDrilldown({
   override: Partial<SaleReportFilters>;
   onBack: () => void;
 }) {
-  const [page, setPage] = useState(1);
+  // Đổi bộ lọc ở sidebar thì về trang 1.
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) =>
+    setPageState({ key: filterKey, page: next });
   const limit = 20;
 
   const { data, isLoading, isError, refetch } = useSaleProfitInvoices({
@@ -380,7 +386,6 @@ function SaleProfitInvoiceDrilldown({
 
   const rows = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
   const summary = data?.summary;
 
   return (
@@ -493,27 +498,14 @@ function SaleProfitInvoiceDrilldown({
       </div>
 
       {/* Pagination */}
-      {totalPages > 1 && (
-        <div className="border-t px-4 py-2 flex items-center justify-between shrink-0">
-          <span className="text-sm text-gray-500">
-            Trang {page}/{totalPages}
-          </span>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              ‹
-            </button>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page === totalPages}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              ›
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="hóa đơn"
+        onPageChange={setPage}
+        hideOnSinglePage
+      />
     </div>
   );
 }

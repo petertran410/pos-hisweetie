@@ -12,13 +12,12 @@ import {
   Calendar,
   Clock,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { useBranchStore } from "@/lib/store/branch";
 import { useCustomer } from "@/lib/hooks/useCustomers";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
 import { createPortal } from "react-dom";
+import { TablePagination, paginate } from "../shared/TablePagination";
 
 interface CustomerPaymentModalProps {
   customerId: number;
@@ -243,11 +242,11 @@ export function CustomerPaymentModal({
     }
   }, [unpaidInvoices, availableCredit]);
 
-  const totalPages = Math.ceil(unpaidInvoices.length / pageSize);
-  const paginatedInvoices = unpaidInvoices.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
-  );
+  const {
+    pageItems: paginatedInvoices,
+    total: invoiceTotal,
+    page: invoicePage,
+  } = paginate(unpaidInvoices, currentPage, pageSize);
 
   const handleDateSelect = (date: Date) => {
     const newDateTime = new Date(transDateTime);
@@ -977,33 +976,14 @@ export function CustomerPaymentModal({
                   )}
                 </tbody>
               </table>
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-                  <div className="text-sm text-gray-600">
-                    Hiển thị {paginatedInvoices.length} /{" "}
-                    {unpaidInvoices.length} hóa đơn (Trang {currentPage} /{" "}
-                    {totalPages})
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                      className="px-3 py-1 border rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
-                      <ChevronLeft className="w-4 h-4" />
-                      Trước
-                    </button>
-                    <button
-                      onClick={() =>
-                        setCurrentPage((p) => Math.min(totalPages, p + 1))
-                      }
-                      disabled={currentPage === totalPages}
-                      className="px-3 py-1 border rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
-                      Sau
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <TablePagination
+                size="sm"
+                page={invoicePage}
+                total={invoiceTotal}
+                limit={pageSize}
+                unit="hóa đơn"
+                onPageChange={setCurrentPage}
+              />
             </div>
           )}
         </div>

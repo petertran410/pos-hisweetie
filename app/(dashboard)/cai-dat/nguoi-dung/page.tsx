@@ -6,10 +6,11 @@ import { UserFormModal } from "@/components/admin/UserFormModal";
 import { useAllUsers } from "@/lib/hooks/useUsers";
 import { Plus, Search } from "lucide-react";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 export default function UsersPage() {
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = usePageSize("usersPageSize");
   const [search, setSearch] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
@@ -54,7 +55,10 @@ export default function UsersPage() {
             type="text"
             placeholder="Tìm kiếm theo tên, email, số điện thoại..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             className="w-full pl-10 pr-4 py-2 border rounded-lg"
           />
         </div>
@@ -68,7 +72,10 @@ export default function UsersPage() {
           page={page}
           limit={limit}
           onPageChange={setPage}
-          onLimitChange={setLimit}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
           onEdit={handleEdit}
         />
       </div>

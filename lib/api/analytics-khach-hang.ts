@@ -1,10 +1,8 @@
 import { apiClient } from "@/lib/config/api";
 import type {
-  AnalyticsAxis,
   AnalyticsMetric,
   CardValue,
   MetricRow,
-  MetricValues,
 } from "@/lib/api/analytics-reports";
 
 // Báo cáo Phân tích › Khách Hàng (thay report Power BI "Báo Cáo Khách Hàng").
@@ -47,39 +45,6 @@ export interface KhFilterOptions {
 
 // ── Tất Cả ──────────────────────────────────────────────────────────────────
 export type KhMonthRow = MetricRow & { m: number };
-
-export interface KhOverview {
-  period: KhPeriod | null;
-  compareLabel: string | null;
-  compareRange?: { from: string; to: string };
-  productFilter: boolean;
-  axis: AnalyticsAxis;
-  updatedAt: string;
-  cards: {
-    revenue: CardValue;
-    newCustomers: CardValue;
-    revenueNew: CardValue;
-    keyPerSale: CardValue;
-    vip: CardValue;
-    activeCustomers: CardValue;
-    aov: CardValue;
-    arpc: CardValue;
-  } | null;
-  charts: {
-    trend: {
-      key: string;
-      label: string;
-      current: MetricRow;
-      previous: MetricRow;
-    }[];
-    byMonthProductType: KhMonthRow[];
-    byMonthCustomerType: KhMonthRow[];
-    byRegion: MetricRow[];
-    byCategory: MetricRow[];
-    byProvince: MetricRow[];
-    topParents: Record<AnalyticsMetric, { name: string; value: number }[]>;
-  } | null;
-}
 
 // ── VIP / Key Persale ───────────────────────────────────────────────────────
 export interface KhWeekCell {
@@ -180,6 +145,13 @@ export interface KhNewCustomers {
     revenueNew: number;
     activeCustomers: number;
   }[];
+  /** Khách cha mua trong tháng: mới / quay lại (có mua tháng trước) / tái kích hoạt. */
+  byMonthStatus?: {
+    m: number;
+    newCustomers: number;
+    repeat: number;
+    reacquired: number;
+  }[];
   list: {
     parentName: string | null;
     firstDate: string | null;
@@ -191,53 +163,7 @@ export interface KhNewCustomers {
 }
 
 // ── Churn Customer ──────────────────────────────────────────────────────────
-export interface KhChurn {
-  period: KhPeriod | null;
-  today: string;
-  productFilter: boolean;
-  updatedAt: string;
-  bySalePic: { key: string | null; value: number }[];
-  totalCustomers: number;
-  /** Mã sản phẩm → tên (gửi 1 lần thay vì lặp ở mọi khách). */
-  productNames: Record<string, string>;
-  rows: {
-    name: string;
-    lastOrder: string;
-    churnDay: number;
-    value: MetricValues;
-    /** [mã, doanh số, hoá đơn, khách, sản lượng] */
-    products: [string, number, number, number, number][];
-  }[];
-}
-
 // ── Demand ──────────────────────────────────────────────────────────────────
-export interface KhDemandCell {
-  demand: number;
-  actual: number;
-  diff: number;
-}
-export interface KhDemandFilters {
-  year: number;
-  months?: number[];
-  unit?: "base" | "bulk";
-  customerCode?: string;
-}
-export interface KhDemand {
-  year: number;
-  months: number[];
-  unit: "base" | "bulk";
-  subtitle: string;
-  updatedAt: string;
-  customers: { code: string; name: string }[];
-  rows: {
-    code: string;
-    name: string;
-    cells: Record<string, KhDemandCell | null>;
-    total: KhDemandCell;
-  }[];
-  total: { cells: Record<string, KhDemandCell | null>; total: KhDemandCell };
-}
-
 // ── Cấu hình ────────────────────────────────────────────────────────────────
 export type KhListKey =
   "key_persale" | "vip_layer2" | "demand_maycha" | "internal_customers";
@@ -269,14 +195,8 @@ const CFG = `${BASE}/config`;
 export const analyticsKhachHangApi = {
   getFilterOptions: (): Promise<KhFilterOptions> =>
     apiClient.get(`${BASE}/bo-loc`),
-  getOverview: (p: KhFilters & { axis?: AnalyticsAxis }): Promise<KhOverview> =>
-    apiClient.get(`${BASE}/tong-quan`, p),
   getNewCustomers: (p: KhFilters): Promise<KhNewCustomers> =>
     apiClient.get(`${BASE}/khach-moi`, p),
-  getChurn: (p: KhFilters): Promise<KhChurn> =>
-    apiClient.get(`${BASE}/khach-roi-bo`, p),
-  getDemand: (p: KhDemandFilters): Promise<KhDemand> =>
-    apiClient.get(`${BASE}/demand`, p),
 
   // Cấu hình
   listCustomerList: (listKey: KhListKey): Promise<KhCustomerListRow[]> =>

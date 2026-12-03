@@ -12,21 +12,23 @@ import {
   type ContractStatus,
 } from "@/lib/types/contract";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
+import { TablePagination } from "@/components/shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { ContractRowActions } from "./ContractRowActions";
 import { ContractCreateModal } from "./ContractCreateModal";
 
 export function ContractsTable() {
-  const [filters, setFilters] = useState<ContractFilters>({
+  const [pageSize, setPageSize] = usePageSize("contractsPageSize");
+  const [filters, setFilters] = useState<ContractFilters>(() => ({
     page: 1,
-    pageSize: 20,
-  });
+    pageSize,
+  }));
   const [searchInput, setSearchInput] = useState("");
   const [showCreate, setShowCreate] = useState(false);
 
   const { data, isLoading, isFetching, refetch } = useContracts(filters);
   const contracts = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.max(1, Math.ceil(total / (filters.pageSize || 20)));
 
   const handleStatusChange = (status: string) => {
     setFilters((f) => ({
@@ -167,33 +169,17 @@ export function ContractsTable() {
         </table>
       </div>
 
-      {/* Pagination */}
-      {total > 0 && (
-        <div className="flex items-center justify-between px-4 py-2 border-t bg-white text-sm">
-          <span className="text-gray-500">{total} hợp đồng</span>
-          <div className="flex items-center gap-2">
-            <button
-              disabled={(filters.page || 1) <= 1}
-              onClick={() =>
-                setFilters((f) => ({ ...f, page: (f.page || 1) - 1 }))
-              }
-              className="px-3 py-1 rounded border disabled:opacity-40">
-              Trước
-            </button>
-            <span>
-              {filters.page || 1} / {totalPages}
-            </span>
-            <button
-              disabled={(filters.page || 1) >= totalPages}
-              onClick={() =>
-                setFilters((f) => ({ ...f, page: (f.page || 1) + 1 }))
-              }
-              className="px-3 py-1 rounded border disabled:opacity-40">
-              Sau
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={filters.page || 1}
+        total={total}
+        limit={filters.pageSize || pageSize}
+        unit="hợp đồng"
+        onPageChange={(next) => setFilters((f) => ({ ...f, page: next }))}
+        onLimitChange={(next) => {
+          setPageSize(next);
+          setFilters((f) => ({ ...f, pageSize: next, page: 1 }));
+        }}
+      />
 
       <ContractCreateModal
         isOpen={showCreate}

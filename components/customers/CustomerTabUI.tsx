@@ -7,8 +7,6 @@ import type { ReactNode } from "react";
 import {
   Building2,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   User,
   type LucideIcon,
@@ -117,53 +115,6 @@ export function StatusPill({
       )}>
       {children}
     </span>
-  );
-}
-
-/** Thanh phân trang đặt dưới bảng. Ẩn khi chỉ có 1 trang. */
-export function TabPagination({
-  page,
-  totalPages,
-  total,
-  unit,
-  onChange,
-}: {
-  page: number;
-  totalPages: number;
-  total: number;
-  unit: string;
-  onChange: (page: number) => void;
-}) {
-  if (totalPages <= 1) return null;
-  const btn =
-    "inline-flex h-8 w-8 items-center justify-center rounded-lg border bg-white text-gray-600 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40";
-  return (
-    <div className="flex items-center justify-between gap-2 border-t bg-white px-4 py-2.5">
-      <span className="text-xs text-gray-500">
-        Tổng {total} {unit}
-      </span>
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onChange(Math.max(1, page - 1))}
-          disabled={page <= 1}
-          aria-label="Trang trước"
-          className={btn}>
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="min-w-[48px] text-center text-xs font-medium tabular-nums text-gray-700">
-          {page} / {totalPages}
-        </span>
-        <button
-          type="button"
-          onClick={() => onChange(Math.min(totalPages, page + 1))}
-          disabled={page >= totalPages}
-          aria-label="Trang sau"
-          className={btn}>
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
   );
 }
 

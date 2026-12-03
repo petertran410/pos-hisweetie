@@ -5,8 +5,9 @@ import {
   useProductConditionLogs,
   useProductConditionSummary,
 } from "@/lib/hooks/useProducts";
-import { Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { CodeLink } from "../shared/CodeLink";
+import { TablePagination } from "../shared/TablePagination";
 import { formatMonthYear } from "@/components/ui/DatePickerInput";
 
 interface Props {
@@ -75,7 +76,6 @@ export function ProductConditionTab({ productId, branchId }: Props) {
 
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / PAGE_SIZE) || 1;
   const isNearExpiry = bucket === "NEAR_EXPIRY";
 
   return (
@@ -207,33 +207,13 @@ export function ProductConditionTab({ productId, branchId }: Props) {
             </tbody>
           </table>
 
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-              <span className="text-xs text-gray-500">
-                {(currentPage - 1) * PAGE_SIZE + 1}–
-                {Math.min(currentPage * PAGE_SIZE, total)} / {total} dòng
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                  disabled={currentPage === 1}
-                  className="p-1 rounded hover:bg-gray-200 disabled:opacity-40">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="text-xs text-gray-600 px-2">
-                  {currentPage}/{totalPages}
-                </span>
-                <button
-                  onClick={() =>
-                    setCurrentPage((p) => Math.min(totalPages, p + 1))
-                  }
-                  disabled={currentPage === totalPages}
-                  className="p-1 rounded hover:bg-gray-200 disabled:opacity-40">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            </div>
-          )}
+          <TablePagination
+            hideOnSinglePage
+            page={currentPage}
+            total={total}
+            limit={PAGE_SIZE}
+            onPageChange={setCurrentPage}
+          />
         </div>
       )}
     </div>

@@ -30,45 +30,52 @@ export function useQtFilterOptions() {
   });
 }
 
-export function useQtOverview(filters: QtFilters) {
+/** enabled = false khi người xem không có quyền Quản trị (tránh gọi API bị chặn). */
+export function useQtOverview(filters: QtFilters, enabled = true) {
   const ready = useReady();
   return useAnalyticsQuery({
     queryKey: [...KEY, "tong-quan", filters],
     queryFn: () => analyticsQuanTriApi.getOverview(filters),
-    enabled: ready,
+    enabled: ready && enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
 
-export function useQtProfit(filters: QtFilters, view: QtProfitView) {
+export function useQtProfit(
+  filters: QtFilters,
+  view: QtProfitView,
+  enabled = true,
+) {
   const ready = useReady();
   return useAnalyticsQuery({
     queryKey: [...KEY, "loi-nhuan", view, filters],
     queryFn: () => analyticsQuanTriApi.getProfit({ ...filters, view }),
-    enabled: ready,
+    enabled: ready && enabled,
     placeholderData: (prev, q) => (q?.queryKey[4] === view ? prev : undefined),
     staleTime: 60_000,
   });
 }
 
-export function useQtCustomers(filters: QtFilters) {
+/** enabled = false khi người xem không có quyền Quản trị (tránh gọi API bị chặn). */
+export function useQtCustomers(filters: QtFilters, enabled = true) {
   const ready = useReady();
   return useAnalyticsQuery({
     queryKey: [...KEY, "khach-hang", filters],
     queryFn: () => analyticsQuanTriApi.getCustomers(filters),
-    enabled: ready,
+    enabled: ready && enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
 }
 
-export function useQtProducts(filters: QtFilters) {
+/** enabled = false khi người xem không có quyền Quản trị (tránh gọi API bị chặn). */
+export function useQtProducts(filters: QtFilters, enabled = true) {
   const ready = useReady();
   return useAnalyticsQuery({
     queryKey: [...KEY, "san-pham", filters],
     queryFn: () => analyticsQuanTriApi.getProducts(filters),
-    enabled: ready,
+    enabled: ready && enabled,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });

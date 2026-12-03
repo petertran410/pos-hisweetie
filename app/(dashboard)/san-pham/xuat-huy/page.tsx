@@ -9,6 +9,7 @@ import {
 } from "@/lib/hooks/useDestructions";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 export default function DestructionsPage() {
   const router = useRouter();
@@ -19,7 +20,7 @@ export default function DestructionsPage() {
     codeParam ? { search: codeParam } : {}
   );
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("destructionsPageSize");
   const [search, setSearch] = useState(codeParam ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(codeParam ?? "");
 
@@ -45,6 +46,12 @@ export default function DestructionsPage() {
   const handleFiltersChange = (newFilters: any) => {
     if (codeParam) return;
     setFilters(newFilters);
+    setPage(1);
+  };
+
+  const handleLimitChange = (next: number) => {
+    setLimit(next);
+    setPage(1);
   };
 
   const handleDelete = async (id: number) => {
@@ -69,7 +76,7 @@ export default function DestructionsPage() {
           page={page}
           limit={limit}
           onPageChange={setPage}
-          onLimitChange={setLimit}
+          onLimitChange={handleLimitChange}
           onEdit={(destruction) => {
             router.push(`/san-pham/xuat-huy/${destruction.id}`);
           }}

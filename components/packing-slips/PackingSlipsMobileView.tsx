@@ -12,6 +12,7 @@ import { formatCurrency } from "@/lib/utils";
 import { PackingDetailActions } from "./PackingDetailActions";
 import { PackingDetailContent } from "./PackingDetailContent";
 import { CashWarningBadge } from "./CashWarning";
+import { TablePagination } from "../shared/TablePagination";
 import {
   Search,
   Plus,
@@ -19,8 +20,6 @@ import {
   Calendar,
   X,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
   Check,
   Package,
   Snowflake,
@@ -722,7 +721,6 @@ export function PackingSlipsMobileView({
 
   const items = data?.data ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit);
 
   // Filter count: chỉ tính filters không phải branch của header
   const activeFilterCount =
@@ -865,28 +863,15 @@ export function PackingSlipsMobileView({
               />
             ))}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-3 py-4">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  <ChevronLeft className="w-4 h-4" />
-                  Trước
-                </button>
-                <span className="text-sm text-gray-500 font-medium">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  Sau
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+            <TablePagination
+              page={page}
+              total={total}
+              limit={limit}
+              unit="báo đơn"
+              onPageChange={setPage}
+              framed={false}
+              hideOnSinglePage
+            />
           </>
         )}
       </div>

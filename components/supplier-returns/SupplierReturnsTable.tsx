@@ -11,6 +11,8 @@ import type { SupplierReturn } from "@/lib/types/supplier-return";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -145,8 +147,12 @@ export function SupplierReturnsTable({
 }: Props) {
   const { selectedBranch } = useBranchStore();
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  // Trang gắn với bộ lọc sidebar: bộ lọc đổi thì về trang 1.
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({ key: filterKey, page: next });
+  const [limit, setLimit] = usePageSize("supplierReturnsPageSize");
 
   const { columns, visibleColumns, toggleColumn } =
     useColumnVisibility<SupplierReturn>(
@@ -196,7 +202,6 @@ export function SupplierReturnsTable({
 
   const items = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit);
 
   return (
     <PermissionGate resource="supplier_returns" action="view">
@@ -321,38 +326,17 @@ export function SupplierReturnsTable({
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="flex items-center justify-between px-4 py-3 border-t">
-          <div className="text-sm text-gray-600">Tổng: {total} bản ghi</div>
-          <div className="flex items-center gap-2">
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="px-2 py-1 border rounded text-sm">
-              <option value={15}>15</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-            </select>
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="px-3 py-1 border rounded text-sm disabled:opacity-50">
-              Trước
-            </button>
-            <span className="text-sm">
-              {page} / {totalPages || 1}
-            </span>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="px-3 py-1 border rounded text-sm disabled:opacity-50">
-              Sau
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="bản ghi"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
     </PermissionGate>
   );

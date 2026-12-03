@@ -20,6 +20,10 @@ import { useBranchStore } from "@/lib/store/branch";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { CodeLink } from "@/components/shared/CodeLink";
 import {
+  TablePagination,
+  paginate,
+} from "@/components/shared/TablePagination";
+import {
   SepayDebtViewModal,
   SepayDebtViewCustomer,
 } from "@/components/sepay/SepayDebtViewModal";
@@ -34,8 +38,6 @@ import {
   X,
   Check,
   UserPlus,
-  ChevronLeft,
-  ChevronRight,
   FileText,
   MoreHorizontal,
   Eye,
@@ -375,7 +377,6 @@ function OrderPickerModal({
   );
   const allOrders = data?.data || [];
   const total = data?.total || allOrders.length;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
   const orders = allOrders.slice((page - 1) * limit, page * limit);
 
   return (
@@ -480,31 +481,16 @@ function OrderPickerModal({
           )}
         </div>
 
-        <div className="px-5 py-3 border-t bg-gray-50 rounded-b-xl flex items-center justify-between text-xs">
-          <span className="text-gray-500">
-            Hiển thị {orders.length} đơn · Tổng{" "}
-            {Number(total).toLocaleString("vi-VN")} đơn
-            {total ? ` · Trang ${page}/${totalPages}` : ""}
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              disabled={page <= 1 || isFetching}
-              className="p-1.5 border rounded disabled:opacity-40 hover:bg-white">
-              <ChevronLeft className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setPage((current) => Math.min(totalPages, current + 1))
-              }
-              disabled={page >= totalPages || isFetching}
-              className="p-1.5 border rounded disabled:opacity-40 hover:bg-white">
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          size="sm"
+          page={page}
+          total={total}
+          limit={limit}
+          unit="đơn hàng"
+          onPageChange={setPage}
+          hideOnSinglePage={false}
+          loading={isFetching}
+        />
       </div>
     </div>
   );
@@ -548,17 +534,13 @@ function CustomerInvoiceAllocator({
   );
   const allocated = Number(row.amount) || 0;
 
-  // Phân trang hóa đơn: 10 dòng / trang.
+  // Phân trang hóa đơn: 6 dòng / trang (paginate tự kẹp trang khi danh sách co lại).
   const INV_PAGE_SIZE = 6;
   const [invPage, setInvPage] = useState(1);
-  const invTotalPages = Math.max(1, Math.ceil(invoices.length / INV_PAGE_SIZE));
-  // Kẹp lại trang hiện tại khi danh sách hóa đơn thay đổi.
-  useEffect(() => {
-    setInvPage((p) => Math.min(p, invTotalPages));
-  }, [invTotalPages]);
-  const pagedInvoices = invoices.slice(
-    (invPage - 1) * INV_PAGE_SIZE,
-    invPage * INV_PAGE_SIZE
+  const { pageItems: pagedInvoices, page: currentInvPage } = paginate(
+    invoices,
+    invPage,
+    INV_PAGE_SIZE
   );
 
   // Auto-rải tiền vào hóa đơn cũ nhất trước mỗi khi số tiền thu hoặc danh sách
@@ -698,31 +680,14 @@ function CustomerInvoiceAllocator({
               ))}
             </tbody>
           </table>
-          {invTotalPages > 1 && (
-            <div className="flex items-center justify-between px-2.5 py-2 border-t bg-gray-50 text-xs">
-              <span className="text-gray-500">
-                {invoices.length} hóa đơn • Trang {invPage}/{invTotalPages}
-              </span>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  onClick={() => setInvPage((p) => Math.max(1, p - 1))}
-                  disabled={invPage <= 1}
-                  className="p-1 border rounded disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white">
-                  <ChevronLeft className="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setInvPage((p) => Math.min(invTotalPages, p + 1))
-                  }
-                  disabled={invPage >= invTotalPages}
-                  className="p-1 border rounded disabled:opacity-40 disabled:cursor-not-allowed hover:bg-white">
-                  <ChevronRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
+          <TablePagination
+            size="sm"
+            page={currentInvPage}
+            total={invoices.length}
+            limit={INV_PAGE_SIZE}
+            unit="hóa đơn"
+            onPageChange={setInvPage}
+          />
         </div>
       )}
 

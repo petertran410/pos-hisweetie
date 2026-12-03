@@ -19,6 +19,7 @@ import { X, ChevronDown, Calendar, Clock } from "lucide-react";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
 import { useCollectionBranches } from "@/lib/hooks/useCashflowCollectionBranches";
 import { CreateCashFlowCollectionBranchModal } from "./CreateCashFlowCollectionBranchModal";
+import { TablePagination, paginate } from "../shared/TablePagination";
 import { invoicesApi } from "@/lib/api/invoices";
 import { cashflowsApi } from "@/lib/api/cashflows";
 import { purchaseOrdersApi } from "@/lib/api/purchase-orders";
@@ -268,11 +269,11 @@ export function CreateCashFlowModal({
           new Date(b.purchaseDate).getTime()
       );
   }, [unpaidInvoicesData, partnerType]);
-  const totalPages = Math.ceil(unpaidInvoices.length / pageSize);
-  const paginatedInvoices = unpaidInvoices.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
-  );
+  const {
+    pageItems: paginatedInvoices,
+    total: invoicesTotal,
+    page: invoicesPage,
+  } = paginate(unpaidInvoices, currentPage, pageSize);
   const customerDebt =
     partnerType === "C" && selectedPartner
       ? Number(freshCustomerData?.totalDebt ?? selectedPartner.totalDebt ?? 0)
@@ -295,11 +296,11 @@ export function CreateCashFlowModal({
           new Date(b.purchaseDate).getTime()
       );
   }, [poData, showCurrencyFields]);
-  const poTotalPages = Math.ceil(unpaidPurchaseOrders.length / pageSize);
-  const paginatedPOs = unpaidPurchaseOrders.slice(
-    (poCurrentPage - 1) * pageSize,
-    poCurrentPage * pageSize
-  );
+  const {
+    pageItems: paginatedPOs,
+    total: poTotal,
+    page: poPage,
+  } = paginate(unpaidPurchaseOrders, poCurrentPage, pageSize);
 
   // Credit NCC = phần chênh giữa tổng debtAmount các PN và supplierDebt thực tế
   // (đối xứng availableCredit của KH)
@@ -1567,35 +1568,14 @@ export function CreateCashFlowModal({
                             ))}
                           </tbody>
                         </table>
-                        {totalPages > 1 && (
-                          <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-                            <div className="text-sm text-gray-600">
-                              Hiển thị {paginatedInvoices.length} /{" "}
-                              {unpaidInvoices.length} hóa đơn (Trang{" "}
-                              {currentPage} / {totalPages})
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() =>
-                                  setCurrentPage((p) => Math.max(1, p - 1))
-                                }
-                                disabled={currentPage === 1}
-                                className="px-3 py-1 border rounded text-sm hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">
-                                Trước
-                              </button>
-                              <button
-                                onClick={() =>
-                                  setCurrentPage((p) =>
-                                    Math.min(totalPages, p + 1)
-                                  )
-                                }
-                                disabled={currentPage === totalPages}
-                                className="px-3 py-1 border rounded text-sm hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">
-                                Sau
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                        <TablePagination
+                          size="sm"
+                          page={invoicesPage}
+                          total={invoicesTotal}
+                          limit={pageSize}
+                          unit="hóa đơn"
+                          onPageChange={setCurrentPage}
+                        />
                       </div>
                     )}
 
@@ -1796,35 +1776,14 @@ export function CreateCashFlowModal({
                             })}
                           </tbody>
                         </table>
-                        {poTotalPages > 1 && (
-                          <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-                            <div className="text-sm text-gray-600">
-                              Hiển thị {paginatedPOs.length} /{" "}
-                              {unpaidPurchaseOrders.length} phiếu nhập (Trang{" "}
-                              {poCurrentPage} / {poTotalPages})
-                            </div>
-                            <div className="flex items-center gap-2">
-                              <button
-                                onClick={() =>
-                                  setPoCurrentPage((p) => Math.max(1, p - 1))
-                                }
-                                disabled={poCurrentPage === 1}
-                                className="px-3 py-1 border rounded text-sm hover:bg-gray-100 disabled:opacity-50">
-                                Trước
-                              </button>
-                              <button
-                                onClick={() =>
-                                  setPoCurrentPage((p) =>
-                                    Math.min(poTotalPages, p + 1)
-                                  )
-                                }
-                                disabled={poCurrentPage === poTotalPages}
-                                className="px-3 py-1 border rounded text-sm hover:bg-gray-100 disabled:opacity-50">
-                                Sau
-                              </button>
-                            </div>
-                          </div>
-                        )}
+                        <TablePagination
+                          size="sm"
+                          page={poPage}
+                          total={poTotal}
+                          limit={pageSize}
+                          unit="phiếu nhập"
+                          onPageChange={setPoCurrentPage}
+                        />
                       </div>
                     )}
 

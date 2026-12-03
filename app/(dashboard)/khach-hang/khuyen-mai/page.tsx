@@ -12,6 +12,8 @@ import {
 import { Promotion, PROMOTION_TYPE_LABELS } from "@/lib/types/promotion";
 import { PromotionsTable } from "@/components/promotions/PromotionsTable";
 import { PromotionForm } from "@/components/promotions/PromotionForm";
+import { TablePagination } from "@/components/shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 export default function PromotionsPage() {
   const searchParams = useSearchParams();
@@ -21,7 +23,7 @@ export default function PromotionsPage() {
   const [type, setType] = useState("");
   const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
-  const pageSize = 20;
+  const [pageSize, setPageSize] = usePageSize("promotionsPageSize");
 
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<Promotion | null>(null);
@@ -66,7 +68,6 @@ export default function PromotionsPage() {
 
   const promotions = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   const openCreate = () => {
     setEditing(null);
@@ -177,7 +178,7 @@ export default function PromotionsPage() {
         </div>
 
         <div
-          className="rounded-xl border bg-white"
+          className="overflow-hidden rounded-xl border bg-white"
           style={{ borderColor: "var(--dt-border)" }}>
           <PromotionsTable
             promotions={promotions}
@@ -185,27 +186,18 @@ export default function PromotionsPage() {
             onEdit={openEdit}
             initialExpandCode={codeParam || undefined}
           />
+          <TablePagination
+            page={page}
+            total={total}
+            limit={pageSize}
+            unit="chương trình"
+            onPageChange={setPage}
+            onLimitChange={(next) => {
+              setPageSize(next);
+              setPage(1);
+            }}
+          />
         </div>
-
-        {totalPages > 1 && (
-          <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-            <button
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="dt-btn-ghost rounded-lg px-3 py-1 disabled:opacity-40">
-              Trước
-            </button>
-            <span className="dt-mono">
-              {page} / {totalPages}
-            </span>
-            <button
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
-              className="dt-btn-ghost rounded-lg px-3 py-1 disabled:opacity-40">
-              Sau
-            </button>
-          </div>
-        )}
       </div>
 
       {showForm && (

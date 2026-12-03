@@ -8,14 +8,16 @@ import {
 } from "@/lib/hooks/useCashflows";
 import { ExternalLink, Loader2, Pencil, Printer } from "lucide-react";
 import { toast } from "sonner";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
 import { printEntity } from "@/lib/utils/print";
 import Swal from "sweetalert2";
 import { useAuthStore } from "@/lib/store/auth";
-import Link from "next/link";
 import { EditCashFlowModal } from "./EditCashFlowModal";
 import { CodeLink } from "../shared/CodeLink";
 import { useCan } from "@/lib/hooks/useCan";
+
+// Bố cục và class theo InvoiceDetailRow (khung viền brand, header + tab, lưới
+// thông tin 3 cột, bảng con, nút bo tròn ở chân).
 
 interface CashFlowDetailRowProps {
   cashFlowId: number;
@@ -58,6 +60,52 @@ const formatDateTime = (dateString: string) => {
   return new Date(dateString).toLocaleString("vi-VN");
 };
 
+const formatCNY = (value: number) => `${formatNumber(value, "en-US")} CNY`;
+
+// Class dùng chung cho các bảng con (giống bảng "Danh sách sản phẩm" ở hóa đơn)
+const SUB_TABLE_BOX = "border border-gray-200 rounded-lg overflow-hidden";
+const SUB_TH = "px-[10px] py-2 text-sm font-semibold text-gray-700";
+const SUB_TD = "px-[10px] py-2 text-sm text-gray-900";
+const SUB_TITLE = "text-sm font-semibold text-gray-700 mb-2";
+const BADGE = "px-2 py-0.5 rounded text-xs font-medium";
+const BTN_SECONDARY =
+  "px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed";
+
+// Mã chứng từ hiện khi bấm vào số tiền (mã TTHD / mã cấn trừ)
+function CodesTooltip({
+  id,
+  codes,
+  amount,
+  openId,
+  onToggle,
+}: {
+  id: string;
+  codes: string;
+  amount: number;
+  openId: string | null;
+  onToggle: (id: string | null) => void;
+}) {
+  return (
+    <div className="relative inline-block">
+      <span
+        className="cursor-pointer font-medium text-green-600 hover:underline decoration-dotted"
+        title={codes}
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle(openId === id ? null : id);
+        }}>
+        {formatCurrency(amount)}
+      </span>
+      {openId === id && (
+        <div className="absolute z-10 bottom-full right-0 mb-1 px-2.5 py-1.5 bg-gray-900 text-white text-xs rounded shadow-lg whitespace-nowrap">
+          {codes}
+          <div className="absolute top-full right-3 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent border-t-gray-900" />
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function CashFlowDetailRow({
   cashFlowId,
   colSpan,
@@ -72,11 +120,6 @@ export function CashFlowDetailRow({
     relatedPayments?.purchaseOrderPayments || [];
   const orderSupplierPayments: any[] =
     relatedPayments?.orderSupplierPayments || [];
-  const activeDebtOffsets = debtOffsets.filter((d: any) => d.status !== 5);
-  const debtOffsetTotal = activeDebtOffsets.reduce(
-    (sum: number, d: any) => sum + Number(d.refundAmount),
-    0
-  );
 
   const canUpdateCashFlow = useCan("cash_flows", "update");
   const canDeleteCashFlow = useCan("cash_flows", "delete");
@@ -154,6 +197,8 @@ export function CashFlowDetailRow({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const [visibleTooltipId, setVisibleTooltipId] = useState<string | null>(null);
 
+  // Khung chi tiết rộng đúng bằng vùng cuộn ngang và đứng yên khi cuộn (sticky),
+  // giống InvoiceDetailRow.
   useLayoutEffect(() => {
     const el = wrapperRef.current;
     if (!el) return;
@@ -175,14 +220,9 @@ export function CashFlowDetailRow({
       rafId = requestAnimationFrame(setWidth);
     };
     window.addEventListener("resize", onResize);
-    const onScroll = () => {
-      el.style.transform = `translateX(${scrollEl!.scrollLeft}px)`;
-    };
-    scrollEl.addEventListener("scroll", onScroll);
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener("resize", onResize);
-      scrollEl?.removeEventListener("scroll", onScroll);
     };
   }, [cashFlow]);
 
@@ -219,661 +259,459 @@ export function CashFlowDetailRow({
     }
   };
 
-  // Derived values
-  const partnerName =
-    cashFlow?.customer?.name ||
-    cashFlow?.supplier?.name ||
-    cashFlow?.partnerName ||
-    null;
-
-  const partnerCode =
-    cashFlow?.partnerType === "C" ? cashFlow?.customer?.code : null;
-
-  const isCancelled = cashFlow?.status === 2;
-
-  const isAdmin = user?.roles?.some(
-    (r: string) => r === "Admin" || r === "Super Admin"
-  );
-  const canCancel = !isCancelled && isAdmin;
-
   if (isLoading) {
     return (
-      <tr>
-        <td colSpan={colSpan} className="p-0">
-          <div className="flex items-center justify-center py-8">
-            <Loader2
-              className="w-5 h-5 animate-spin"
-              style={{ color: "var(--dt-text-muted)" }}
-            />
+      <tr className="bg-brand-soft">
+        <td colSpan={colSpan} className="px-6 py-8">
+          <div className="flex items-center justify-center gap-2">
+            <Loader2 className="w-5 h-5 animate-spin text-brand" />
+            <span className="text-gray-600">Đang tải thông tin phiếu...</span>
           </div>
         </td>
       </tr>
     );
   }
 
-  if (!cashFlow) return null;
+  if (!cashFlow) {
+    return (
+      <tr className="bg-red-50">
+        <td colSpan={colSpan} className="px-6 py-4 text-center text-red-600">
+          Không tìm thấy thông tin phiếu
+        </td>
+      </tr>
+    );
+  }
+
+  // Derived values
+  const partnerName =
+    cashFlow.customer?.name ||
+    cashFlow.supplier?.name ||
+    cashFlow.partnerName ||
+    null;
+  const partnerLink =
+    cashFlow.partnerType === "C" && cashFlow.customer?.code
+      ? { entity: "customer" as const, code: cashFlow.customer.code }
+      : cashFlow.partnerType === "S" && cashFlow.supplier?.code
+        ? { entity: "supplier" as const, code: cashFlow.supplier.code }
+        : null;
+
+  const isCancelled = cashFlow.status === 2;
+  const isAdmin = user?.roles?.some(
+    (r: string) => r === "Admin" || r === "Super Admin"
+  );
+  const canCancel = !isCancelled && isAdmin;
+  const isForeign = cashFlow.partnerType === "S" && cashFlow.currency === "CNY";
+
+  const phone =
+    cashFlow.customer?.contactNumber ||
+    cashFlow.supplier?.contactNumber ||
+    cashFlow.contactNumber;
+  const address = cashFlow.address
+    ? [
+        cashFlow.customer?.invoiceAddress,
+        cashFlow.customer?.invoiceCityName,
+        cashFlow.customer?.invoiceWardName,
+      ]
+        .filter(Boolean)
+        .join(" - ") || cashFlow.address
+    : null;
+
+  // Lưới thông tin 3 cột — chỉ thêm trường có dữ liệu
+  const infoItems: { label: string; value: React.ReactNode }[] = [
+    {
+      label: cashFlow.isReceipt ? "Người thu:" : "Người chi:",
+      value:
+        cashFlow.collectorName ||
+        cashFlow.collector?.name ||
+        cashFlow.creatorName ||
+        cashFlow.creator?.name ||
+        "-",
+    },
+    { label: "Thời gian:", value: formatDateTime(cashFlow.transDate) },
+    {
+      label: "Chi nhánh:",
+      value: cashFlow.branchName || cashFlow.branch?.name || "-",
+    },
+    {
+      label: "Loại phiếu:",
+      value: cashFlow.isReceipt ? "Phiếu thu" : "Phiếu chi",
+    },
+    {
+      label: "Số tiền:",
+      value: (
+        <>
+          <span
+            className={`font-semibold ${
+              cashFlow.isReceipt ? "text-green-600" : "text-red-600"
+            }`}>
+            {cashFlow.isReceipt ? "+" : "-"}
+            {formatCurrency(Number(cashFlow.amount))}
+          </span>
+          {isForeign && cashFlow.foreignAmount != null && (
+            <span className="ml-1 text-xs text-gray-500">
+              ({formatCNY(Number(cashFlow.foreignAmount))})
+            </span>
+          )}
+        </>
+      ),
+    },
+    {
+      label: cashFlow.isReceipt ? "Loại thu:" : "Loại chi:",
+      value: cashFlow.cashFlowGroupName || cashFlow.cashFlowGroup?.name || "-",
+    },
+    { label: "Phương thức:", value: getMethodText(cashFlow.method) },
+    ...(cashFlow.account
+      ? [
+          {
+            label: "Tài khoản ngân hàng:",
+            value: `${cashFlow.account.bankCode} - ${cashFlow.account.accountNumber}`,
+          },
+        ]
+      : []),
+    ...(cashFlow.sepayReferenceCode
+      ? [{ label: "Mã tham chiếu:", value: cashFlow.sepayReferenceCode }]
+      : []),
+    ...(isForeign
+      ? [
+          {
+            label: "Loại tiền tệ:",
+            value: "CNY (¥) — Nhà cung cấp nước ngoài",
+          },
+          {
+            label: "Tỉ giá VND/CNY (snapshot):",
+            value: formatNumber(Number(cashFlow.exchangeRate || 1), "en-US"),
+          },
+        ]
+      : []),
+    ...(isForeign && cashFlow.foreignAmount != null
+      ? [
+          {
+            label: "Số tiền ngoại tệ:",
+            value: formatCNY(Number(cashFlow.foreignAmount)),
+          },
+        ]
+      : []),
+    ...(partnerName
+      ? [
+          {
+            label: cashFlow.isReceipt ? "Đối tượng nộp:" : "Đối tượng nhận:",
+            value: partnerName,
+          },
+        ]
+      : []),
+    ...(phone ? [{ label: "Số điện thoại:", value: phone }] : []),
+    ...(address ? [{ label: "Địa chỉ:", value: address }] : []),
+  ];
 
   return (
     <>
-      <tr style={{ borderBottom: "2px solid var(--dt-primary)" }}>
+      <tr>
         <td
           colSpan={colSpan}
-          className="p-0"
-          style={{ background: "var(--dt-bg-soft)" }}>
-          <div ref={wrapperRef} className="overflow-hidden">
-            <div
-              className="bg-white border overflow-hidden"
-              style={{ borderColor: "var(--dt-border)" }}>
-              {/* ── Header ── */}
-              <div className="flex items-center justify-between px-6 pt-3">
-                <div className="flex items-center gap-2">
-                  <span className="text-lg font-bold">
-                    <CodeLink
-                      entity="cashflow"
-                      code={cashFlow.code}
-                      className="text-lg font-bold hover:underline"
-                    />
-                  </span>
-                  <span style={{ color: "var(--dt-text-muted)" }}>-</span>
-                  {/* Title + status */}
-                  <div className="flex items-center gap-2 flex-wrap">
-                    {partnerName ? (
-                      <>
-                        {partnerCode ? (
-                          <Link
-                            href={`/khach-hang?Code=${partnerCode}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-lg font-semibold hover:underline"
-                            style={{ color: "var(--dt-primary)" }}
-                            onClick={(e) => e.stopPropagation()}>
-                            {partnerName}
-                          </Link>
-                        ) : (
-                          <span
-                            className="text-lg font-semibold"
-                            style={{ color: "var(--dt-text)" }}>
-                            {partnerName}
-                          </span>
-                        )}
-                        {partnerCode && (
-                          <Link
-                            href={`/khach-hang?Code=${partnerCode}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="transition-colors"
-                            style={{ color: "var(--dt-text-muted)" }}
-                            onClick={(e) => e.stopPropagation()}>
-                            <ExternalLink className="w-4 h-4" />
-                          </Link>
-                        )}
-                      </>
-                    ) : (
-                      <span
-                        className="text-lg font-semibold"
-                        style={{ color: "var(--dt-text)" }}>
-                        Không xác định
+          className="border-b-2 border-l-2 border-r-2 border-brand p-0 bg-gray-50">
+          <div
+            ref={wrapperRef}
+            className="sticky left-0 bg-gray-50"
+            style={{ width: 0 }}>
+            <div className="bg-white border border-gray-200 overflow-hidden">
+              <div className="p-4">
+                {/* ── Header + tabs ── */}
+                <div className="border-b border-gray-200 mb-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-2">
+                      <span className="text-lg font-bold text-gray-900">
+                        <CodeLink
+                          entity="cashflow"
+                          code={cashFlow.code}
+                          className="text-lg font-bold text-brand hover:underline"
+                        />
                       </span>
-                    )}
-
-                    <span
-                      className={`ml-1 px-2 py-0.5 rounded text-xs font-medium ${getStatusColor(cashFlow.status)}`}>
-                      {getStatusText(cashFlow.status, cashFlow.isReceipt)}
+                      <span className="text-gray-400">-</span>
+                      {partnerName && partnerLink ? (
+                        <>
+                          <CodeLink
+                            entity={partnerLink.entity}
+                            code={partnerLink.code}
+                            label={partnerName}
+                            className="text-lg font-semibold text-brand hover:underline"
+                          />
+                          <CodeLink
+                            entity={partnerLink.entity}
+                            code={partnerLink.code}
+                            label={<ExternalLink className="w-4 h-4" />}
+                            className="text-gray-400 hover:text-brand transition-colors"
+                          />
+                        </>
+                      ) : (
+                        <span className="text-lg font-semibold text-gray-800">
+                          {partnerName || "Không xác định"}
+                        </span>
+                      )}
+                      <span
+                        className={`ml-2 ${BADGE} ${getStatusColor(cashFlow.status)}`}>
+                        {getStatusText(cashFlow.status, cashFlow.isReceipt)}
+                      </span>
+                    </div>
+                    <span className="text-sm text-gray-600 font-medium">
+                      {cashFlow.branchName || cashFlow.branch?.name || "-"}
                     </span>
+                  </div>
+
+                  <div className="flex gap-1">
+                    {[
+                      { key: "info", label: "Thông tin" },
+                      { key: "invoices", label: "Mã phiếu liên quan" },
+                    ].map((t) => (
+                      <button
+                        key={t.key}
+                        onClick={() =>
+                          setActiveTab(t.key as "info" | "invoices")
+                        }
+                        className={`px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+                          activeTab === t.key
+                            ? "border-brand text-brand"
+                            : "border-transparent text-gray-600 hover:text-gray-900"
+                        }`}>
+                        {t.label}
+                      </button>
+                    ))}
                   </div>
                 </div>
 
-                {/* Right: mã phiếu + chi nhánh */}
-                <span
-                  className="text-sm font-medium"
-                  style={{ color: "var(--dt-text-secondary)" }}>
-                  {cashFlow.branchName || cashFlow.branch?.name || "-"}
-                </span>
-              </div>
-
-              {/* ── Tabs ── */}
-              <div
-                className="flex gap-1 px-6 border-b"
-                style={{ borderColor: "var(--dt-border)" }}>
-                {[
-                  { key: "info", label: "Thông tin" },
-                  {
-                    key: "invoices",
-                    label: "Mã phiếu liên quan",
-                  },
-                ].map((t) => (
-                  <button
-                    key={t.key}
-                    onClick={() => setActiveTab(t.key as any)}
-                    className="px-4 py-2.5 text-sm font-medium border-b-2 transition-colors"
-                    style={
-                      activeTab === t.key
-                        ? {
-                            borderColor: "var(--dt-primary)",
-                            color: "var(--dt-primary)",
-                          }
-                        : {
-                            borderColor: "transparent",
-                            color: "var(--dt-text-muted)",
-                          }
-                    }>
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* ── Content ── */}
-              <div className="px-6 py-3 space-y-2">
-                {/* Tab: Thông tin */}
+                {/* ── Tab: Thông tin ── */}
                 {activeTab === "info" && (
-                  <>
-                    {/* Row 1: Người thu/chi | Thời gian | Chi nhánh | Loại phiếu */}
-                    <div className="grid grid-cols-4 gap-x-5">
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">
-                          {cashFlow.isReceipt ? "Người thu:" : "Người chi:"}
-                        </label>
-                        <span className="dt-field-value">
-                          {cashFlow.collectorName ||
-                            cashFlow.collector?.name ||
-                            cashFlow.creatorName ||
-                            cashFlow.creator?.name ||
-                            "-"}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">Thời gian:</label>
-                        <span className="dt-field-value">
-                          {formatDateTime(cashFlow.transDate)}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">Chi nhánh:</label>
-                        <span className="dt-field-value">
-                          {cashFlow.branchName || cashFlow.branch?.name || "-"}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">Loại phiếu:</label>
-                        <span className="dt-field-value">
-                          {cashFlow.isReceipt ? "Phiếu thu" : "Phiếu chi"}
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Row 2: Số tiền | Loại thu/chi | Phương thức | Tài khoản NH */}
-                    <div className="grid grid-cols-4 gap-x-5">
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">Số tiền:</label>
-                        <span className="dt-field-value">
-                          {cashFlow.isReceipt ? "+" : "-"}
-                          {formatCurrency(Number(cashFlow.amount))}
-                          {cashFlow.partnerType === "S" &&
-                            cashFlow.currency === "CNY" &&
-                            cashFlow.foreignAmount != null && (
-                              <span
-                                className="block text-xs font-normal"
-                                style={{ color: "var(--dt-text-muted)" }}>
-                                (
-                                {Number(cashFlow.foreignAmount).toLocaleString(
-                                  "vi-VN",
-                                  { maximumFractionDigits: 2 }
-                                )}{" "}
-                                CNY)
-                              </span>
-                            )}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">
-                          {cashFlow.isReceipt ? "Loại thu:" : "Loại chi:"}
-                        </label>
-                        <span className="dt-field-value">
-                          {cashFlow.cashFlowGroupName ||
-                            cashFlow.cashFlowGroup?.name ||
-                            "-"}
-                        </span>
-                      </div>
-                      <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                        <label className="dt-field-label">Phương thức:</label>
-                        <span className="dt-field-value">
-                          {getMethodText(cashFlow.method)}
-                        </span>
-                      </div>
-                      {cashFlow.account ? (
-                        <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                          <label className="dt-field-label">
-                            Tài khoản ngân hàng:
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-3 gap-x-8 pb-2">
+                      {infoItems.map((item) => (
+                        <div
+                          key={item.label}
+                          className="flex flex-col gap-2 mb-2 border-b pb-1">
+                          <label className="block text-sm text-gray-500">
+                            {item.label}
                           </label>
-                          <span className="dt-field-value">
-                            {cashFlow.account.bankCode} -{" "}
-                            {cashFlow.account.accountNumber}
+                          <span className="block text-sm text-gray-900">
+                            {item.value}
                           </span>
                         </div>
-                      ) : (
-                        <div />
-                      )}
+                      ))}
                     </div>
 
-                    {/* Mã tham chiếu Sepay (chỉ hiện khi có) */}
-                    {cashFlow.sepayReferenceCode && (
-                      <div className="grid grid-cols-4 gap-x-5">
-                        <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                          <label className="dt-field-label">
-                            Mã tham chiếu:
-                          </label>
-                          <span className="dt-field-value">
-                            {cashFlow.sepayReferenceCode}
-                          </span>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Thông tin ngoại tệ (chỉ phiếu chi NCC nước ngoài) */}
-                    {cashFlow.partnerType === "S" &&
-                      cashFlow.currency === "CNY" && (
-                        <div className="grid grid-cols-3 gap-5">
-                          <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                            <label className="dt-field-label">
-                              Loại tiền tệ:
-                            </label>
-                            <span className="dt-field-value">
-                              CNY (¥) — Nhà cung cấp nước ngoài
-                            </span>
-                          </div>
-                          <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                            <label className="dt-field-label">
-                              Tỉ giá VND/CNY (snapshot):
-                            </label>
-                            <span className="dt-field-value">
-                              {Number(
-                                cashFlow.exchangeRate || 1
-                              ).toLocaleString("en-US")}
-                            </span>
-                          </div>
-                          {cashFlow.foreignAmount != null && (
-                            <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                              <label className="dt-field-label">
-                                Số tiền ngoại tệ:
-                              </label>
-                              <span className="dt-field-value">
-                                {Number(cashFlow.foreignAmount).toLocaleString(
-                                  "vi-VN",
-                                  { maximumFractionDigits: 2 }
-                                )}{" "}
-                                CNY
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                      )}
-
-                    {/* Row 3: Đối tượng */}
-                    {partnerName && (
-                      <div className="grid grid-cols-4 gap-5">
-                        <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                          <label className="dt-field-label">
-                            {cashFlow.isReceipt
-                              ? "Đối tượng nộp:"
-                              : "Đối tượng nhận:"}
-                          </label>
-                          <span className="dt-field-value">{partnerName}</span>
-                        </div>
-                        {(cashFlow.customer?.contactNumber ||
-                          cashFlow.supplier?.contactNumber ||
-                          cashFlow.contactNumber) && (
-                          <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                            <label className="dt-field-label">
-                              Số điện thoại:
-                            </label>
-                            <span className="dt-field-value">
-                              {cashFlow.customer?.contactNumber ||
-                                cashFlow.supplier?.contactNumber ||
-                                cashFlow.contactNumber}
-                            </span>
-                          </div>
-                        )}
-                        {cashFlow.address && (
-                          <div className="flex flex-col gap-2 mb-2 dt-field-divider">
-                            <label className="dt-field-label">Địa chỉ:</label>
-                            <span className="dt-field-value">
-                              {cashFlow.customer?.invoiceAddress} -{" "}
-                              {cashFlow.customer?.invoiceCityName} -{" "}
-                              {cashFlow.customer?.invoiceWardName}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* Ghi chú */}
                     <div>
-                      <label className="dt-field-label">Ghi chú:</label>
-                      <div
-                        className="w-full px-3 py-2 lg:text-sm border rounded min-h-[60px]"
-                        style={{
-                          background: "var(--dt-bg-soft)",
-                          borderColor: "var(--dt-border)",
-                        }}>
-                        <p
-                          className="lg:text-sm"
-                          style={{ color: "var(--dt-text)" }}>
-                          {cashFlow.description || "Chưa có ghi chú"}
-                        </p>
+                      <label className="block text-sm text-gray-500 mb-1.5">
+                        Ghi chú:
+                      </label>
+                      <div className="w-full px-3 py-2 text-sm border border-gray-200 rounded bg-gray-50 min-h-[60px] text-gray-900 whitespace-pre-wrap">
+                        {cashFlow.description || (
+                          <span className="text-gray-400">Chưa có ghi chú</span>
+                        )}
                       </div>
                     </div>
-                  </>
+                  </div>
                 )}
 
+                {/* ── Tab: Mã phiếu liên quan ── */}
                 {activeTab === "invoices" && (
                   <div className="space-y-4">
                     {!hasInvoicePayments ? (
-                      <div
-                        className="flex items-center justify-center py-10 text-sm"
-                        style={{ color: "var(--dt-text-muted)" }}>
+                      <div className="py-10 text-center text-sm text-gray-400">
                         Không có hóa đơn hay đơn hàng liên quan
                       </div>
                     ) : (
                       <>
+                        {/* Hóa đơn liên quan (thanh toán + cấn trừ) */}
                         {mergedInvoices.length > 0 && (
-                          <div
-                            className="border rounded-xl overflow-hidden"
-                            style={{ borderColor: "var(--dt-border)" }}>
-                            <table className="w-full">
-                              <thead
-                                style={{
-                                  background: "var(--dt-bg-soft)",
-                                  borderBottom: "1px solid var(--dt-border)",
-                                }}>
-                                <tr>
-                                  <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th w-[120px]">
-                                    Hóa đơn
-                                  </th>
-                                  <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th w-[160px]">
-                                    Thời gian
-                                  </th>
-                                  <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th w-[120px]">
-                                    Giá trị HĐ
-                                  </th>
-                                  <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th w-[120px]">
-                                    Đã thu trước
-                                  </th>
-                                  <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th w-[120px]">
-                                    Giá trị
-                                  </th>
-                                  <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th w-[120px]">
-                                    Còn cần thu
-                                  </th>
-                                  <th className="px-4 py-3 text-center lg:text-sm font-semibold dt-th w-[100px]">
-                                    Trạng thái
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody className="bg-white dt-divide">
-                                {mergedInvoices.map((row) => {
-                                  const totalPayment = row.payments.reduce(
-                                    (s: number, p: any) => s + Number(p.amount),
-                                    0
-                                  );
-                                  const totalOffset = row.offsets.reduce(
-                                    (s: number, o: any) =>
-                                      s + Number(o.refundAmount),
-                                    0
-                                  );
-                                  const hasPayments = row.payments.length > 0;
-                                  const hasOffsets = row.offsets.length > 0;
-                                  const paymentCodes = row.payments
-                                    .map((p: any) => p.code)
-                                    .join(", ");
-                                  const offsetCodes = row.offsets
-                                    .map((o: any) => o.code)
-                                    .join(", ");
-
-                                  // "Đã thu trước": nếu có CTN → hiện CTN amount, không → paidAmount - totalPayment
-                                  const daThutruoc = hasOffsets
-                                    ? totalOffset
-                                    : row.paidAmount - totalPayment;
-
-                                  return (
-                                    <tr
-                                      key={`merged-${row.invoiceId}`}
-                                      className="dt-row">
-                                      {/* Hóa đơn */}
-                                      <td className="px-4 py-3">
-                                        <Link
-                                          className="lg:text-sm hover:underline"
-                                          style={{ color: "var(--dt-primary)" }}
-                                          href={`/don-hang/hoa-don?Code=${row.invoiceCode}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          onClick={(e) => e.stopPropagation()}>
-                                          {row.invoiceCode}
-                                        </Link>
-                                      </td>
-
-                                      {/* Thời gian */}
-                                      <td
-                                        className="px-4 py-3 lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
-                                        {formatDateTime(row.latestDate)}
-                                      </td>
-
-                                      {/* Giá trị HĐ */}
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
-                                        {formatCurrency(row.grandTotal)}
-                                      </td>
-
-                                      {/* Đã thu trước — nếu có CTN thì hover/click hiện mã CTN */}
-                                      <td className="px-4 py-3 text-right lg:text-sm">
-                                        {hasOffsets ? (
-                                          <div className="relative inline-block">
-                                            <span
-                                              className="cursor-pointer font-medium text-green-600 hover:underline decoration-dotted"
-                                              title={offsetCodes}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setVisibleTooltipId(
-                                                  visibleTooltipId ===
-                                                    `ctn-${row.invoiceId}`
-                                                    ? null
-                                                    : `ctn-${row.invoiceId}`
-                                                );
-                                              }}>
-                                              {formatCurrency(daThutruoc)}
-                                            </span>
-                                            {visibleTooltipId ===
-                                              `ctn-${row.invoiceId}` && (
-                                              <div
-                                                className="absolute z-10 bottom-full right-0 mb-1 px-2.5 py-1.5 text-white text-xs rounded shadow-lg whitespace-nowrap"
-                                                style={{
-                                                  background:
-                                                    "var(--dt-primary-dark)",
-                                                }}>
-                                                {offsetCodes}
-                                                <div
-                                                  className="absolute top-full right-3 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent"
-                                                  style={{
-                                                    borderTopColor:
-                                                      "var(--dt-primary-dark)",
-                                                  }}
-                                                />
-                                              </div>
-                                            )}
-                                          </div>
-                                        ) : (
-                                          <span
-                                            style={{ color: "var(--dt-text)" }}>
-                                            {formatCurrency(daThutruoc)}
-                                          </span>
-                                        )}
-                                      </td>
-
-                                      {/* Giá trị — nếu có TTHD thì hover/click hiện mã TTHD */}
-                                      <td className="px-4 py-3 text-right lg:text-sm">
-                                        {hasPayments ? (
-                                          <div className="relative inline-block">
-                                            <span
-                                              className="cursor-pointer font-medium text-green-600 hover:underline decoration-dotted"
-                                              title={paymentCodes}
-                                              onClick={(e) => {
-                                                e.stopPropagation();
-                                                setVisibleTooltipId(
-                                                  visibleTooltipId ===
-                                                    `ip-${row.invoiceId}`
-                                                    ? null
-                                                    : `ip-${row.invoiceId}`
-                                                );
-                                              }}>
-                                              {formatCurrency(totalPayment)}
-                                            </span>
-                                            {visibleTooltipId ===
-                                              `ip-${row.invoiceId}` && (
-                                              <div
-                                                className="absolute z-10 bottom-full right-0 mb-1 px-2.5 py-1.5 text-white text-xs rounded shadow-lg whitespace-nowrap"
-                                                style={{
-                                                  background:
-                                                    "var(--dt-primary-dark)",
-                                                }}>
-                                                {paymentCodes}
-                                                <div
-                                                  className="absolute top-full right-3 w-0 h-0 border-l-4 border-r-4 border-t-4 border-transparent"
-                                                  style={{
-                                                    borderTopColor:
-                                                      "var(--dt-primary-dark)",
-                                                  }}
-                                                />
-                                              </div>
-                                            )}
-                                          </div>
-                                        ) : (
-                                          <span
-                                            style={{
-                                              color: "var(--dt-text-muted)",
-                                            }}>
-                                            -
-                                          </span>
-                                        )}
-                                      </td>
-
-                                      {/* Còn cần thu */}
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
-                                        {formatCurrency(row.debtAmount)}
-                                      </td>
-
-                                      {/* Trạng thái */}
-                                      <td className="px-4 py-3 text-center">
-                                        <span
-                                          className={`px-2 py-1 rounded text-xs font-medium ${
-                                            row.status === 1
-                                              ? "bg-green-100 text-green-700"
-                                              : "bg-yellow-100 text-yellow-700"
-                                          }`}>
-                                          {row.status === 1
-                                            ? "Hoàn thành"
-                                            : "Đang xử lý"}
-                                        </span>
-                                      </td>
-                                    </tr>
-                                  );
-                                })}
-                              </tbody>
-                            </table>
-                          </div>
-                        )}
-
-                        {/* Bảng đơn hàng liên quan */}
-                        {orderPayments.length > 0 && (
                           <div>
-                            <p
-                              className="text-sm font-semibold mb-2"
-                              style={{ color: "var(--dt-text-secondary)" }}>
-                              Đơn hàng liên quan
-                            </p>
-                            <div
-                              className="border rounded-xl overflow-hidden"
-                              style={{ borderColor: "var(--dt-border)" }}>
+                            <h4 className={SUB_TITLE}>Hóa đơn liên quan</h4>
+                            <div className={SUB_TABLE_BOX}>
                               <table className="w-full">
-                                <thead
-                                  style={{
-                                    background: "var(--dt-bg-soft)",
-                                    borderBottom: "1px solid var(--dt-border)",
-                                  }}>
-                                  <tr>
-                                    <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th">
-                                      Mã đơn hàng
+                                <thead>
+                                  <tr className="bg-gray-100 border-b border-gray-200">
+                                    <th className={`${SUB_TH} text-left`}>
+                                      Hóa đơn
                                     </th>
-                                    <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-left`}>
                                       Thời gian
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
-                                      Giá trị ĐH
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Giá trị HĐ
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Đã thu trước
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
-                                      Giá trị thu
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Giá trị
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Còn cần thu
                                     </th>
-                                    <th className="px-4 py-3 text-center lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-center`}>
                                       Trạng thái
                                     </th>
                                   </tr>
                                 </thead>
-                                <tbody className="bg-white dt-divide">
+                                <tbody className="bg-white divide-y divide-gray-200">
+                                  {mergedInvoices.map((row) => {
+                                    const totalPayment = row.payments.reduce(
+                                      (s: number, p: any) =>
+                                        s + Number(p.amount),
+                                      0
+                                    );
+                                    const totalOffset = row.offsets.reduce(
+                                      (s: number, o: any) =>
+                                        s + Number(o.refundAmount),
+                                      0
+                                    );
+                                    const hasPayments = row.payments.length > 0;
+                                    const hasOffsets = row.offsets.length > 0;
+                                    const paymentCodes = row.payments
+                                      .map((p: any) => p.code)
+                                      .join(", ");
+                                    const offsetCodes = row.offsets
+                                      .map((o: any) => o.code)
+                                      .join(", ");
+                                    // "Đã thu trước": có cấn trừ → tiền cấn trừ,
+                                    // không → paidAmount - totalPayment
+                                    const daThuTruoc = hasOffsets
+                                      ? totalOffset
+                                      : row.paidAmount - totalPayment;
+
+                                    return (
+                                      <tr
+                                        key={`merged-${row.invoiceId}`}
+                                        className="hover:bg-gray-50 transition-colors">
+                                        <td className={SUB_TD}>
+                                          <CodeLink
+                                            entity="invoice"
+                                            code={row.invoiceCode}
+                                          />
+                                        </td>
+                                        <td className={SUB_TD}>
+                                          {formatDateTime(row.latestDate)}
+                                        </td>
+                                        <td className={`${SUB_TD} text-right`}>
+                                          {formatCurrency(row.grandTotal)}
+                                        </td>
+                                        <td className={`${SUB_TD} text-right`}>
+                                          {hasOffsets ? (
+                                            <CodesTooltip
+                                              id={`ctn-${row.invoiceId}`}
+                                              codes={offsetCodes}
+                                              amount={daThuTruoc}
+                                              openId={visibleTooltipId}
+                                              onToggle={setVisibleTooltipId}
+                                            />
+                                          ) : (
+                                            formatCurrency(daThuTruoc)
+                                          )}
+                                        </td>
+                                        <td className={`${SUB_TD} text-right`}>
+                                          {hasPayments ? (
+                                            <CodesTooltip
+                                              id={`ip-${row.invoiceId}`}
+                                              codes={paymentCodes}
+                                              amount={totalPayment}
+                                              openId={visibleTooltipId}
+                                              onToggle={setVisibleTooltipId}
+                                            />
+                                          ) : (
+                                            <span className="text-gray-400">
+                                              -
+                                            </span>
+                                          )}
+                                        </td>
+                                        <td className={`${SUB_TD} text-right`}>
+                                          {formatCurrency(row.debtAmount)}
+                                        </td>
+                                        <td className={`${SUB_TD} text-center`}>
+                                          <span
+                                            className={`${BADGE} ${
+                                              row.status === 1
+                                                ? "bg-green-100 text-green-700"
+                                                : "bg-yellow-100 text-yellow-700"
+                                            }`}>
+                                            {row.status === 1
+                                              ? "Hoàn thành"
+                                              : "Đang xử lý"}
+                                          </span>
+                                        </td>
+                                      </tr>
+                                    );
+                                  })}
+                                </tbody>
+                              </table>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Đơn hàng liên quan */}
+                        {orderPayments.length > 0 && (
+                          <div>
+                            <h4 className={SUB_TITLE}>Đơn hàng liên quan</h4>
+                            <div className={SUB_TABLE_BOX}>
+                              <table className="w-full">
+                                <thead>
+                                  <tr className="bg-gray-100 border-b border-gray-200">
+                                    <th className={`${SUB_TH} text-left`}>
+                                      Mã đơn hàng
+                                    </th>
+                                    <th className={`${SUB_TH} text-left`}>
+                                      Thời gian
+                                    </th>
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Giá trị ĐH
+                                    </th>
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Đã thu trước
+                                    </th>
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Giá trị thu
+                                    </th>
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Còn cần thu
+                                    </th>
+                                    <th className={`${SUB_TH} text-center`}>
+                                      Trạng thái
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody className="bg-white divide-y divide-gray-200">
                                   {orderPayments.map((payment: any) => (
-                                    <tr key={payment.id} className="dt-row">
-                                      <td className="px-4 py-3">
-                                        <Link
-                                          className="lg:text-sm font-medium hover:underline"
-                                          style={{ color: "var(--dt-primary)" }}
-                                          href={`/don-hang/dat-hang?Code=${payment.order?.code}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          onClick={(e) => e.stopPropagation()}>
-                                          {payment.order?.code}
-                                        </Link>
+                                    <tr
+                                      key={payment.id}
+                                      className="hover:bg-gray-50 transition-colors">
+                                      <td className={SUB_TD}>
+                                        <CodeLink
+                                          entity="order"
+                                          code={payment.order?.code}
+                                        />
                                       </td>
-                                      <td
-                                        className="px-4 py-3 lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={SUB_TD}>
                                         {formatDateTime(payment.paymentDate)}
                                       </td>
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(payment.order?.grandTotal || 0)
                                         )}
                                       </td>
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(
                                             payment.order?.paidAmount || 0
                                           ) - Number(payment.amount)
                                         )}
                                       </td>
-                                      <td className="px-4 py-3 text-right lg:text-sm font-medium text-green-600">
+                                      <td
+                                        className={`${SUB_TD} text-right font-medium text-green-600`}>
                                         {formatCurrency(Number(payment.amount))}
                                       </td>
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(payment.order?.debtAmount || 0)
                                         )}
                                       </td>
-                                      <td className="px-4 py-3 text-center">
+                                      <td className={`${SUB_TD} text-center`}>
                                         <span
-                                          className={`px-2 py-1 rounded text-xs font-medium ${
+                                          className={`${BADGE} ${
                                             payment.order?.orderStatus ===
                                             "completed"
                                               ? "bg-green-100 text-green-700"
@@ -899,55 +737,70 @@ export function CashFlowDetailRow({
                           </div>
                         )}
 
-                        {/* Bảng phiếu nhập hàng (PN) liên quan — đối xứng
-                            "Hóa đơn liên quan" của KH. */}
+                        {/* Phiếu gửi sản xuất liên quan */}
                         {payableAllocations.length > 0 && (
                           <div>
-                            <p className="mb-2 text-sm font-semibold">
+                            <h4 className={SUB_TITLE}>
                               Phiếu gửi sản xuất liên quan
-                            </p>
-                            <div className="overflow-x-auto border">
-                              <table className="w-full min-w-[480px] text-sm">
-                                <thead className="bg-gray-50 text-left">
-                                  <tr>
-                                    <th className="p-2">Phiếu</th>
-                                    <th className="p-2">Nguồn</th>
-                                    <th className="p-2 text-right">
+                            </h4>
+                            <div className={SUB_TABLE_BOX}>
+                              <table className="w-full">
+                                <thead>
+                                  <tr className="bg-gray-100 border-b border-gray-200">
+                                    <th className={`${SUB_TH} text-left`}>
+                                      Phiếu
+                                    </th>
+                                    <th className={`${SUB_TH} text-left`}>
+                                      Nguồn
+                                    </th>
+                                    <th className={`${SUB_TH} text-right`}>
                                       Tiền phân bổ
                                     </th>
-                                    <th className="p-2 text-right">Còn nợ</th>
-                                    <th className="p-2">Trạng thái</th>
+                                    <th className={`${SUB_TH} text-right`}>
+                                      Còn nợ
+                                    </th>
+                                    <th className={`${SUB_TH} text-center`}>
+                                      Trạng thái
+                                    </th>
                                   </tr>
                                 </thead>
-                                <tbody>
+                                <tbody className="bg-white divide-y divide-gray-200">
                                   {payableAllocations.map((row) => (
-                                    <tr key={row.id} className="border-t">
-                                      <td className="p-2">
-                                        <Link
-                                          className="text-brand"
-                                          href={`/san-pham/san-xuat?Code=${row.targetCode}`}>
-                                          {row.targetCode}
-                                        </Link>
+                                    <tr
+                                      key={row.id}
+                                      className="hover:bg-gray-50 transition-colors">
+                                      <td className={SUB_TD}>
+                                        <CodeLink
+                                          entity="production"
+                                          code={row.targetCode}
+                                        />
                                       </td>
-                                      <td className="p-2">
+                                      <td className={SUB_TD}>
                                         {row.source === "credit"
                                           ? "Cấn ứng trước"
                                           : "Tiền mới"}
                                       </td>
-                                      <td className="p-2 text-right">
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(Number(row.amount))}
                                       </td>
-                                      <td className="p-2 text-right">
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(
                                             row.production?.debtAmount ?? 0
                                           )
                                         )}
                                       </td>
-                                      <td className="p-2">
-                                        {row.status === 2
-                                          ? "Đã hủy"
-                                          : "Đã phân bổ"}
+                                      <td className={`${SUB_TD} text-center`}>
+                                        <span
+                                          className={`${BADGE} ${
+                                            row.status === 2
+                                              ? "bg-red-100 text-red-700"
+                                              : "bg-green-100 text-green-700"
+                                          }`}>
+                                          {row.status === 2
+                                            ? "Đã hủy"
+                                            : "Đã phân bổ"}
+                                        </span>
                                       </td>
                                     </tr>
                                   ))}
@@ -956,66 +809,56 @@ export function CashFlowDetailRow({
                             </div>
                           </div>
                         )}
+
+                        {/* Phiếu nhập hàng (PN) liên quan */}
                         {purchaseOrderPayments.length > 0 && (
                           <div>
-                            <p
-                              className="text-sm font-semibold mb-2"
-                              style={{ color: "var(--dt-text-secondary)" }}>
+                            <h4 className={SUB_TITLE}>
                               Phiếu nhập hàng liên quan
-                            </p>
-                            <div
-                              className="border rounded-xl overflow-hidden"
-                              style={{ borderColor: "var(--dt-border)" }}>
+                            </h4>
+                            <div className={SUB_TABLE_BOX}>
                               <table className="w-full">
-                                <thead
-                                  style={{
-                                    background: "var(--dt-bg-soft)",
-                                    borderBottom: "1px solid var(--dt-border)",
-                                  }}>
-                                  <tr>
-                                    <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th">
+                                <thead>
+                                  <tr className="bg-gray-100 border-b border-gray-200">
+                                    <th className={`${SUB_TH} text-left`}>
                                       Mã phiếu nhập
                                     </th>
-                                    <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-left`}>
                                       Thời gian
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Giá trị PN
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Đã trả trước
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Giá trị chi
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Còn cần trả
                                     </th>
-                                    <th className="px-4 py-3 text-center lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-center`}>
                                       Trạng thái
                                     </th>
                                   </tr>
                                 </thead>
-                                <tbody className="bg-white dt-divide">
+                                <tbody className="bg-white divide-y divide-gray-200">
                                   {purchaseOrderPayments.map((payment: any) => {
                                     const isForeignPO =
-                                      cashFlow.partnerType === "S" &&
-                                      cashFlow.currency === "CNY" &&
+                                      isForeign &&
                                       payment.foreignAmount != null &&
                                       payment.exchangeRate != null;
+                                    // PN NCC nước ngoài: CNY ở dòng chính, VND
+                                    // ở dòng phụ.
                                     const formatAmount = (vnd: number) => {
                                       if (!isForeignPO)
                                         return formatCurrency(vnd);
-                                      const rate = Number(payment.exchangeRate);
-                                      const cny = vnd / rate;
+                                      const cny =
+                                        vnd / Number(payment.exchangeRate);
                                       return (
                                         <div className="flex flex-col items-end leading-tight">
-                                          <span>
-                                            {new Intl.NumberFormat("vi-VN", {
-                                              maximumFractionDigits: 2,
-                                            }).format(cny)}{" "}
-                                            CNY
-                                          </span>
+                                          <span>{formatCNY(cny)}</span>
                                           <span className="text-xs text-gray-400 font-normal">
                                             ({formatCurrency(vnd)})
                                           </span>
@@ -1023,30 +866,19 @@ export function CashFlowDetailRow({
                                       );
                                     };
                                     return (
-                                      <tr key={payment.id} className="dt-row">
-                                        <td className="px-4 py-3">
-                                          <Link
-                                            className="lg:text-sm font-medium hover:underline"
-                                            style={{
-                                              color: "var(--dt-primary)",
-                                            }}
-                                            href={`/san-pham/nhap-hang?Code=${payment.purchaseOrder?.code}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            onClick={(e) =>
-                                              e.stopPropagation()
-                                            }>
-                                            {payment.purchaseOrder?.code}
-                                          </Link>
+                                      <tr
+                                        key={payment.id}
+                                        className="hover:bg-gray-50 transition-colors">
+                                        <td className={SUB_TD}>
+                                          <CodeLink
+                                            entity="purchase-order"
+                                            code={payment.purchaseOrder?.code}
+                                          />
                                         </td>
-                                        <td
-                                          className="px-4 py-3 lg:text-sm"
-                                          style={{ color: "var(--dt-text)" }}>
+                                        <td className={SUB_TD}>
                                           {formatDateTime(payment.paymentDate)}
                                         </td>
-                                        <td
-                                          className="px-4 py-3 text-right lg:text-sm"
-                                          style={{ color: "var(--dt-text)" }}>
+                                        <td className={`${SUB_TD} text-right`}>
                                           {formatAmount(
                                             Number(
                                               payment.purchaseOrder?.subTotal ||
@@ -1055,9 +887,7 @@ export function CashFlowDetailRow({
                                             )
                                           )}
                                         </td>
-                                        <td
-                                          className="px-4 py-3 text-right lg:text-sm"
-                                          style={{ color: "var(--dt-text)" }}>
+                                        <td className={`${SUB_TD} text-right`}>
                                           {formatAmount(
                                             Number(
                                               payment.purchaseOrder
@@ -1065,42 +895,30 @@ export function CashFlowDetailRow({
                                             ) - Number(payment.amount)
                                           )}
                                         </td>
-                                        <td className="px-4 py-3 text-right lg:text-sm font-medium text-red-600">
-                                          <div className="flex flex-col items-end">
-                                            {isForeignPO &&
-                                            payment.foreignAmount != null ? (
-                                              <>
-                                                <span>
-                                                  {new Intl.NumberFormat(
-                                                    "vi-VN",
-                                                    {
-                                                      maximumFractionDigits: 2,
-                                                    }
-                                                  ).format(
-                                                    Number(
-                                                      payment.foreignAmount
-                                                    )
-                                                  )}{" "}
-                                                  CNY
-                                                </span>
-                                                <span className="text-xs text-gray-400 font-normal">
-                                                  (
-                                                  {formatCurrency(
-                                                    Number(payment.amount)
-                                                  )}
-                                                  )
-                                                </span>
-                                              </>
-                                            ) : (
-                                              formatCurrency(
-                                                Number(payment.amount)
-                                              )
-                                            )}
-                                          </div>
-                                        </td>
                                         <td
-                                          className="px-4 py-3 text-right lg:text-sm"
-                                          style={{ color: "var(--dt-text)" }}>
+                                          className={`${SUB_TD} text-right font-medium text-red-600`}>
+                                          {isForeignPO ? (
+                                            <div className="flex flex-col items-end leading-tight">
+                                              <span>
+                                                {formatCNY(
+                                                  Number(payment.foreignAmount)
+                                                )}
+                                              </span>
+                                              <span className="text-xs text-gray-400 font-normal">
+                                                (
+                                                {formatCurrency(
+                                                  Number(payment.amount)
+                                                )}
+                                                )
+                                              </span>
+                                            </div>
+                                          ) : (
+                                            formatCurrency(
+                                              Number(payment.amount)
+                                            )
+                                          )}
+                                        </td>
+                                        <td className={`${SUB_TD} text-right`}>
                                           {formatAmount(
                                             Number(
                                               payment.purchaseOrder
@@ -1108,9 +926,9 @@ export function CashFlowDetailRow({
                                             )
                                           )}
                                         </td>
-                                        <td className="px-4 py-3 text-center">
+                                        <td className={`${SUB_TD} text-center`}>
                                           <span
-                                            className={`px-2 py-1 rounded text-xs font-medium ${
+                                            className={`${BADGE} ${
                                               payment.purchaseOrder?.status ===
                                               1
                                                 ? "bg-green-100 text-green-700"
@@ -1139,70 +957,54 @@ export function CashFlowDetailRow({
                           </div>
                         )}
 
-                        {/* Bảng phiếu đặt hàng nhập (PDN) liên quan — đối xứng
-                            "Đơn hàng liên quan" của KH. */}
+                        {/* Phiếu đặt hàng nhập (PDN) liên quan */}
                         {orderSupplierPayments.length > 0 && (
                           <div>
-                            <p
-                              className="text-sm font-semibold mb-2"
-                              style={{ color: "var(--dt-text-secondary)" }}>
+                            <h4 className={SUB_TITLE}>
                               Phiếu đặt hàng nhập liên quan
-                            </p>
-                            <div
-                              className="border rounded-xl overflow-hidden"
-                              style={{ borderColor: "var(--dt-border)" }}>
+                            </h4>
+                            <div className={SUB_TABLE_BOX}>
                               <table className="w-full">
-                                <thead
-                                  style={{
-                                    background: "var(--dt-bg-soft)",
-                                    borderBottom: "1px solid var(--dt-border)",
-                                  }}>
-                                  <tr>
-                                    <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th">
+                                <thead>
+                                  <tr className="bg-gray-100 border-b border-gray-200">
+                                    <th className={`${SUB_TH} text-left`}>
                                       Mã PDN
                                     </th>
-                                    <th className="px-4 py-3 text-left lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-left`}>
                                       Thời gian
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Giá trị PDN
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Đã trả trước
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Giá trị chi
                                     </th>
-                                    <th className="px-4 py-3 text-right lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-right`}>
                                       Còn cần trả
                                     </th>
-                                    <th className="px-4 py-3 text-center lg:text-sm font-semibold dt-th">
+                                    <th className={`${SUB_TH} text-center`}>
                                       Trạng thái
                                     </th>
                                   </tr>
                                 </thead>
-                                <tbody className="bg-white dt-divide">
+                                <tbody className="bg-white divide-y divide-gray-200">
                                   {orderSupplierPayments.map((payment: any) => (
-                                    <tr key={payment.id} className="dt-row">
-                                      <td className="px-4 py-3">
-                                        <Link
-                                          className="lg:text-sm font-medium hover:underline"
-                                          style={{ color: "var(--dt-primary)" }}
-                                          href={`/san-pham/dat-hang-nhap?Code=${payment.orderSupplier?.code}`}
-                                          target="_blank"
-                                          rel="noopener noreferrer"
-                                          onClick={(e) => e.stopPropagation()}>
-                                          {payment.orderSupplier?.code}
-                                        </Link>
+                                    <tr
+                                      key={payment.id}
+                                      className="hover:bg-gray-50 transition-colors">
+                                      <td className={SUB_TD}>
+                                        <CodeLink
+                                          entity="order-supplier"
+                                          code={payment.orderSupplier?.code}
+                                        />
                                       </td>
-                                      <td
-                                        className="px-4 py-3 lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={SUB_TD}>
                                         {formatDateTime(payment.paymentDate)}
                                       </td>
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(
                                             payment.orderSupplier?.subTotal ||
@@ -1211,9 +1013,7 @@ export function CashFlowDetailRow({
                                           )
                                         )}
                                       </td>
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(
                                             payment.orderSupplier?.paidAmount ||
@@ -1221,12 +1021,11 @@ export function CashFlowDetailRow({
                                           ) - Number(payment.amount)
                                         )}
                                       </td>
-                                      <td className="px-4 py-3 text-right lg:text-sm font-medium text-red-600">
+                                      <td
+                                        className={`${SUB_TD} text-right font-medium text-red-600`}>
                                         {formatCurrency(Number(payment.amount))}
                                       </td>
-                                      <td
-                                        className="px-4 py-3 text-right lg:text-sm"
-                                        style={{ color: "var(--dt-text)" }}>
+                                      <td className={`${SUB_TD} text-right`}>
                                         {formatCurrency(
                                           Number(
                                             payment.orderSupplier
@@ -1234,9 +1033,9 @@ export function CashFlowDetailRow({
                                           )
                                         )}
                                       </td>
-                                      <td className="px-4 py-3 text-center">
+                                      <td className={`${SUB_TD} text-center`}>
                                         <span
-                                          className={`px-2 py-1 rounded text-xs font-medium ${
+                                          className={`${BADGE} ${
                                             payment.orderSupplier?.status === 3
                                               ? "bg-green-100 text-green-700"
                                               : payment.orderSupplier
@@ -1261,26 +1060,23 @@ export function CashFlowDetailRow({
                 )}
 
                 {/* ── Footer actions ── */}
-                <div
-                  className="flex items-center justify-between pt-4 mt-2 border-t"
-                  style={{ borderColor: "var(--dt-border)" }}>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-4 border-t border-gray-200">
                   <div className="flex gap-2">
                     {canCancel && canDeleteCashFlow && (
                       <button
                         onClick={handleCancel}
                         disabled={cancelCashFlow.isPending}
-                        className="px-4 py-2 lg:text-sm font-medium text-white bg-red-600 rounded hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                        className="px-3 py-1.5 text-sm font-medium text-white bg-red-600 rounded-full hover:bg-red-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                         {cancelCashFlow.isPending ? "Đang xử lý..." : "Hủy"}
                       </button>
                     )}
                   </div>
-                  <div className="flex gap-2">
-                    {/* THÊM NÚT CHỈNH SỬA */}
+                  <div className="ml-auto flex flex-wrap justify-end gap-2">
                     {!isCancelled && canUpdateCashFlow && (
                       <button
                         onClick={() => setShowEditModal(true)}
-                        className="dt-btn-ghost px-4 py-2 lg:text-sm font-medium rounded flex items-center gap-2">
-                        <Pencil className="w-4 h-4" />
+                        className={BTN_SECONDARY}>
+                        <Pencil className="w-3.5 h-3.5" />
                         Chỉnh sửa
                       </button>
                     )}
@@ -1288,8 +1084,8 @@ export function CashFlowDetailRow({
                       <button
                         onClick={handlePrint}
                         disabled={isPrinting || isCancelled}
-                        className="dt-btn-ghost px-4 py-2 lg:text-sm font-medium rounded flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed">
-                        <Printer className="w-4 h-4" />
+                        className={BTN_SECONDARY}>
+                        <Printer className="w-3.5 h-3.5" />
                         {isPrinting ? "Đang in..." : "In"}
                       </button>
                     )}
@@ -1301,7 +1097,7 @@ export function CashFlowDetailRow({
         </td>
       </tr>
       {/* Edit Modal */}
-      {showEditModal && cashFlow && (
+      {showEditModal && (
         <EditCashFlowModal
           cashFlow={cashFlow}
           invoicePayments={invoicePayments || []}

@@ -10,6 +10,7 @@ import {
   type RecommendationSortBy,
   type ReliabilityLevel,
 } from "@/lib/types/purchasing-planning";
+import { PAGE_SIZE_OPTIONS } from "@/lib/hooks/usePageSize";
 
 /**
  * Ghi nhớ bộ lọc của bảng "Dự kiến đặt hàng" trên máy người dùng.
@@ -97,7 +98,7 @@ const SORT_BY_VALUES = new Set<string>([
 export const DEFAULT_PP_FILTERS: RecommendationFilters = {
   needsOrderOnly: true,
   page: 1,
-  limit: 50,
+  limit: 15,
   sortBy: "priority",
 };
 
@@ -217,8 +218,11 @@ function sanitizeFilters(raw: unknown): Partial<RecommendationFilters> {
 
   if (r.sortDir === "asc" || r.sortDir === "desc") next.sortDir = r.sortDir;
 
+  // Chỉ nhận số dòng/trang có trong danh sách chung của TablePagination.
   const limit = asNumber(r.limit);
-  if (limit !== undefined && limit > 0 && limit <= 500) next.limit = limit;
+  if (limit !== undefined && PAGE_SIZE_OPTIONS.includes(limit)) {
+    next.limit = limit;
+  }
 
   return next;
 }

@@ -11,8 +11,6 @@ import {
   Calendar,
   Clock,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { useBranchStore } from "@/lib/store/branch";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
@@ -20,6 +18,7 @@ import { createPortal } from "react-dom";
 import { useSupplier } from "@/lib/hooks/useSuppliers";
 import { useExchangeRate } from "@/lib/hooks/useExchangeRate";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
+import { TablePagination, paginate } from "../shared/TablePagination";
 
 interface SupplierPaymentBulkModalProps {
   supplierId: number;
@@ -146,7 +145,8 @@ export function SupplierPaymentBulkModal({
   );
   const [showAccountDropdown, setShowAccountDropdown] = useState(false);
 
-  const [currentPage, setCurrentPage] = useState(1);
+  // Trang gắn với danh sách phiếu đang hiện: danh sách đổi thì về trang 1.
+  const [pageState, setPageState] = useState({ key: "", page: 1 });
   const pageSize = 10;
 
   const [mounted, setMounted] = useState(false);
@@ -293,10 +293,17 @@ export function SupplierPaymentBulkModal({
     }
   }, [isImport, hasCNYOrders, liveRateQuery.data, exchangeRate]);
 
-  const totalPages = Math.ceil(unpaidPurchaseOrders.length / pageSize);
-  const paginatedPOs = unpaidPurchaseOrders.slice(
-    (currentPage - 1) * pageSize,
-    currentPage * pageSize
+  const poListKey = unpaidPurchaseOrders
+    .map((po: { id: number }) => po.id)
+    .join(",");
+  const {
+    pageItems: paginatedPOs,
+    total: poTotal,
+    page: currentPage,
+  } = paginate(
+    unpaidPurchaseOrders,
+    pageState.key === poListKey ? pageState.page : 1,
+    pageSize
   );
 
   const availableCredit = useMemo(() => {
@@ -1372,33 +1379,14 @@ export function SupplierPaymentBulkModal({
                   )}
                 </tbody>
               </table>
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-                  <div className="text-sm text-gray-600">
-                    Hiển thị {paginatedPOs.length} /{" "}
-                    {unpaidPurchaseOrders.length} phiếu nhập (Trang{" "}
-                    {currentPage} / {totalPages})
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                      disabled={currentPage === 1}
-                      className="px-3 py-1 border rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
-                      <ChevronLeft className="w-4 h-4" />
-                      Trước
-                    </button>
-                    <button
-                      onClick={() =>
-                        setCurrentPage((p) => Math.min(totalPages, p + 1))
-                      }
-                      disabled={currentPage === totalPages}
-                      className="px-3 py-1 border rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1">
-                      Sau
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <TablePagination
+                size="sm"
+                page={currentPage}
+                total={poTotal}
+                limit={pageSize}
+                unit="phiếu nhập"
+                onPageChange={(page) => setPageState({ key: poListKey, page })}
+              />
             </div>
           )}
         </div>

@@ -5,16 +5,58 @@ import { apiClient } from "@/lib/config/api";
 export type AnalyticsAxis = "month" | "day" | "weekday";
 export type AnalyticsMetric = "amount" | "orders" | "quantity" | "customers";
 
+/** Nhóm kênh bán của sổ bán hàng (backend: SALE_CHANNEL_GROUPS). */
+export type SaleChannel = "Direct Selling" | "Online" | "Other";
+export const SALE_CHANNEL_OPTIONS: { value: SaleChannel; label: string }[] = [
+  { value: "Direct Selling", label: "Bán trực tiếp" },
+  { value: "Online", label: "Online" },
+  { value: "Other", label: "Kênh khác" },
+];
+/** Loại hàng của nút chọn nhanh "Hàng chính" (phạm vi cũ của Quản Trị). */
+export const MAIN_PRODUCT_TYPES = [
+  "Hàng OEM",
+  "Hàng thương hiệu",
+  "Hàng thương mại",
+];
+/** Team của nhân viên ngoài các team sale (saleTeamId = 0). */
+export const OTHER_TEAM_ID = 0;
+export const OTHER_TEAM_LABEL = "6.Khác (ngoài team)";
+
 export interface AnalyticsBusinessFilters {
   year: number;
   months?: number[];
   axis?: AnalyticsAxis;
+  /** id team sale; 0 = nhân viên ngoài team ("6.Khác"). */
   saleTeamId?: number;
   customerGroupId?: number;
   productGroup?: string;
   visualProductGroup?: string;
   parentName?: string;
   region?: string;
+  // Phạm vi sổ bán hàng (dùng chung mọi trang Kinh Doanh).
+  /** Chỉ tính các loại hàng này; bỏ trống = mọi loại hàng. */
+  productTypes?: string[];
+  /** false = gồm cả khách / nhân viên nội bộ (mặc định bỏ). */
+  excludeInternal?: boolean;
+  channel?: SaleChannel;
+}
+
+/** Chỉ giữ các bộ lọc API Tổng Quan nhận (backend chặn tham số lạ). */
+export function businessParams(f: AnalyticsBusinessFilters) {
+  return {
+    year: f.year,
+    months: f.months,
+    axis: f.axis,
+    saleTeamId: f.saleTeamId,
+    customerGroupId: f.customerGroupId,
+    productGroup: f.productGroup,
+    visualProductGroup: f.visualProductGroup,
+    parentName: f.parentName,
+    region: f.region,
+    productTypes: f.productTypes,
+    excludeInternal: f.excludeInternal,
+    channel: f.channel,
+  } satisfies AnalyticsBusinessFilters;
 }
 
 export interface MetricValues {
@@ -140,7 +182,7 @@ export const analyticsReportApi = {
   getBusinessOverview: (
     p: AnalyticsBusinessFilters,
   ): Promise<BusinessOverview> =>
-    apiClient.get("/reports/analytics/business-overview", p),
+    apiClient.get("/reports/analytics/business-overview", businessParams(p)),
   getFilterOptions: (): Promise<AnalyticsFilterOptions> =>
     apiClient.get("/reports/analytics/filter-options"),
   /** Xoá số liệu lưu tạm (5 phút) ở backend để tính lại ngay. */

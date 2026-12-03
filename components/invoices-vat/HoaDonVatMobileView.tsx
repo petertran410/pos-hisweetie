@@ -15,16 +15,13 @@ import {
   Calendar,
   X,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   CheckCircle2,
   XCircle,
   Clock,
   MinusCircle,
 } from "lucide-react";
 import { InvoicesMobileDetailSheet } from "@/components/invoices/InvoicesMobileDetailSheet";
+import { TablePagination } from "@/components/shared/TablePagination";
 import {
   MobileFilterSheet,
   FilterSection,
@@ -937,7 +934,6 @@ export function HoaDonVatMobileView({
 
   const invoices = data?.data ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit);
 
   const activeFilterCount = countActiveFilters(localFilters);
 
@@ -1025,40 +1021,15 @@ export function HoaDonVatMobileView({
               />
             ))}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-3 py-4">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage(1)}
-                  className="flex items-center gap-1 px-3 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  <ChevronsLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  <ChevronLeft className="w-4 h-4" />
-                  Trước
-                </button>
-                <span className="text-sm text-gray-500 font-medium">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  Sau
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(totalPages)}
-                  className="flex items-center gap-1 px-3 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  <ChevronsRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+            <TablePagination
+              page={page}
+              total={total}
+              limit={limit}
+              unit="hóa đơn"
+              onPageChange={setPage}
+              framed={false}
+              hideOnSinglePage
+            />
           </>
         )}
       </div>

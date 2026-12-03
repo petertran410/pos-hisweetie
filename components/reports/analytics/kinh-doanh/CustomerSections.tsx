@@ -394,7 +394,86 @@ export function RegionSection({
           <DonutChart rows={kv(data.byRegion)} metric={metric} />
         </Panel>
       </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        <Panel title={`${metricTitle(metric)} theo loại khách và vùng`}>
+          <TypeRegionTable rows={data.byTypeRegion ?? []} metric={metric} />
+        </Panel>
+        <Panel title={`${metricTitle(metric)} theo tỉnh / thành`}>
+          <HBarChart
+            rows={kv(data.byProvince)}
+            metric={metric}
+            color={DT_COLORS.primary}
+          />
+        </Panel>
+      </div>
     </div>
+  );
+}
+
+/** Bảng loại khách (hàng) × vùng (cột) — có dòng / cột tổng. */
+function TypeRegionTable({
+  rows,
+  metric,
+}: {
+  rows: NonNullable<CustomerSectionData["byTypeRegion"]>;
+  metric: AnalyticsMetric;
+}) {
+  const label = (v: string | null) => v ?? BLANK_LABEL;
+  const regions = [...new Set(rows.map((r) => label(r.region)))].sort();
+  const types = [...new Set(rows.map((r) => label(r.customerType)))].sort();
+  const cell = new Map(
+    rows.map((r) => [`${label(r.customerType)}|${label(r.region)}`, r.value]),
+  );
+  // Số khách / hoá đơn không cộng được qua các nhóm → không có dòng / cột tổng.
+  const additive = metric === "amount" || metric === "quantity";
+  const sum = (list: number[]) => list.reduce((s, v) => s + v, 0);
+  type Row = { key: string } & Record<string, number | string | null>;
+  const data: Row[] = types.map((t) => {
+    const r: Row = { key: t };
+    for (const g of regions) r[g] = cell.get(`${t}|${g}`) ?? null;
+    if (additive)
+      r.__total = sum(regions.map((g) => cell.get(`${t}|${g}`) ?? 0));
+    return r;
+  });
+  const totals: Row | null = additive
+    ? {
+        key: "Tổng",
+        ...Object.fromEntries(
+          regions.map((g) => [
+            g,
+            sum(types.map((t) => cell.get(`${t}|${g}`) ?? 0)),
+          ]),
+        ),
+        __total: sum(rows.map((r) => r.value)),
+      }
+    : null;
+  const fmt = (v: unknown) =>
+    v === null || v === undefined ? "" : full(Number(v));
+  return (
+    <AnalyticsTable<Row>
+      columns={[
+        { key: "key", label: "Loại khách" },
+        ...regions.map((g) => ({
+          key: g,
+          label: g,
+          align: "right" as const,
+          format: fmt,
+        })),
+        ...(additive
+          ? [
+              {
+                key: "__total",
+                label: "Tổng",
+                align: "right" as const,
+                format: fmt,
+              },
+            ]
+          : []),
+      ]}
+      rows={data}
+      totals={totals}
+      rowKey={(r) => String(r.key)}
+    />
   );
 }
 
@@ -747,8 +826,8 @@ export function DemandSection({ data }: { data: CustomerSectionData }) {
   const rows = data.rows ?? [];
   return (
     <Panel
-      title="Theo Dõi Demand Maycha"
-      subtitle={`Đang tính toán theo ${data.unit === "bulk" ? "Thùng" : "Gói"} · ${formatNumber(rows.length)} sản phẩm · nguồn: nhu cầu khách (POS › Demand)`}>
+      title="Theo Dõi Demand"
+      subtitle={`Đang tính toán theo ${data.unit === "bulk" ? "Thùng" : "Gói"} · ${formatNumber(rows.length)} sản phẩm · nguồn: nhu cầu khách (POS › Demand), chỉ tháng đã xác nhận`}>
       <div
         className="border rounded-lg overflow-auto max-h-[560px]"
         style={{ borderColor: "var(--dt-border)" }}>
@@ -830,6 +909,33 @@ export function DemandSection({ data }: { data: CustomerSectionData }) {
               </tr>
             ))}
           </tbody>
+          {rows.length > 0 && data.total && (
+            <tfoot className="sticky bottom-0 bg-gray-50 font-semibold">
+              <tr className="border-t">
+                <td className="sticky left-0 bg-gray-50 px-2.5 py-1.5">Tổng</td>
+                {ms.map((m) => {
+                  const d = data.total!.demand[m] ?? 0;
+                  const a = data.total!.actual[m] ?? 0;
+                  const fmt = (v: number) =>
+                    formatNumber(v, "en-US", { max: 1 });
+                  return (
+                    <Fragment key={m}>
+                      <td className="px-2 py-1.5 text-right dt-mono border-l">
+                        {fmt(d)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right dt-mono">
+                        {fmt(a)}
+                      </td>
+                      <td
+                        className={`px-2 py-1.5 text-right dt-mono ${a - d < 0 ? "text-red-700" : "text-green-700"}`}>
+                        {fmt(a - d)}
+                      </td>
+                    </Fragment>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </Panel>

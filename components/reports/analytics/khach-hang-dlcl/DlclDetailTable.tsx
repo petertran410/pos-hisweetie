@@ -47,7 +47,7 @@ export function DlclDetailTable({
     detail.rows.reduce((s, r) => s + Number(r[DETAIL_FIELD_INDEX[f]] ?? 0), 0);
   let totals: DetailRow | null = null;
   if (!detail.truncated && detail.rows.length) {
-    const t = new Array(13).fill(null) as unknown[];
+    const t = new Array(14).fill(null) as unknown[];
     t[DETAIL_FIELD_INDEX.quantity] = sum("quantity");
     t[DETAIL_FIELD_INDEX.amount] = sum("amount");
     totals = t as DetailRow;
