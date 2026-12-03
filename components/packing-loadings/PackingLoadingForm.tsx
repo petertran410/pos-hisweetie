@@ -23,6 +23,7 @@ import { vehicleText } from "@/lib/internal-finance/vehicle-constants";
 import { QrUploadModal } from "@/components/shared/QrUploadModal";
 import { DocumentScanner } from "@/components/shared/DocumentScanner";
 import { useBranchStore } from "@/lib/store/branch";
+import { useAuthStore } from "@/lib/store/auth";
 import { formatCurrency } from "@/lib/utils";
 import type { PackingLoading } from "@/lib/types/packing-loading";
 import { toast } from "sonner";
@@ -88,16 +89,18 @@ export function PackingLoadingForm({
   enableDocumentQrScanner = false,
 }: PackingLoadingFormProps) {
   const { selectedBranch: currentBranch } = useBranchStore();
+  const currentUserId = useAuthStore((s) => s.user?.id);
   const { data: branches } = useBranches();
   const { data: users } = useUsersForFilter();
   const [branchId, setBranchId] = useState(
     packingLoading?.branchId ??
       preselectedBranchId ??
-      (enableDocumentQrScanner ? currentBranch?.id : undefined) ??
+      currentBranch?.id ??
       0
   );
+  // Tạo mới: mặc định người đang tạo (sửa được); sửa phiếu: giữ người loading đã lưu
   const [loadingById, setLoadingById] = useState(
-    packingLoading?.loadingById || 0
+    packingLoading ? packingLoading.loadingById || 0 : currentUserId || 0
   );
   const [vehicleId, setVehicleId] = useState(packingLoading?.vehicleId || 0);
   const vehicleOptions = useLoadingVehicleOptions(branchId);
@@ -137,9 +140,9 @@ export function PackingLoadingForm({
       ? "ky-gui"
       : "loading";
 
+  // Tạo mới: mặc định chi nhánh đang chọn (store có thể hydrate sau lần render đầu)
   useEffect(() => {
     if (
-      enableDocumentQrScanner &&
       !packingLoading &&
       !preselectedBranchId &&
       branchId === 0 &&
@@ -150,7 +153,6 @@ export function PackingLoadingForm({
   }, [
     branchId,
     currentBranch?.id,
-    enableDocumentQrScanner,
     packingLoading,
     preselectedBranchId,
   ]);
