@@ -17,6 +17,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { DeliveryAddressDropdown } from "@/components/pos/DeliveryAddressDropdown";
 import { DeliveryCarrierSelect } from "@/components/pos/DeliveryCarrierSelect";
+import { deliveryAreaOf } from "@/lib/carriers/deliveryArea";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { UnitPicker } from "@/components/pos/UnitPicker";
 import { formatNumberInput, parseNumberInput } from "@/lib/utils";
@@ -432,6 +433,11 @@ export function ConsignmentCart({
               onChange={(choice) =>
                 onDeliveryInfoChange({ ...deliveryInfo, choice })
               }
+              area={deliveryAreaOf(
+                selectedCustomer.addresses,
+                selectedAddressId,
+                deliveryInfo.locationName
+              )}
             />
 
             <div className="border rounded-xl shadow-sm p-2 lg:p-3 space-y-1.5 lg:space-y-2">

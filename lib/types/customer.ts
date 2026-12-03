@@ -193,6 +193,9 @@ export interface CustomerAddress {
 
   locationName?: string;
 
+  latitude?: number | null;
+  longitude?: number | null;
+
   isDefault: boolean;
   createdAt?: string;
   updatedAt?: string;

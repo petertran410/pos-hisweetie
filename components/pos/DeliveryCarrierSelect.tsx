@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { Truck } from "lucide-react";
+import { AlertTriangle, Truck } from "lucide-react";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import {
   carrierLine,
@@ -10,26 +10,36 @@ import {
   useCustomerCarriers,
   type DeliveryChoice,
 } from "@/lib/carriers/deliveryChoice";
+import { branchRegion, outsideBranchArea, type DeliveryArea } from "@/lib/carriers/deliveryArea";
+import { useBranches } from "@/lib/hooks/useBranches";
 
 /**
  * Ô "Giao hàng" của đơn hàng / hoá đơn / phiếu ký gửi: giao tới chành (chỉ chành của khách cùng chi nhánh với chứng từ) hoặc
  * giao trực tiếp. Chọn / đổi khách hoặc đổi chi nhánh → tự tính mặc định: 0 chành → giao trực tiếp; có chành →
  * chành ★ (★ khác chi nhánh → chành cùng chi nhánh đầu tiên). Chứng từ cũ (chưa có lựa chọn) không tự điền.
+ * Địa chỉ nhận hàng ngoài Hà Nội (chi nhánh Hà Nội) / TP.HCM cũ (chi nhánh Sài Gòn) mà khách chưa gắn chành nào
+ * của chi nhánh → cảnh báo.
  */
 export function DeliveryCarrierSelect({
   customerId,
   branchId,
   value,
   onChange,
+  area,
 }: {
   customerId: number | null;
   branchId: number | null | undefined;
   value: DeliveryChoice | undefined;
   onChange: (v: DeliveryChoice) => void;
+  /** Tỉnh / toạ độ địa chỉ nhận hàng — để cảnh báo khách ngoài khu vực kho chưa gắn chành */
+  area?: DeliveryArea | null;
 }) {
   const q = useCustomerCarriers(customerId);
   const links = q.data;
   const same = links ? carriersInBranch(links, branchId) : [];
+  const { data: branches } = useBranches();
+  const branch = branches?.find((b) => b.id === branchId);
+  const region = branchRegion(branch);
 
   useEffect(() => {
     if (!customerId || !links) return;
@@ -57,6 +67,8 @@ export function DeliveryCarrierSelect({
       ? (value?.carrier ?? { id: current, name: `Chành #${current}`, yard: null, pickupAddress: null })
       : null;
   const selectValue = value?.mode === "carrier" ? `c:${value.carrierId}` : value?.mode === "direct" ? "direct" : "";
+  const noCarrierOutside = !!links && !same.length && !unlinked && outsideBranchArea(region, area);
+  const province = area?.cityName || area?.newCityName;
 
   const pick = (v: string) => {
     if (v === "direct") return onChange({ mode: "direct", carrierId: null, carrier: null, forCustomerId: customerId });
@@ -103,6 +115,19 @@ export function DeliveryCarrierSelect({
           </div>
         )}
       </div>
+      {noCarrierOutside && (
+        <div
+          role="alert"
+          className="mt-1.5 flex items-start gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs lg:text-sm text-amber-800"
+        >
+          <AlertTriangle className="w-[14px] h-[14px] lg:w-4 lg:h-4 mt-0.5 flex-shrink-0 text-amber-600" />
+          <span>
+            Địa chỉ nhận hàng{province ? ` ở ${province}` : ""} nằm ngoài {region === "HN" ? "Hà Nội" : "TP.HCM cũ"} nhưng
+            khách chưa gắn chành nào của {branch?.name ?? "chi nhánh này"}. Gắn chành trong hồ sơ khách hàng nếu cần giao
+            qua chành.
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -20,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { MultiPaymentModal } from "./MultiPaymentModal";
 import { DeliveryAddressDropdown } from "./DeliveryAddressDropdown";
 import { DeliveryCarrierSelect } from "./DeliveryCarrierSelect";
+import { deliveryAreaOf } from "@/lib/carriers/deliveryArea";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { UnitPicker } from "./UnitPicker";
 import { LoadingButton } from "@/components/ui/LoadingButton";
@@ -560,6 +561,11 @@ export function OrderCart({
               onChange={(choice) =>
                 onDeliveryInfoChange({ ...deliveryInfo, choice })
               }
+              area={deliveryAreaOf(
+                selectedCustomer.addresses,
+                selectedAddressId,
+                deliveryInfo.locationName
+              )}
             />
 
             <div className="border rounded-xl shadow-sm p-2 lg:p-3 space-y-1.5 lg:space-y-2">
