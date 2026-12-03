@@ -9,9 +9,11 @@ import { useCan } from "@/lib/hooks/useCan";
 
 export default function SmaxReportPage() {
   const { groupAllowed } = useReportAccess();
-  // Báo cáo chat cuối ngày (AI): quyền dùng Trợ lý AI, như API backend
-  const canDaily = useCan("ai_assistant", "use");
   const canStats = groupAllowed("smax");
+  // Báo cáo chat cuối ngày (AI): xem được bằng quyền "Xem báo cáo Smax chat" hoặc Trợ lý AI;
+  // tạo bản xem trước / lưu / gửi Lark chỉ Trợ lý AI (như API backend)
+  const canAi = useCan("ai_assistant", "use");
+  const canDaily = canStats || canAi;
   const router = useRouter();
   const params = useSearchParams();
   // ?tab=cuoi-ngay&ngay=YYYY-MM-DD — link "xem danh sách đầy đủ" trên card Lark
@@ -53,7 +55,7 @@ export default function SmaxReportPage() {
         </div>
       )}
       <div className="flex-1 min-h-0 flex">
-        {tab === "cuoi-ngay" ? <DailyChatReport initialDay={params.get("ngay")} /> : <SmaxDashboard />}
+        {tab === "cuoi-ngay" ? <DailyChatReport initialDay={params.get("ngay")} canManage={canAi} /> : <SmaxDashboard />}
       </div>
     </div>
   );

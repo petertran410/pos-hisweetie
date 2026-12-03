@@ -263,8 +263,11 @@ function ReportView({ report }: { report: Report }) {
  */
 export function DailyChatReport({
   initialDay,
+  canManage,
 }: {
   initialDay?: string | null;
+  /** Tạo bản xem trước / lưu / gửi Lark (quyền Trợ lý AI); không có → chỉ xem bản đã lưu / gửi */
+  canManage: boolean;
 }) {
   const queryClient = useQueryClient();
   const [mode, setMode] = useState<"saved" | "preview">("saved");
@@ -427,37 +430,41 @@ export function DailyChatReport({
               />
             </div>
           </div>
-          <span
-            className="mx-1 h-5 w-px"
-            style={{ background: "var(--dt-border)" }}
-            aria-hidden
-          />
-          <div className="flex items-center gap-2 text-[13px]">
-            <span style={{ color: "var(--dt-text-secondary)" }}>
-              Xem trước ngày
-            </span>
-            <div className="w-[160px]">
-              <DatePickerInput
-                value={previewDay}
-                maxDate={todayVn()}
-                onChange={setPreviewDay}
+          {canManage && (
+            <>
+              <span
+                className="mx-1 h-5 w-px"
+                style={{ background: "var(--dt-border)" }}
+                aria-hidden
               />
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={startPreview}
-            disabled={running || !previewDay}
-            title="AI tổng hợp lại hội thoại của ngày đã chọn (vài phút, tính lượt AI) — không gửi Lark"
-            className="dt-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium disabled:opacity-50"
-          >
-            {running ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5" />
-            )}
-            {running ? "Đang tổng hợp…" : "Tạo bản xem trước"}
-          </button>
+              <div className="flex items-center gap-2 text-[13px]">
+                <span style={{ color: "var(--dt-text-secondary)" }}>
+                  Xem trước ngày
+                </span>
+                <div className="w-[160px]">
+                  <DatePickerInput
+                    value={previewDay}
+                    maxDate={todayVn()}
+                    onChange={setPreviewDay}
+                  />
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={startPreview}
+                disabled={running || !previewDay}
+                title="AI tổng hợp lại hội thoại của ngày đã chọn (vài phút, tính lượt AI) — không gửi Lark"
+                className="dt-btn-ghost inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium disabled:opacity-50"
+              >
+                {running ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                {running ? "Đang tổng hợp…" : "Tạo bản xem trước"}
+              </button>
+            </>
+          )}
         </div>
 
         {mode === "preview" ? (
@@ -557,7 +564,7 @@ export function DailyChatReport({
                   : ""}
                 .
               </p>
-              {!saved.data.sent && !saved.data.sentLaterAt && (
+              {canManage && !saved.data.sent && !saved.data.sentLaterAt && (
                 <button
                   type="button"
                   onClick={sendSaved}
