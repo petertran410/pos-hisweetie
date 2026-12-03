@@ -20,6 +20,10 @@ export interface KdFilters extends AnalyticsBusinessFilters {
   brand?: string;
   category?: string;
   productCode?: string;
+  /** Chọn nhiều (Kinh Doanh › Khách Hàng): thương hiệu / danh mục / mã hàng. */
+  brands?: string[];
+  categories?: string[];
+  productCodes?: string[];
   specialGroup?: string;
   /** Ngày mốc thay cho "hôm nay" (BC Định Kì): xem lại tuần / tháng cũ. */
   refDate?: string;
@@ -218,6 +222,8 @@ export interface KeyValue {
 export interface AccountRow {
   code: string;
   name: string;
+  /** Người đại diện (đại lý ĐLCL Lermao có mẫu mã khớp mã khách); null = không có. */
+  representative: string | null;
   /** Mã gốc (bỏ đuôi ".số" của tài khoản phụ). */
   base: string;
   /** false: tài khoản cùng mã gốc nằm ngoài nhóm khách. */

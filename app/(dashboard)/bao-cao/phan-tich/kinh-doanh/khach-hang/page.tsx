@@ -99,10 +99,12 @@ const PROFIT_PERM = "reports:analytics_management";
 const FILTERS: KdFilterKey[] = [
   "months",
   "metric",
-  "scope",
-  "productType",
-  "brand",
-  "product",
+  // Loại hàng chọn ở "Phạm vi loại hàng" (chọn nhiều) — không thêm ô "Loại hàng" chọn 1, không có
+  // nút Hàng chính / Mọi loại hàng và Bỏ / Gồm nội bộ (luôn bỏ nội bộ).
+  "productTypes",
+  "brands",
+  "categories",
+  "products",
 ];
 
 /** Theo Dõi Nhóm Khách: nhóm khách chọn bằng tab con, không có "Tính toán bởi". */

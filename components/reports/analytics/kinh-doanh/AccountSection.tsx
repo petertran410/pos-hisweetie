@@ -10,6 +10,7 @@ import type {
 } from "@/lib/api/analytics-kinh-doanh";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { formatNumber } from "@/lib/utils";
+import { FilterMultiSelect } from "@/components/ui/filters";
 import { Panel } from "../shared/AnalyticsCharts";
 import { AnalyticsTable, type AnalyticsColumn } from "../shared/AnalyticsTable";
 import {
@@ -43,6 +44,8 @@ const num = (
 });
 
 const fmtDay = (iso: string) => iso.split("-").reverse().join("/");
+/** Giá trị của lựa chọn "(Chưa có người đại diện)" trong ô Người đại diện. */
+const NO_REP = "__none__";
 
 /**
  * Kinh Doanh › Khách Hàng › Theo Dõi Nhóm Khách: 3 tab con Khách buôn / Khách chuỗi / Khách lẻ (lấy
@@ -73,23 +76,48 @@ export function AccountSection({
   const groupId = group?.id;
   const groupName = group?.label;
   const [search, setSearch] = useState("");
+  const [reps, setReps] = useState<string[]>([]);
   const all = useMemo(() => data?.accounts ?? [], [data]);
 
-  // Tìm theo mã / tên: giữ nguyên cả nhóm tài khoản cùng mã gốc để không tách cặp chính / phụ.
+  // Ô Người đại diện: các người đại diện có trong nhóm đang xem + "chưa có người đại diện".
+  const repOptions = useMemo(() => {
+    const names = [
+      ...new Set(all.map((r) => r.representative).filter(Boolean)),
+    ] as string[];
+    return [
+      ...names
+        .sort((a, b) => a.localeCompare(b, "vi"))
+        .map((n) => ({ value: n, label: n })),
+      ...(all.some((r) => !r.representative)
+        ? [{ value: NO_REP, label: "(Chưa có người đại diện)" }]
+        : []),
+    ];
+  }, [all]);
+  // Bỏ người đại diện không còn trong nhóm (vd sau khi đổi tab con).
+  const repSel = useMemo(
+    () => reps.filter((v) => repOptions.some((o) => o.value === v)),
+    [reps, repOptions],
+  );
+
+  // Tìm theo mã / tên / người đại diện + ô Người đại diện: giữ nguyên cả nhóm tài khoản cùng mã gốc
+  // để không tách cặp chính / phụ.
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
-    if (!s) return all;
+    if (!s && !repSel.length) return all;
     const hit = new Set(
       all
         .filter(
           (r) =>
-            r.code.toLowerCase().includes(s) ||
-            r.name.toLowerCase().includes(s),
+            (!s ||
+              r.code.toLowerCase().includes(s) ||
+              r.name.toLowerCase().includes(s) ||
+              !!r.representative?.toLowerCase().includes(s)) &&
+            (!repSel.length || repSel.includes(r.representative ?? NO_REP)),
         )
         .map((r) => r.base),
     );
     return all.filter((r) => hit.has(r.base));
-  }, [all, search]);
+  }, [all, search, repSel]);
 
   const columns: AnalyticsColumn<AccountRow>[] = [
     {
@@ -111,6 +139,11 @@ export function AccountSection({
           )}
         </span>
       ),
+    },
+    {
+      key: "representative",
+      label: "Người đại diện",
+      format: (v) => (v as string | null) ?? "",
     },
     num("amount", "Tổng tiền hàng"),
     num("invoiceDiscount", "Giảm giá trên hóa đơn"),
@@ -140,6 +173,7 @@ export function AccountSection({
     ? {
         code: "",
         name: "",
+        representative: null,
         base: "",
         inGroup: true,
         amount: sum((r) => r.amount),
@@ -165,7 +199,7 @@ export function AccountSection({
       ["Kỳ", `${fmtDay(data.period.from)} – ${fmtDay(data.period.to)}`],
       ["Tháng", filters.months?.length ? filters.months.join(", ") : "Cả năm"],
       [
-        "Loại hàng",
+        "Phạm vi loại hàng",
         filters.productTypes?.length
           ? filters.productTypes.join(", ")
           : "Mọi loại hàng",
@@ -174,10 +208,16 @@ export function AccountSection({
         "Khách / NV nội bộ",
         filters.excludeInternal === false ? "Gồm nội bộ" : "Bỏ nội bộ",
       ],
-      ["Ngành hàng", filters.productType],
-      ["Thương hiệu", filters.brand],
-      ["Mã hàng", filters.productCode],
-      ["Tìm mã / tên", search.trim() || null],
+      ["Thương hiệu", filters.brands?.join(", ")],
+      ["Danh mục hàng", filters.categories?.join(", ")],
+      ["Mã hàng", filters.productCodes?.join(", ")],
+      [
+        "Người đại diện",
+        repSel
+          .map((v) => (v === NO_REP ? "(Chưa có người đại diện)" : v))
+          .join(", "),
+      ],
+      ["Tìm mã / tên / người đại diện", search.trim() || null],
       [
         "Ghi chú",
         "Công nợ là số hiện tại, không theo kỳ. Công nợ chung = cộng các tài khoản cùng mã gốc.",
@@ -225,14 +265,23 @@ export function AccountSection({
               options={groups}
             />
           )}
-          <div className="relative w-56">
+          <div className="relative w-80 max-w-full">
             <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
               className="w-full border rounded-lg pl-8 pr-2.5 py-1.5 text-[13px] outline-none focus:border-[var(--dt-primary)]"
-              placeholder="Tìm mã / tên khách"
+              placeholder="Tìm mã / tên khách / người đại diện"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               disabled={!ready}
+            />
+          </div>
+          <div className="w-64">
+            <FilterMultiSelect
+              options={repOptions}
+              values={repSel}
+              onChange={setReps}
+              placeholder="Người đại diện: Tất cả"
+              multiLabel={(n) => `${n} người đại diện`}
             />
           </div>
           <div className="flex-1" />

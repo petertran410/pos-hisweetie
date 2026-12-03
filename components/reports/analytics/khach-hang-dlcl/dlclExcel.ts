@@ -455,6 +455,11 @@ export function accountSheet(
     { label: "Mã khách", format: "text", value: (r) => r.code },
     { label: "Tên khách", format: "text", value: (r) => r.name },
     {
+      label: "Người đại diện",
+      format: "text",
+      value: (r) => r.representative,
+    },
+    {
       label: "Thuộc nhóm",
       format: "text",
       value: (r) => (r.inGroup ? "Có" : "Ngoài nhóm"),
@@ -494,6 +499,7 @@ export function accountSheet(
   const total: AccountRow = {
     code: "Tổng",
     name: "",
+    representative: null,
     base: "",
     inGroup: true,
     amount: sum((r) => r.amount),
@@ -515,7 +521,9 @@ export function accountSheet(
     formats: cols.map((c) => c.format),
     rows: body,
     total: rows.length
-      ? cols.map((c, i) => (i === 2 ? null : i === 1 ? "" : c.value(total)))
+      ? cols.map((c, i) =>
+          i === 0 ? "Tổng" : c.format === "text" ? null : c.value(total),
+        )
       : undefined,
     merges,
   };
