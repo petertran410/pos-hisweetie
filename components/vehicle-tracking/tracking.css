@@ -85,6 +85,59 @@
   border-radius: 50%;
   border: 2px solid #fff;
   box-shadow: 0 0 1px rgba(0, 0, 0, 0.5);
+  background: var(--vt-status);
+}
+/* Chấm trạng thái máy: hình dạng riêng từng trạng thái (không chỉ dựa vào màu) — chạy: tròn, dừng: vuông,
+   tắt máy: thoi, mất tín hiệu: vòng rỗng. Dùng chung cho marker xe, dải icon đội xe, chú thích */
+.vt-status-shape {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--vt-status);
+}
+.vt-status-shape[data-motion="stopped"],
+.vt-veh-status[data-motion="stopped"] {
+  border-radius: 3px;
+}
+.vt-status-shape[data-motion="acc_off"],
+.vt-veh-status[data-motion="acc_off"] {
+  border-radius: 2px;
+  transform: rotate(45deg) scale(0.9);
+}
+.vt-status-shape[data-motion="offline"],
+.vt-veh-status[data-motion="offline"] {
+  background: #fff;
+  box-shadow:
+    inset 0 0 0 3px var(--vt-status),
+    0 0 1px rgba(0, 0, 0, 0.5);
+}
+/* Chế độ tập trung 1 xe: xe / điểm dừng của xe khác mờ đi */
+.vt-veh[data-faded="true"],
+.vt-stop-wrap[data-faded="true"] {
+  opacity: 0.3;
+}
+/* Marker gộp nhiều xe đứng cùng chỗ: huy hiệu số xe */
+.vt-veh[data-stack="true"] .vt-veh-status {
+  display: none;
+}
+.vt-veh-stack {
+  position: absolute;
+  left: -4px;
+  top: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  border: 2px solid #fff;
+  background: #0d3b42;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.5);
 }
 .vt-veh-label {
   position: absolute;
@@ -150,6 +203,12 @@
 }
 .vt-stop[data-active="true"] {
   transform: scale(1.25);
+}
+/* Viền ngoài màu xe: phân biệt điểm (cả điểm đã xong màu xám) của các xe khi nhiều chuyến cùng hiện */
+.vt-stop[data-ring="true"]:not([data-depot="true"]):not(.vt-stop-multi) {
+  box-shadow:
+    0 0 0 2.5px var(--vt-ring),
+    0 1px 4px rgba(0, 0, 0, 0.35);
 }
 .vt-stop {
   position: relative;
@@ -217,6 +276,11 @@
 }
 .vt-sc-body {
   min-width: 0;
+}
+.vt-sc-tag {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #4b6b70;
 }
 .vt-sc-name {
   font-weight: 600;
