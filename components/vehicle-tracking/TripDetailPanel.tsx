@@ -6,6 +6,7 @@ import {
   ArrowDown,
   ArrowUp,
   Check,
+  CheckCheck,
   EyeOff,
   GripVertical,
   MapPinned,
@@ -16,8 +17,10 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import Swal from "sweetalert2";
 import { LeadCard } from "@/components/reports/lead/leadUi";
 import { confirmAction } from "@/lib/chat/confirm";
+import { useCan } from "@/lib/hooks/useCan";
 import { deliveryTripsApi } from "@/lib/api/vehicleTracking";
 import {
   useDeliveryTrip,
@@ -99,6 +102,11 @@ export function TripDetailPanel({
   const replan = useTripAction(
     () => deliveryTripsApi.replan(tripId),
     "Đã lập lại kế hoạch",
+  );
+  const canForceComplete = useCan("vehicle_tracking", "force_complete");
+  const forceComplete = useTripAction(
+    (v: { note?: string }) => deliveryTripsApi.forceComplete(tripId, v.note),
+    "Đã chuyển chuyến sang hoàn thành",
   );
   const assignCarrier = useTripAction(
     (v: { stopId: number; carrierId: number }) =>
@@ -202,11 +210,13 @@ export function TripDetailPanel({
   };
   const plan = PLAN_STATUS[trip.planStatus];
   const st = TRIP_STATUS[trip.status];
+  const active = trip.status === "planned" || trip.status === "running";
   const busy =
     reorder.isPending ||
     setLocation.isPending ||
     skip.isPending ||
     replan.isPending ||
+    forceComplete.isPending ||
     assignCarrier.isPending;
 
   return (
@@ -234,9 +244,8 @@ export function TripDetailPanel({
               )}
             </div>
           </div>
-          {canManage &&
-            trip.status !== "done" &&
-            trip.status !== "cancelled" && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canManage && active && (
               <button
                 type="button"
                 disabled={busy}
@@ -256,6 +265,36 @@ export function TripDetailPanel({
                 Lập lại kế hoạch
               </button>
             )}
+            {canForceComplete && active && (
+              <button
+                type="button"
+                disabled={busy}
+                title="Dùng khi hệ thống không tự đóng được chuyến (mất GPS, xe đã về kho…)"
+                className="dt-btn-ghost inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[13px] text-red-700 disabled:opacity-50"
+                onClick={async () => {
+                  const r = await Swal.fire({
+                    titleText: "Ép hoàn thành chuyến?",
+                    text: "Chuyến chuyển sang Hoàn thành, giờ về kho là bây giờ; các điểm chưa tới giữ nguyên. Không hoàn tác được.",
+                    icon: "warning",
+                    input: "textarea",
+                    inputPlaceholder: "Lý do (không bắt buộc)",
+                    showCancelButton: true,
+                    confirmButtonText: "Hoàn thành chuyến",
+                    cancelButtonText: "Hủy bỏ",
+                    confirmButtonColor: "#dc2626",
+                    cancelButtonColor: "#6b7280",
+                    reverseButtons: true,
+                  });
+                  if (r.isConfirmed)
+                    forceComplete.mutate({
+                      note: String(r.value ?? "").trim() || undefined,
+                    });
+                }}
+              >
+                <CheckCheck className="h-4 w-4" /> Hoàn thành chuyến
+              </button>
+            )}
+          </div>
         </div>
         {trip.planError && (
           <div className="text-[13px] text-red-600">{trip.planError}</div>
@@ -1009,6 +1048,16 @@ function EventsTimeline({ trip }: { trip: DeliveryTripDetail }) {
                 )}
                 {e.type === "ROUTE_REORDERED" && e.detail && (
                   <ReorderDetail detail={e.detail} at={e.at} />
+                )}
+                {e.type === "TRIP_DONE" && e.detail?.reason === "forced" && (
+                  <span style={{ color: "var(--dt-text-secondary)" }}>
+                    {" "}
+                    · ép hoàn thành
+                    {e.detail.userName
+                      ? ` bởi ${String(e.detail.userName)}`
+                      : ""}
+                    {e.detail.note ? `: ${String(e.detail.note)}` : ""}
+                  </span>
                 )}
               </span>
             </li>
