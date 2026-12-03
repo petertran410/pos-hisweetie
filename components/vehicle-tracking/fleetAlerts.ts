@@ -1,4 +1,9 @@
-import { LATE_MIN, MOTION, fmtTime } from "@/lib/vehicle-tracking/format";
+import {
+  LATE_MIN,
+  MOTION,
+  REORDER_ALERT_MIN,
+  fmtTime,
+} from "@/lib/vehicle-tracking/format";
 import type {
   DeliveryTripDetail,
   DeliveryTripStop,
@@ -9,9 +14,10 @@ import type {
  * Cảnh báo đang còn hiệu lực của từng xe (thanh "Cần chú ý", huy hiệu thẻ xe, thứ tự đội xe). Tính từ trạng thái
  * chuyến + vị trí hiện tại, kèm sự kiện backend đã ghi (lệch tuyến, tắt máy, dừng lâu, quá 12 giờ chưa xuất kho) —
  * sự kiện chỉ còn tính khi điểm liên quan chưa xong (vd lệch tuyến khi tới điểm đó, điểm đã tới thì thôi).
+ * Tự tối ưu lại lộ trình (xe đến sai thứ tự) hiện trong REORDER_ALERT_MIN phút sau khi phát sinh.
  */
 export type AlertKind =
-  "late" | "offline" | "off_route" | "acc_off" | "dwell" | "stale";
+  "late" | "offline" | "off_route" | "acc_off" | "dwell" | "reorder" | "stale";
 
 /** Nhỏ hơn = cần chú ý hơn (thứ tự thanh cảnh báo / đội xe) */
 const SEVERITY: Record<AlertKind, number> = {
@@ -20,7 +26,8 @@ const SEVERITY: Record<AlertKind, number> = {
   off_route: 2,
   acc_off: 3,
   dwell: 4,
-  stale: 5,
+  reorder: 5,
+  stale: 6,
 };
 
 export interface FleetAlert {
@@ -84,7 +91,10 @@ export function vehicleAlerts(
       detail,
       stopId,
       minutes,
-      tone: kind === "dwell" || kind === "stale" ? "warn" : "err",
+      tone:
+        kind === "dwell" || kind === "stale" || kind === "reorder"
+          ? "warn"
+          : "err",
     });
   const hasEvent = (type: string, stopId?: number) =>
     (trip.events ?? []).some(
@@ -131,6 +141,25 @@ export function vehicleAlerts(
         `${MOTION.acc_off.label} trên đường tới ${target.name}`,
         target.id,
       );
+  }
+  // Lần tự tối ưu lại gần nhất (xe đến sai thứ tự) còn trong REORDER_ALERT_MIN phút
+  const reorder = (trip.events ?? [])
+    .filter((e) => e.type === "ROUTE_REORDERED")
+    .sort((a, b) => b.at.localeCompare(a.at))[0];
+  if (reorder) {
+    const m = minutesSince(reorder.at, now);
+    if (m <= REORDER_ALERT_MIN) {
+      const d = reorder.detail ?? {};
+      const actual = String(d.actualStopName ?? "điểm khác");
+      const expected = d.expectedStopName ? String(d.expectedStopName) : null;
+      add(
+        "reorder",
+        "Đổi lộ trình",
+        `Đến ${actual}${expected ? ` trước ${expected}` : ""} — đã tối ưu lại lộ trình`,
+        reorder.stopId,
+        m,
+      );
+    }
   }
   for (const s of trip.stops) {
     if (

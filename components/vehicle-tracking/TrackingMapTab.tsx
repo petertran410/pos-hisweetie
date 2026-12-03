@@ -27,6 +27,7 @@ import {
   PanelRightOpen,
   Power,
   Route,
+  Shuffle,
   Timer,
   TriangleAlert,
   User,
@@ -42,6 +43,7 @@ import {
   usePositions,
   useTrackingRuntime,
   useTrail,
+  useTripTrails,
 } from "@/lib/hooks/useVehicleTracking";
 import { vehicleText } from "@/lib/internal-finance/vehicle-constants";
 import {
@@ -492,15 +494,18 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
         (p.activeTripId ? `:${p.lat},${p.lng}` : ""),
     )
     .join("|");
+  // Đường xe thực đi từ lúc rời kho (nét liền "đã đi", kể cả khi lệch lộ trình)
+  const trails = useTripTrails(activeTrips);
   const routes = useMemo(
     () =>
       tripRoutes(
         activeTrips.filter((t) => !hidden.has(t.vehicle.id)),
         list,
         minute,
+        trails,
       ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [tripsVersion, colorsVersion, minute, hidden],
+    [tripsVersion, colorsVersion, minute, hidden, trails],
   );
 
   // Chế độ tập trung: đang chọn 1 xe → xe, tuyến, điểm dừng của xe khác mờ đi (kho dùng chung giữ nguyên)
@@ -562,7 +567,10 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
         ? { ...l, opacity: (l.opacity ?? 0.85) * FOCUS_FADE }
         : l,
     );
-    if (selected && trail.data?.length) {
+    // Xe đang chạy chuyến đã có đường thực đi (nét liền) → không vẽ thêm vệt 2 giờ
+    const ownTrail =
+      selected?.activeTripId != null && trails.has(selected.activeTripId);
+    if (selected && !ownTrail && trail.data?.length) {
       const pts: LatLng[] = trail.data
         .slice(-TRAIL_POINTS)
         .map((t) => [t.lat, t.lng]);
@@ -576,7 +584,7 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
       });
     }
     return out;
-  }, [routes.lines, selected, trail.data, focusId]);
+  }, [routes.lines, selected, trail.data, focusId, trails]);
   const counts = useMemo(() => {
     const c: Record<VehicleMotion, number> = {
       moving: 0,
@@ -1299,6 +1307,7 @@ const ALERT_ICON: Record<AlertKind, typeof Clock> = {
   off_route: MapPinOff,
   acc_off: Power,
   dwell: Timer,
+  reorder: Shuffle,
   stale: TriangleAlert,
 };
 

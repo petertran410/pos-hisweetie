@@ -69,6 +69,8 @@ export interface MapStop {
   tag?: string;
   /** Đang tập trung xe khác → mờ đi */
   faded?: boolean;
+  /** Chỉ gộp các điểm cùng nhóm (vd cùng xe) khi gần nhau trên màn hình */
+  group?: string;
 }
 
 export interface MapStopSlip {
@@ -226,6 +228,23 @@ function stopRowHtml(s: MapStop, withNum: boolean) {
   );
 }
 
+/**
+ * Nhãn marker gộp: số thứ tự các điểm trong nhóm ("1 - 3"; kho "K" đứng đầu), không phải số lượng điểm — tránh
+ * nhầm với điểm số 2. Nhiều hơn 3 điểm → 2 số đầu + "+n".
+ */
+function groupLabel(group: MapStop[]) {
+  const texts = group
+    .map((s) => s.text)
+    .sort((a, b) => {
+      const na = Number(a);
+      const nb = Number(b);
+      if (Number.isNaN(na) || Number.isNaN(nb))
+        return Number.isNaN(na) ? -1 : Number.isNaN(nb) ? 1 : 0;
+      return na - nb;
+    });
+  return texts.join(" - ");
+}
+
 /** Marker 1 điểm hoặc 1 nhóm điểm gần nhau: vòng tròn số + thẻ (tên – ETA – ATA) / danh sách */
 function stopGroupHtml(group: MapStop[], draggable: boolean) {
   const first = group[0];
@@ -233,7 +252,7 @@ function stopGroupHtml(group: MapStop[], draggable: boolean) {
   const shown = group.filter((s) => s.card !== false);
   const ring = (s: MapStop) => (s.ring ? `;--vt-ring:${s.ring}` : "");
   const circle = multi
-    ? `<div class="vt-stop vt-stop-multi" style="background:${first.color}${ring(first)}" data-ring="${!!first.ring}" title="${group.length} điểm gần nhau — bấm để phóng to">${group.length}</div>`
+    ? `<div class="vt-stop vt-stop-multi" style="background:${first.color}${ring(first)}" data-ring="${!!first.ring}" title="${group.length} điểm gần nhau (${esc(group.map((s) => s.text).join(", "))}) — bấm để phóng to">${esc(groupLabel(group))}</div>`
     : `<div class="vt-stop" style="background:${first.color}${ring(first)}" data-ring="${!!first.ring}" data-depot="${!!first.depot}" ` +
       `data-draggable="${draggable}" data-active="${!!first.active}">${esc(first.text)}</div>`;
   const rows = multi
@@ -251,13 +270,14 @@ function stopGroupHtml(group: MapStop[], draggable: boolean) {
   return `<div class="vt-stop-wrap" data-faded="${faded}">${circle}${rows ? `<div class="vt-sc-card" data-multi="${multi}">${rows}</div>` : ""}</div>`;
 }
 
-/** Gộp điểm theo khoảng cách trên màn hình ở mức zoom hiện tại (thẻ chồng nhau → cùng nhóm) */
+/** Gộp điểm theo khoảng cách trên màn hình ở mức zoom hiện tại (thẻ chồng nhau → cùng nhóm), chỉ trong cùng `group` */
 function clusterStops(map: trackasiagl.Map, stops: MapStop[], scale: number) {
   const groups: { stops: MapStop[]; x: number; y: number }[] = [];
   for (const s of stops) {
     const p = map.project([s.lng, s.lat]);
     const g = groups.find(
       (g) =>
+        g.stops[0].group === s.group &&
         Math.abs(g.x - p.x) < CARD_W * scale &&
         Math.abs(g.y - p.y) < CARD_H * scale,
     );

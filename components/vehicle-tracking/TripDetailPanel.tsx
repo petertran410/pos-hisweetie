@@ -23,6 +23,7 @@ import {
   useDeliveryTrip,
   usePositions,
   useTripAction,
+  useTripTrails,
 } from "@/lib/hooks/useVehicleTracking";
 import { CustomTooltip } from "@/components/ui/CustomTooltip";
 import { vehicleText } from "@/lib/internal-finance/vehicle-constants";
@@ -47,7 +48,7 @@ import type {
 import { TrackingMap, type MapLine } from "./TrackingMap";
 import { toMapVehicle } from "./TrackingMapTab";
 import { vehicleMapColor } from "@/lib/vehicle-tracking/vehicle-icons";
-import { isDepot, planLine, splitByProgress, tripStops } from "./tripMapData";
+import { isDepot, planLine, routeLines, tripStops } from "./tripMapData";
 import { Chip, Empty, ErrorNote, useNow } from "./ui";
 import { AssignCarrierModal } from "./AssignCarrierModal";
 
@@ -130,20 +131,27 @@ export function TripDetailPanel({
     () => (trip ? tripStops(trip, now, activeStopId) : []),
     [trip, now, activeStopId],
   );
-  // Tuyến màu xe: đã đi nét liền, chưa đi nét đứt (như bản đồ realtime); chưa có polyline → nối thẳng nét đứt xám
+  // Đường xe thực đi từ lúc rời kho (chuyến đang chạy)
+  const trails = useTripTrails(trip ? [trip] : []);
+  const trail = trip ? trails.get(trip.id) : undefined;
+  // Tuyến màu xe: đã đi nét liền (đường xe thực đi nếu có vệt GPS), chưa đi nét đứt (như bản đồ realtime);
+  // chưa có polyline → nối thẳng nét đứt xám
   const lines = useMemo<MapLine[]>(() => {
     if (!trip) return [];
-    const l = planLine(trip, vehicleMapColor(trip.vehicle.id, vehicle?.color));
-    if (!l) return [];
-    if (!trip.routeGeometry) return [l];
-    return splitByProgress(trip, l.points, vehicle).map((part) => ({
-      ...l,
-      id: `plan-${part.done ? "done" : "todo"}`,
-      points: part.points,
-      opacity: part.done ? 0.85 : 0.75,
-      dashed: !part.done,
-    }));
-  }, [trip, vehicle]);
+    const color = vehicleMapColor(trip.vehicle.id, vehicle?.color);
+    const l = planLine(trip, color);
+    const style = {
+      done: { opacity: 0.85 },
+      todo: { opacity: 0.75 },
+      actualColor: color,
+    };
+    if (!trip.routeGeometry)
+      return [
+        ...routeLines(trip, null, vehicle, trail, style),
+        ...(l ? [l] : []),
+      ];
+    return routeLines(trip, l, vehicle, trail, style);
+  }, [trip, vehicle, trail]);
   const mapVehicles = useMemo(
     () =>
       vehicle &&
@@ -554,6 +562,15 @@ function StopsTable({
                     <GripVertical className="mr-0.5 inline h-3.5 w-3.5 cursor-grab opacity-50" />
                   )}
                   {depot ? "K" : idx >= 0 ? idx + 1 : s.seq}
+                  {!depot && s.plannedSeq != null && s.plannedSeq !== s.seq && (
+                    <span
+                      className="ml-1 text-[10.5px] font-normal"
+                      style={{ color: "var(--dt-text-muted)" }}
+                      title="Thứ tự theo lộ trình kế hoạch ban đầu — đã tự tối ưu lại theo thực tế"
+                    >
+                      KH {s.plannedSeq}
+                    </span>
+                  )}
                 </td>
                 <td
                   className="dt-mono"
@@ -897,6 +914,62 @@ function StopsTable({
   );
 }
 
+/** Chi tiết cảnh báo tự tối ưu lại lộ trình: điểm dự kiến / thực tế, lộ trình trước → sau */
+function ReorderDetail({
+  detail,
+  at,
+}: {
+  detail: Record<string, unknown>;
+  at: string;
+}) {
+  const names = (v: unknown) =>
+    Array.isArray(v)
+      ? ["Kho", ...v.map((x) => String((x as { name?: string }).name)), "Kho"]
+      : [];
+  const before = names(detail.before);
+  const after = names(detail.after);
+  const muted = { color: "var(--dt-text-secondary)" };
+  return (
+    <span
+      className="mt-1 block rounded-lg border px-2.5 py-1.5 text-[12.5px]"
+      style={{ background: "#fffbeb", borderColor: "#fde68a" }}
+    >
+      <span className="block" style={{ color: "#b45309" }}>
+        {String(
+          detail.message ??
+            "Xe thực hiện điểm không đúng thứ tự dự kiến. Hệ thống đã tự động cập nhật và tối ưu lại lộ trình theo thực tế.",
+        )}
+      </span>
+      <span className="block" style={muted}>
+        {[
+          detail.tripCode ? `Chuyến ${String(detail.tripCode)}` : null,
+          detail.plate ? String(detail.plate) : null,
+          fmtDateTime(at),
+        ]
+          .filter(Boolean)
+          .join(" · ")}
+      </span>
+      <span className="block">
+        Dự kiến tiếp theo: <b>{String(detail.expectedStopName ?? "—")}</b> ·
+        Thực tế đến: <b>{String(detail.actualStopName ?? "—")}</b>
+      </span>
+      {before.length > 0 && (
+        <span className="block" style={muted}>
+          Trước: {before.join(" → ")}
+        </span>
+      )}
+      {after.length > 0 && (
+        <span className="block">Sau: {after.join(" → ")}</span>
+      )}
+      {detail.optimized === false && (
+        <span className="block" style={muted}>
+          Chưa tính được thứ tự tối ưu — các điểm còn lại giữ thứ tự cũ.
+        </span>
+      )}
+    </span>
+  );
+}
+
 function EventsTimeline({ trip }: { trip: DeliveryTripDetail }) {
   const stopName = new Map(trip.stops.map((s) => [s.id, s.name]));
   const events = [...trip.events].sort((a, b) => b.at.localeCompare(a.at));
@@ -933,6 +1006,9 @@ function EventsTimeline({ trip }: { trip: DeliveryTripDetail }) {
                     {" "}
                     · {stopName.get(e.stopId)}
                   </span>
+                )}
+                {e.type === "ROUTE_REORDERED" && e.detail && (
+                  <ReorderDetail detail={e.detail} at={e.at} />
                 )}
               </span>
             </li>

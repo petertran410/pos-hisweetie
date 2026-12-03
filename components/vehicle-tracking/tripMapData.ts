@@ -224,6 +224,51 @@ export function splitByProgress(
 const DONE_STOP_COLOR = "#9ca3af";
 
 /**
+ * Tuyến của chuyến trên bản đồ: đoạn đã đi nét liền, chưa đi nét đứt. Chuyến đang chạy có vệt GPS (`trail`) →
+ * đoạn đã đi là đường xe thực đi (kể cả khi lệch khỏi lộ trình), đoạn chưa đi là phần còn lại của lộ trình hiện hành.
+ */
+export function routeLines(
+  trip: DeliveryTripDetail,
+  line: MapLine | null,
+  vehicle: VehiclePosition | undefined,
+  trail: LatLng[] | undefined,
+  style: {
+    done: Partial<MapLine>;
+    todo: Partial<MapLine>;
+    /** Màu đường xe thực đi (màu xe) */
+    actualColor: string;
+  },
+): MapLine[] {
+  const actual =
+    trip.status === "running" && trail && trail.length > 1
+      ? vehicle
+        ? [...trail, [vehicle.lat, vehicle.lng] as LatLng]
+        : trail
+      : null;
+  const out: MapLine[] = [];
+  if (actual)
+    out.push({
+      ...style.done,
+      id: `route-${trip.id}-actual`,
+      points: actual,
+      color: style.actualColor,
+      dashed: false,
+    });
+  if (line)
+    for (const part of splitByProgress(trip, line.points, vehicle)) {
+      if (part.done && actual) continue;
+      out.push({
+        ...line,
+        ...(part.done ? style.done : style.todo),
+        id: `route-${trip.id}-${part.done ? "done" : "todo"}`,
+        points: part.points,
+        dashed: !part.done,
+      });
+    }
+  return out;
+}
+
+/**
  * Bản đồ realtime: tuyến tối ưu (polyline TrackAsia lúc lập chuyến) + điểm dừng của các chuyến đang chạy / chờ chạy,
  * tô cùng màu xe (màu cấu hình, không xám theo trạng thái máy). Điểm đã xong → xám; kho chỉ vẽ 1 lần.
  */
@@ -231,6 +276,7 @@ export function tripRoutes(
   trips: DeliveryTripDetail[],
   vehicles: VehiclePosition[],
   now: number,
+  trails?: Map<number, LatLng[]>,
 ) {
   const lines: MapLine[] = [];
   const stops: MapStop[] = [];
@@ -240,18 +286,14 @@ export function tripRoutes(
     const v = vehicles.find((p) => p.vehicleId === trip.vehicle.id);
     const color = vehicleMapColor(trip.vehicle.id, v?.color);
     const line = planLine(trip, color);
-    if (line)
-      for (const part of splitByProgress(trip, line.points, v))
-        lines.push({
-          ...line,
-          id: `route-${trip.id}-${part.done ? "done" : "todo"}`,
-          points: part.points,
-          vehicleId: trip.vehicle.id,
-          // Đoạn dự kiến (chưa đi): nét đứt mảnh, mờ để không lấn đoạn đã đi / marker
-          weight: part.done ? 5 : 3,
-          opacity: part.done ? 0.85 : 0.35,
-          dashed: !part.done,
-        });
+    lines.push(
+      ...routeLines(trip, line, v, trails?.get(trip.id), {
+        // Đoạn dự kiến (chưa đi): nét đứt mảnh, mờ để không lấn đoạn đã đi / marker
+        done: { weight: 5, opacity: 0.85, vehicleId: trip.vehicle.id },
+        todo: { weight: 3, opacity: 0.35, vehicleId: trip.vehicle.id },
+        actualColor: color,
+      }),
+    );
     for (const s of [...trip.stops].sort((a, b) => a.seq - b.seq)) {
       if (!hasCoords(s) || s.flag) continue;
       if (isDepot(s)) {
@@ -268,6 +310,8 @@ export function tripRoutes(
         lng: s.lng,
         text: isDepot(s) ? "K" : String(s.seq),
         depot: isDepot(s),
+        // Chỉ gộp marker trong cùng một xe (không gộp điểm của 2 xe khác nhau)
+        group: isDepot(s) ? "depot" : `v${trip.vehicle.id}`,
         color: isDepot(s) ? "#0d3b42" : done ? DONE_STOP_COLOR : color,
         // Viền màu xe + biển số rút gọn trên thẻ: nhiều chuyến cùng hiện vẫn biết điểm của xe nào (số 1, 2… lặp lại)
         ...(isDepot(s)
