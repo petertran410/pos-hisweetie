@@ -14,6 +14,7 @@ import type {
   VehiclePosition,
 } from "@/lib/types/vehicleTracking";
 import type { LatLng, MapLine, MapStop, MapStopSlip } from "./TrackAsiaMap";
+import { shortPlate } from "./fleetAlerts";
 
 const PAY_LABEL: Record<string, string> = {
   cash: "Tiền mặt",
@@ -245,8 +246,10 @@ export function tripRoutes(
           ...line,
           id: `route-${trip.id}-${part.done ? "done" : "todo"}`,
           points: part.points,
-          weight: 5,
-          opacity: part.done ? 0.85 : 0.75,
+          vehicleId: trip.vehicle.id,
+          // Đoạn dự kiến (chưa đi): nét đứt mảnh, mờ để không lấn đoạn đã đi / marker
+          weight: part.done ? 5 : 3,
+          opacity: part.done ? 0.85 : 0.35,
           dashed: !part.done,
         });
     for (const s of [...trip.stops].sort((a, b) => a.seq - b.seq)) {
@@ -266,6 +269,10 @@ export function tripRoutes(
         text: isDepot(s) ? "K" : String(s.seq),
         depot: isDepot(s),
         color: isDepot(s) ? "#0d3b42" : done ? DONE_STOP_COLOR : color,
+        // Viền màu xe + biển số rút gọn trên thẻ: nhiều chuyến cùng hiện vẫn biết điểm của xe nào (số 1, 2… lặp lại)
+        ...(isDepot(s)
+          ? {}
+          : { ring: color, tag: shortPlate(trip.vehicle.plate) }),
         title: isDepot(s)
           ? s.name
           : `${trip.vehicle.plate} · ${s.seq}. ${s.name} — ${st.label}`,

@@ -22,6 +22,8 @@ export interface MapVehicle {
   icon: string;
   /** Màu trạng thái (đang chạy / dừng / tắt máy / mất tín hiệu) — chấm nhỏ ở góc */
   statusColor: string;
+  /** Trạng thái máy (moving | stopped | acc_off | offline) → hình dạng chấm góc (không chỉ dựa vào màu) */
+  status?: string;
   /** Hiện mũi tên hướng chạy (đang chạy / dừng); tắt máy / mất tín hiệu → không, thân mờ đi */
   arrow: boolean;
   label: string;
@@ -29,6 +31,12 @@ export interface MapVehicle {
   sublabel?: string;
   title?: string;
   selected?: boolean;
+  /** Đang tập trung xe khác → mờ đi */
+  faded?: boolean;
+  /** Thân nhạt (mặc định: khi không có mũi tên hướng — tắt máy / mất tín hiệu) */
+  dim?: boolean;
+  /** Marker gộp nhiều xe đứng cùng chỗ: số xe (hiện huy hiệu số) */
+  stack?: number;
 }
 
 export interface MapStop {
@@ -43,6 +51,8 @@ export interface MapStop {
   active?: boolean;
   /** Thẻ dưới marker: tên khách / kho */
   name?: string;
+  /** false → chỉ vẽ vòng tròn, ẩn thẻ thông tin (mặc định hiện) */
+  card?: boolean;
   /** Giờ dự kiến tới (đã định dạng, vd "18:18") */
   eta?: string | null;
   /** Giờ tới thật */
@@ -53,6 +63,12 @@ export interface MapStop {
   note?: string;
   /** Báo đơn giao hàng của điểm: mã (mở trang Báo đơn), giờ báo, tóm tắt, chi tiết khi rê chuột */
   slips?: MapStopSlip[];
+  /** Viền ngoài màu xe (phân biệt điểm của các xe khi có nhiều chuyến) */
+  ring?: string;
+  /** Nhãn xe trước tên trên thẻ (vd biển số rút gọn "233.19") */
+  tag?: string;
+  /** Đang tập trung xe khác → mờ đi */
+  faded?: boolean;
 }
 
 export interface MapStopSlip {
@@ -70,6 +86,8 @@ export interface MapLine {
   weight?: number;
   dashed?: boolean;
   opacity?: number;
+  /** Xe của tuyến (chế độ tập trung làm mờ tuyến xe khác) — không ảnh hưởng cách vẽ */
+  vehicleId?: number;
 }
 
 export interface TrackAsiaMapProps {
@@ -153,14 +171,15 @@ export function iconTransform(course: number) {
 
 function vehicleHtml(v: MapVehicle) {
   return (
-    `<div class="vt-veh" data-selected="${!!v.selected}" data-dim="${!v.arrow}">` +
+    `<div class="vt-veh" data-selected="${!!v.selected}" data-dim="${v.dim ?? !v.arrow}" data-faded="${!!v.faded}" data-stack="${!!v.stack}">` +
     (v.arrow
       ? `<div class="vt-veh-heading" style="transform:rotate(${v.course || 0}deg)">` +
         `<i style="border-bottom-color:${v.color}"></i></div>`
       : "") +
     `<div class="vt-veh-body" style="background:${v.color}">` +
     `<span class="vt-veh-icon" style="transform:${v.arrow ? iconTransform(v.course || 0) : "none"}">${v.icon}</span></div>` +
-    `<span class="vt-veh-status" style="background:${v.statusColor}"></span>` +
+    `<span class="vt-veh-status" data-motion="${v.status ?? ""}" style="--vt-status:${v.statusColor}"></span>` +
+    (v.stack ? `<span class="vt-veh-stack">${v.stack}</span>` : "") +
     `<span class="vt-veh-label" style="border-color:${v.color}">${esc(v.label)}` +
     (v.sublabel ? `<span class="vt-veh-sub">${esc(v.sublabel)}</span>` : "") +
     `</span></div>`
@@ -189,7 +208,9 @@ function stopRowHtml(s: MapStop, withNum: boolean) {
       ? `<b class="vt-sc-num" style="background:${s.color}" data-depot="${!!s.depot}">${esc(s.text)}</b>`
       : "") +
     `<div class="vt-sc-body">` +
-    (s.name ? `<div class="vt-sc-name">${esc(s.name)}</div>` : "") +
+    (s.name
+      ? `<div class="vt-sc-name">${s.tag ? `<b class="vt-sc-tag">${esc(s.tag)}</b> ` : ""}${esc(s.name)}</div>`
+      : "") +
     (time
       ? `<div class="vt-sc-time" data-late="${!!s.late && !s.ata}">${time}</div>`
       : "") +
@@ -209,22 +230,25 @@ function stopRowHtml(s: MapStop, withNum: boolean) {
 function stopGroupHtml(group: MapStop[], draggable: boolean) {
   const first = group[0];
   const multi = group.length > 1;
+  const shown = group.filter((s) => s.card !== false);
+  const ring = (s: MapStop) => (s.ring ? `;--vt-ring:${s.ring}` : "");
   const circle = multi
-    ? `<div class="vt-stop vt-stop-multi" style="background:${first.color}" title="${group.length} điểm gần nhau — bấm để phóng to">${group.length}</div>`
-    : `<div class="vt-stop" style="background:${first.color}" data-depot="${!!first.depot}" ` +
+    ? `<div class="vt-stop vt-stop-multi" style="background:${first.color}${ring(first)}" data-ring="${!!first.ring}" title="${group.length} điểm gần nhau — bấm để phóng to">${group.length}</div>`
+    : `<div class="vt-stop" style="background:${first.color}${ring(first)}" data-ring="${!!first.ring}" data-depot="${!!first.depot}" ` +
       `data-draggable="${draggable}" data-active="${!!first.active}">${esc(first.text)}</div>`;
   const rows = multi
-    ? group
+    ? shown
         .slice(0, GROUP_MAX_ROWS)
         .map((s) => stopRowHtml(s, true))
         .join("") +
-      (group.length > GROUP_MAX_ROWS
-        ? `<div class="vt-sc-more">+${group.length - GROUP_MAX_ROWS} điểm — phóng to để xem</div>`
+      (shown.length > GROUP_MAX_ROWS
+        ? `<div class="vt-sc-more">+${shown.length - GROUP_MAX_ROWS} điểm — phóng to để xem</div>`
         : "")
-    : first.name || stopTimeText(first)
+    : first.card !== false && (first.name || stopTimeText(first))
       ? stopRowHtml(first, false)
       : "";
-  return `<div class="vt-stop-wrap">${circle}${rows ? `<div class="vt-sc-card" data-multi="${multi}">${rows}</div>` : ""}</div>`;
+  const faded = group.every((s) => s.faded);
+  return `<div class="vt-stop-wrap" data-faded="${faded}">${circle}${rows ? `<div class="vt-sc-card" data-multi="${multi}">${rows}</div>` : ""}</div>`;
 }
 
 /** Gộp điểm theo khoảng cách trên màn hình ở mức zoom hiện tại (thẻ chồng nhau → cùng nhóm) */
@@ -377,7 +401,11 @@ export function TrackAsiaMap({
         const el = document.createElement("div");
         el.innerHTML = stopGroupHtml(group, draggable);
         if (!multi && first.title) el.title = first.title;
-        el.style.zIndex = group.some((s) => s.active) ? "2" : "1";
+        el.style.zIndex = group.some((s) => s.active)
+          ? "2"
+          : group.every((s) => s.faded)
+            ? "0"
+            : "1";
         el.addEventListener("click", (e) => {
           e.stopPropagation();
           // Bấm mã báo đơn → chỉ mở trang Báo đơn (tab mới)
@@ -471,7 +499,7 @@ export function TrackAsiaMap({
       const el = m.getElement();
       el.innerHTML = vehicleHtml(v);
       el.title = v.title ?? "";
-      el.style.zIndex = v.selected ? "4" : "3";
+      el.style.zIndex = v.selected ? "4" : v.faded ? "2" : "3";
     }
     for (const [id, m] of markers) {
       if (!seen.has(id)) {
