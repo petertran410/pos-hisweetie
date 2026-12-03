@@ -112,6 +112,8 @@ export interface DeliveryTripListItem {
   id: number;
   packingLoadingId: number;
   packingLoadingCode: string;
+  /** Người tạo phiếu loading của chuyến */
+  loadingCreator: { name: string; avatar: string | null } | null;
   branchId: number;
   vehicle: {
     id: number;

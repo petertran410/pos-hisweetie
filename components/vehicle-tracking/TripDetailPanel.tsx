@@ -157,7 +157,7 @@ export function TripDetailPanel({
       vehicle &&
       trip &&
       (trip.status === "running" || trip.status === "planned")
-        ? [toMapVehicle(vehicle, true)]
+        ? [toMapVehicle(vehicle, true, false, trip.loadingCreator)]
         : [],
     [vehicle, trip],
   );

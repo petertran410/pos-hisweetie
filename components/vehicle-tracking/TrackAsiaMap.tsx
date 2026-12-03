@@ -37,6 +37,8 @@ export interface MapVehicle {
   dim?: boolean;
   /** Marker gộp nhiều xe đứng cùng chỗ: số xe (hiện huy hiệu số) */
   stack?: number;
+  /** Người tạo phiếu loading của chuyến: thay icon loại xe bằng avatar (không ảnh → chữ cái đầu tên) */
+  person?: { name: string; avatar: string | null } | null;
 }
 
 export interface MapStop {
@@ -179,8 +181,19 @@ function vehicleHtml(v: MapVehicle) {
         `<i style="border-bottom-color:${v.color}"></i></div>`
       : "") +
     `<div class="vt-veh-body" style="background:${v.color}">` +
-    `<span class="vt-veh-icon" style="transform:${v.arrow ? iconTransform(v.course || 0) : "none"}">${v.icon}</span></div>` +
+    (v.person
+      ? // Chữ cái đầu nằm dưới ảnh: ảnh lỗi → ẩn ảnh, lộ chữ
+        `<span class="vt-veh-person">${esc(v.person.name.trim().charAt(0).toUpperCase())}` +
+        (v.person.avatar
+          ? `<img src="${esc(v.person.avatar)}" alt="" onerror="this.remove()">`
+          : "") +
+        `</span></div>`
+      : `<span class="vt-veh-icon" style="transform:${v.arrow ? iconTransform(v.course || 0) : "none"}">${v.icon}</span></div>`) +
     `<span class="vt-veh-status" data-motion="${v.status ?? ""}" style="--vt-status:${v.statusColor}"></span>` +
+    // Đang hiện avatar → icon loại xe nhỏ ở góc trên phải (SVG tĩnh trong code)
+    (v.person
+      ? `<span class="vt-veh-type" style="background:${v.color}">${v.icon}</span>`
+      : "") +
     (v.stack ? `<span class="vt-veh-stack">${v.stack}</span>` : "") +
     `<span class="vt-veh-label" style="border-color:${v.color}">${esc(v.label)}` +
     (v.sublabel ? `<span class="vt-veh-sub">${esc(v.sublabel)}</span>` : "") +

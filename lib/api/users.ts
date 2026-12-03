@@ -79,6 +79,15 @@ export const usersApi = {
     return apiClient.delete(`/users/${id}`);
   },
 
+  /** Lấy lại avatar của mọi người dùng có Lark ID từ tài khoản Lark */
+  syncLarkAvatars: (): Promise<{
+    total: number;
+    updated: number;
+    notFound: number;
+  }> => {
+    return apiClient.post("/users/lark-avatars/sync");
+  },
+
   assignPermissions: (id: number, permissionIds: number[]) => {
     return apiClient.put(`/users/${id}/permissions`, { permissionIds });
   },
