@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Download, Search } from "lucide-react";
-import type {
-  AccountRow,
-  CustomerSectionData,
-  KdFilters,
+import {
+  KD_NO_REP,
+  KD_NO_REP_LABEL,
+  type AccountRow,
+  type CustomerSectionData,
+  type KdFilters,
 } from "@/lib/api/analytics-kinh-doanh";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { formatNumber } from "@/lib/utils";
@@ -44,8 +46,6 @@ const num = (
 });
 
 const fmtDay = (iso: string) => iso.split("-").reverse().join("/");
-/** Giá trị của lựa chọn "(Chưa có người đại diện)" trong ô Người đại diện. */
-const NO_REP = "__none__";
 
 /**
  * Kinh Doanh › Khách Hàng › Theo Dõi Nhóm Khách: 3 tab con Khách buôn / Khách chuỗi / Khách lẻ (lấy
@@ -89,7 +89,7 @@ export function AccountSection({
         .sort((a, b) => a.localeCompare(b, "vi"))
         .map((n) => ({ value: n, label: n })),
       ...(all.some((r) => !r.representative)
-        ? [{ value: NO_REP, label: "(Chưa có người đại diện)" }]
+        ? [{ value: KD_NO_REP, label: KD_NO_REP_LABEL }]
         : []),
     ];
   }, [all]);
@@ -112,7 +112,7 @@ export function AccountSection({
               r.code.toLowerCase().includes(s) ||
               r.name.toLowerCase().includes(s) ||
               !!r.representative?.toLowerCase().includes(s)) &&
-            (!repSel.length || repSel.includes(r.representative ?? NO_REP)),
+            (!repSel.length || repSel.includes(r.representative ?? KD_NO_REP)),
         )
         .map((r) => r.base),
     );
@@ -213,9 +213,7 @@ export function AccountSection({
       ["Mã hàng", filters.productCodes?.join(", ")],
       [
         "Người đại diện",
-        repSel
-          .map((v) => (v === NO_REP ? "(Chưa có người đại diện)" : v))
-          .join(", "),
+        repSel.map((v) => (v === KD_NO_REP ? KD_NO_REP_LABEL : v)).join(", "),
       ],
       ["Tìm mã / tên / người đại diện", search.trim() || null],
       [

@@ -41,6 +41,7 @@ import {
   WaterfallChart,
 } from "./KdCharts";
 import { KdPivot } from "./KdPivot";
+import { useKdParentReps } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { BarCell, MiniTable } from "./KdUi";
 import { fmtDate, full, int, pbiGrowthColor, pct } from "./kdFormat";
 import { formatNumber } from "@/lib/utils";
@@ -499,6 +500,7 @@ export function DetailSection({
   filters: KdFilters;
 }) {
   const [cols, setCols] = useState<"month" | "week">("month");
+  const parentReps = useKdParentReps();
   const wowList = (
     rows: CustomerSectionData["increase"] = [],
     color: string,
@@ -508,11 +510,15 @@ export function DetailSection({
       <MiniTable
         head={[
           { label: "Tên Khách Cha" },
-          { label: "So Sánh WoW %", width: "45%" },
+          { label: "Người đại diện" },
+          { label: "So Sánh WoW %", width: "40%" },
         ]}
         rows={rows.map((r) => [
           <span key="k" className="line-clamp-1" title={r.key ?? ""}>
             {r.key ?? BLANK_LABEL}
+          </span>,
+          <span key="r" className="line-clamp-1">
+            {(r.key && parentReps[r.key]) || ""}
           </span>,
           <BarCell
             key="b"
@@ -547,6 +553,7 @@ export function DetailSection({
           filters={filters}
           rows={DETAIL_PIVOT_REGION.rows}
           rowLabel="Vùng / Tên Khách Cha / Tên Sản Phẩm"
+          repDim="parent_name"
           cols={cols}
           growth={DETAIL_PIVOT_REGION.growth}
           heat
@@ -563,6 +570,7 @@ export function DetailSection({
           filters={filters}
           rows={DETAIL_PIVOT_WEEK.rows}
           rowLabel="Tên Khách Cha / Tên Sản Phẩm"
+          repDim="parent_name"
           cols={DETAIL_PIVOT_WEEK.cols}
           growth={DETAIL_PIVOT_WEEK.growth}
           measures={[
@@ -775,6 +783,11 @@ export function RepeatSection({ data }: { data: CustomerSectionData }) {
           columns={[
             { key: "code", label: "Mã Khách" },
             { key: "name", label: "Tên Khách" },
+            {
+              key: "representative",
+              label: "Người Đại Diện",
+              format: (v) => (v as string | null) ?? "",
+            },
             { key: "parentName", label: "Tên Khách Cha" },
             { key: "group", label: "Nhóm Khách Hàng" },
             { key: "province", label: "Tỉnh Thành" },

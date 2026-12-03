@@ -101,6 +101,7 @@ const FILTERS: KdFilterKey[] = [
   "metric",
   // Loại hàng chọn ở "Phạm vi loại hàng" (chọn nhiều) — không thêm ô "Loại hàng" chọn 1, không có
   // nút Hàng chính / Mọi loại hàng và Bỏ / Gồm nội bộ (luôn bỏ nội bộ).
+  "representatives",
   "productTypes",
   "brands",
   "categories",
@@ -108,7 +109,10 @@ const FILTERS: KdFilterKey[] = [
 ];
 
 /** Theo Dõi Nhóm Khách: nhóm khách chọn bằng tab con, không có "Tính toán bởi". */
-const ACCOUNT_FILTERS = FILTERS.filter((k) => k !== "metric");
+const ACCOUNT_FILTERS = FILTERS.filter(
+  // Người đại diện: mục có ô lọc riêng trong bảng (lọc ngay, giữ cặp tài khoản).
+  (k) => k !== "metric" && k !== "representatives",
+);
 /** Khoá tab con trên URL từ tên nhóm: "Khách buôn" → "buon". */
 const groupKey = (name: string) =>
   name
@@ -178,7 +182,13 @@ function CustomerPage() {
   const KhTab = KH_TABS[section];
   const kdSection = KhTab ? undefined : (section as CustomerSection);
   const q = useKdCustomer(
-    isAccounts ? { ...filters, customerGroupId: accountGroupId } : filters,
+    isAccounts
+      ? {
+          ...filters,
+          customerGroupId: accountGroupId,
+          representatives: undefined,
+        }
+      : filters,
     kdSection ?? "overview",
     section === "demand"
       ? { unit, demandCustomer: demandCustomer || undefined }

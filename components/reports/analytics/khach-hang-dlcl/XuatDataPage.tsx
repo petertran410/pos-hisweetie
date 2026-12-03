@@ -19,6 +19,7 @@ import { DlclFilterBar } from "./DlclFilterBar";
 import { DlclPivotTable } from "./DlclPivotTable";
 import { downloadCsv } from "./dlclFormat";
 import { DlclBody, DlclPeriodBadge } from "./DlclPageFrame";
+import { useKdParentReps } from "@/lib/hooks/useAnalyticsKinhDoanh";
 
 /** Phân tích › Khách Hàng › Xuất Data (> 12 tháng): khách cha × sản phẩm × năm-tháng. */
 export function XuatDataPage() {
@@ -29,6 +30,7 @@ export function XuatDataPage() {
     metric: "amount",
   });
   const [exporting, setExporting] = useState(false);
+  const parentReps = useKdParentReps();
   const { data: options } = useDlclOptions();
   const { data, isLoading, isFetching, error } = useDlclReport<XuatDataReport>(
     "xuat-data",
@@ -47,8 +49,11 @@ export function XuatDataPage() {
       });
       const pv = res.pivot;
       if (!pv) return;
+      const repOf = (parent: string | null) =>
+        (parent && parentReps[parent]) || "";
       const head = [
         "Tên Khách Cha",
+        "Người đại diện",
         "Tên Sản Phẩm",
         ...pv.columns.map((c) =>
           c.group ? `${c.group} ${c.label}` : (c.label ?? ""),
@@ -56,16 +61,22 @@ export function XuatDataPage() {
       ];
       const lines: (string | number | null)[][] = [head];
       for (const r of pv.rows) {
-        lines.push([r.label ?? BLANK_LABEL, "", ...r.cells.map((c) => c[0])]);
+        lines.push([
+          r.label ?? BLANK_LABEL,
+          repOf(r.label),
+          "",
+          ...r.cells.map((c) => c[0]),
+        ]);
         for (const ch of r.children ?? []) {
           lines.push([
             r.label ?? BLANK_LABEL,
+            repOf(r.label),
             ch.label ?? BLANK_LABEL,
             ...ch.cells.map((c) => c[0]),
           ]);
         }
       }
-      lines.push(["Tổng", "", ...pv.total.map((c) => c[0])]);
+      lines.push(["Tổng", "", "", ...pv.total.map((c) => c[0])]);
       const years = (filters.years ?? [filters.year]).join("-");
       downloadCsv(`xuat-data-khach-hang-${years}-${metric}.csv`, lines);
     } catch (e) {

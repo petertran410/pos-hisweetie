@@ -50,6 +50,7 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                     <th className="px-2.5 py-2 text-left">
                       Tên Khách Hàng / Tên Sản Phẩm
                     </th>
+                    <th className="px-2.5 py-2 text-left">Người Đại Diện</th>
                     <th className="px-2.5 py-2 text-right">Giá Trị</th>
                     <th className="px-2.5 py-2 text-right">
                       Lần Cuối Đặt Hàng
@@ -82,6 +83,9 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                               {c.name ?? BLANK_LABEL}
                             </button>
                           </td>
+                          <td className="px-2.5 py-1">
+                            {c.representative ?? ""}
+                          </td>
                           <td className="px-2.5 py-1 text-right dt-mono">
                             {metricLabel(c.value, data.metric)}
                           </td>
@@ -101,6 +105,7 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                               <td className="px-2.5 py-1 pl-9">
                                 {p.name ?? BLANK_LABEL}
                               </td>
+                              <td />
                               <td className="px-2.5 py-1 text-right dt-mono">
                                 {metricLabel(p.value, data.metric)}
                               </td>
