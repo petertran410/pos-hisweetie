@@ -6,16 +6,21 @@ import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuar
 import { QuotesSidebar } from "@/components/quotes/QuotesSidebar";
 import { QuotesTable } from "@/components/quotes/QuotesTable";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import type { QuoteFilters } from "@/lib/types/quote";
 
 /** Báo giá theo khách + thư viện báo giá mẫu (giai đoạn 1: dữ liệu mẫu). */
 export default function QuotesPage() {
   const tab = useSearchParams().get("tab") === "library" ? "library" : "quotes";
-  const [filters, setFilters] = useState<QuoteFilters>({ tab, page: 1, pageSize: 20 });
+  const [pageSize, setPageSize] = usePageSize("quotesPageSize");
+  const [filters, setFilters] = useState<QuoteFilters>(() => ({ tab, page: 1, pageSize }));
   const onChange = useCallback(
-    (patch: Partial<QuoteFilters>) =>
-      setFilters((f) => ({ ...f, ...patch, page: patch.page ?? 1 })),
-    []
+    (patch: Partial<QuoteFilters>) => {
+      // Đổi số dòng/trang: nhớ lại cho lần sau (patch cũng đưa về trang 1).
+      if (patch.pageSize) setPageSize(patch.pageSize);
+      setFilters((f) => ({ ...f, ...patch, page: patch.page ?? 1 }));
+    },
+    [setPageSize]
   );
   const { data: sales = [] } = useUsersForFilter();
 

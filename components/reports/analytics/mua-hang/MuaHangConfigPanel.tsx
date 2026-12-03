@@ -18,6 +18,7 @@ import {
   useRebates,
 } from "@/lib/hooks/useAnalyticsMuaHang";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { formatNumber, formatNumberInput, parseNumberInput } from "@/lib/utils";
 
 /**
@@ -576,7 +577,6 @@ function PurchaseProductsTab() {
     (id: number) => analyticsMuaHangApi.deletePurchaseProduct(id),
     "Đã xoá mã hàng",
   );
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / limit));
   const cols: ColDef<PurchaseProductRow>[] = [
     {
       key: "productCode",
@@ -632,26 +632,16 @@ function PurchaseProductsTab() {
         onDelete={(r) => remove.mutate(r.id)}
         deleteConfirm={(r) => `Xoá thông số mua hàng của ${r.productCode}?`}
       />
-      <div className="flex items-center justify-end gap-2 text-[12.5px] text-gray-500">
-        <span>
-          {formatNumber(data?.total ?? 0)} mã · trang {formatNumber(page)}/
-          {formatNumber(totalPages)}
-        </span>
-        <button
-          type="button"
-          className="px-2 py-1 border rounded disabled:opacity-40"
-          disabled={page <= 1}
-          onClick={() => setPage((p) => p - 1)}>
-          Trước
-        </button>
-        <button
-          type="button"
-          className="px-2 py-1 border rounded disabled:opacity-40"
-          disabled={page >= totalPages}
-          onClick={() => setPage((p) => p + 1)}>
-          Sau
-        </button>
-      </div>
+      <TablePagination
+        size="sm"
+        page={page}
+        total={data?.total ?? 0}
+        limit={limit}
+        unit="mã"
+        onPageChange={setPage}
+        hideOnSinglePage={false}
+        framed={false}
+      />
     </div>
   );
 }

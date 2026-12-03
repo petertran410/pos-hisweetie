@@ -16,10 +16,41 @@ import { numText, periodText } from "./dlclFormat";
 
 const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 
+/** Hóa đơn hoặc phiếu trả, kèm số đã tách theo cột (dòng Tổng cộng thẳng các cột này). */
+type Doc = RowInvoice & {
+  kind: "inv" | "ret";
+  invQty: number | null;
+  retQty: number | null;
+  invAmount: number | null;
+  retAmount: number | null;
+  net: number | null;
+};
+
+const toDoc = (r: RowInvoice, kind: Doc["kind"]): Doc =>
+  kind === "inv"
+    ? {
+        ...r,
+        kind,
+        invQty: r.quantity,
+        retQty: null,
+        invAmount: r.amount,
+        retAmount: null,
+        net: r.amount,
+      }
+    : {
+        ...r,
+        kind,
+        invQty: null,
+        retQty: r.quantity,
+        invAmount: null,
+        retAmount: r.amount,
+        net: r.amount === null ? null : -r.amount,
+      };
+
 /**
- * Hóa đơn của 1 hàng bảng theo khách (người đại diện, hoặc khách cha / khách chưa có người đại
- * diện): cùng bộ lọc và kỳ của trang; tiền hàng chỉ tính dòng hàng khớp bộ lọc nên cộng lại
- * bằng cột Tổng của hàng đó.
+ * Hóa đơn và phiếu trả hàng của 1 hàng bảng theo khách (người đại diện, hoặc khách cha / khách
+ * chưa có người đại diện): cùng bộ lọc và kỳ của trang; tiền hàng chỉ tính dòng hàng khớp bộ
+ * lọc nên dòng Tổng bằng cột Tổng của hàng đó (tiền hàng, số lượng trả hàng, sau trả hàng).
  */
 export function DlclRowInvoicesModal({
   page,
@@ -33,21 +64,56 @@ export function DlclRowInvoicesModal({
   onClose: () => void;
 }) {
   const { data, isLoading, error } = useDlclRowInvoices(page, filters, label);
-  const rows = data?.invoices ?? [];
+  const invoices = data?.invoices ?? [];
+  const returns = data?.returns ?? [];
+  const rows: Doc[] = [
+    ...invoices.map((r) => toDoc(r, "inv")),
+    ...returns.map((r) => toDoc(r, "ret")),
+  ].sort(
+    (a, b) => b.date.localeCompare(a.date) || b.code.localeCompare(a.code)
+  );
   const customers = new Set(rows.map((r) => r.customerCode)).size;
   const hasRep = rows.some((r) => r.representative);
+  const hasReturns = returns.length > 0;
+  const num = (key: keyof Doc, label: string): AnalyticsColumn<Doc> => ({
+    key,
+    label,
+    align: "right",
+    format: (v) => numText(v as number | null),
+  });
 
-  const columns: AnalyticsColumn<RowInvoice>[] = [
+  const columns: AnalyticsColumn<Doc>[] = [
     {
       key: "date",
       label: "Ngày",
       format: (v) => (v ? fmtDate(String(v)) : ""),
     },
     {
-      key: "code",
-      label: "Mã hóa đơn",
+      key: "kind",
+      label: "Loại",
       format: (v, r) =>
-        r.code ? <CodeLink entity="invoice" code={r.code} /> : "",
+        !r.code ? (
+          ""
+        ) : r.kind === "ret" ? (
+          <span className="px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-700">
+            Trả hàng
+          </span>
+        ) : (
+          "Hóa đơn"
+        ),
+    },
+    {
+      key: "code",
+      label: "Mã chứng từ",
+      format: (v, r) =>
+        r.code ? (
+          <CodeLink
+            entity={r.kind === "ret" ? "return-order" : "invoice"}
+            code={r.code}
+          />
+        ) : (
+          ""
+        ),
     },
     { key: "customerCode", label: "Mã khách" },
     { key: "customerName", label: "Tên khách" },
@@ -56,32 +122,37 @@ export function DlclRowInvoicesModal({
           {
             key: "representative",
             label: "Người đại diện",
-          } as AnalyticsColumn<RowInvoice>,
+          } as AnalyticsColumn<Doc>,
         ]
       : []),
-    {
-      key: "quantity",
-      label: "Số lượng hàng",
-      align: "right",
-      format: (v) => numText(v as number | null),
-    },
-    {
-      key: "amount",
-      label: "Tổng tiền hàng",
-      align: "right",
-      format: (v) => numText(v as number | null),
-    },
+    num("invQty", "Số lượng hàng"),
+    ...(hasReturns ? [num("retQty", "Số lượng trả hàng")] : []),
+    num("invAmount", "Tổng tiền hàng"),
+    ...(hasReturns
+      ? [
+          num("retAmount", "Tiền hàng trả"),
+          num("net", "Tổng tiền hàng sau trả hàng"),
+        ]
+      : []),
   ];
-  const totals: RowInvoice | null =
+  const sum = (k: "invQty" | "retQty" | "invAmount" | "retAmount" | "net") =>
+    rows.reduce((s, r) => s + (r[k] ?? 0), 0);
+  const totals: Doc | null =
     rows.length && !data?.truncated
       ? {
+          kind: "inv",
           date: "",
           code: "",
           customerCode: null,
           customerName: null,
           representative: null,
-          quantity: rows.reduce((s, r) => s + r.quantity, 0),
-          amount: rows.reduce((s, r) => s + (r.amount ?? 0), 0),
+          quantity: 0,
+          amount: null,
+          invQty: sum("invQty"),
+          retQty: sum("retQty"),
+          invAmount: sum("invAmount"),
+          retAmount: sum("retAmount"),
+          net: sum("net"),
         }
       : null;
 
@@ -90,18 +161,20 @@ export function DlclRowInvoicesModal({
       className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
       onClick={onClose}>
       <div
-        className="bg-white rounded-lg w-full max-w-5xl max-h-[92vh] flex flex-col"
+        className="bg-white rounded-lg w-full max-w-fit max-h-[92vh] flex flex-col"
         onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-5 py-3 border-b">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold flex items-center gap-2">
               <Receipt className="w-5 h-5 text-brand" />
-              <span className="truncate">Hóa đơn · {label ?? BLANK_LABEL}</span>
+              <span className="truncate">
+                Hóa đơn & trả hàng · {label ?? BLANK_LABEL}
+              </span>
             </h2>
             <div className="text-[12.5px] text-gray-500 mt-0.5">
               {data?.period ? `Kỳ ${periodText(data.period)}` : ""}
               {rows.length > 0 &&
-                ` · ${formatNumber(data?.count ?? rows.length)} hóa đơn · ${formatNumber(customers)} khách`}
+                ` · ${formatNumber(data?.count ?? invoices.length)} hóa đơn · ${formatNumber(returns.length)} phiếu trả · ${formatNumber(customers)} khách`}
             </div>
           </div>
           <button
@@ -134,9 +207,9 @@ export function DlclRowInvoicesModal({
               columns={columns}
               rows={rows}
               totals={totals}
-              rowKey={(r, i) => `${r.code}-${r.customerCode}-${i}`}
+              rowKey={(r, i) => `${r.kind}-${r.code}-${r.customerCode}-${i}`}
               maxHeight={560}
-              empty="Không có hóa đơn nào khớp bộ lọc hàng của trang trong kỳ này"
+              empty="Không có hóa đơn hay phiếu trả nào khớp bộ lọc hàng của trang trong kỳ này"
             />
           )}
         </div>
@@ -150,6 +223,6 @@ export function DlclRowInvoicesModal({
         </div>
       </div>
     </div>,
-    document.body,
+    document.body
   );
 }

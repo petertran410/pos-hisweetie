@@ -1,5 +1,6 @@
 import { apiClient } from "@/lib/config/api";
-import type { AnalyticsAxis } from "@/lib/api/analytics-reports";
+import type { AnalyticsAxis, SaleChannel } from "@/lib/api/analytics-reports";
+import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
 
 // Báo cáo Phân tích › Quản Trị (thay report Power BI "Báo Cáo Quản Trị").
 // Backend: /reports/analytics/quan-tri/*
@@ -27,6 +28,37 @@ export interface QtFilters {
   origin?: string;
   brand?: string;
   productCode?: string;
+  // Bộ lọc giống Kinh Doanh (số lợi nhuận khớp số bán hàng trên cùng trang).
+  customerGroupId?: number;
+  region?: string;
+  visualProductGroup?: string;
+  productTypes?: string[];
+  excludeInternal?: boolean;
+  channel?: SaleChannel;
+}
+
+/** Bộ lọc của trang Kinh Doanh → bộ lọc API lợi nhuận (cùng sổ bán hàng). */
+export function qtFiltersFromKd(f: KdFilters, metric?: QtMetric): QtFilters {
+  return {
+    year: f.year,
+    months: f.months,
+    axis: f.axis,
+    metric,
+    saleTeamId: f.saleTeamId,
+    customerType: f.customerType,
+    parentName: f.parentName,
+    productGroup: f.productGroup,
+    productType: f.productType,
+    category: f.category,
+    brand: f.brand,
+    productCode: f.productCode,
+    customerGroupId: f.customerGroupId,
+    region: f.region,
+    visualProductGroup: f.visualProductGroup,
+    productTypes: f.productTypes,
+    excludeInternal: f.excludeInternal,
+    channel: f.channel,
+  };
 }
 
 export interface QtPeriod {
@@ -181,6 +213,8 @@ export interface QtCustomerTypeValues {
   orders: number;
   revenue: number;
   cost: number;
+  /** Lợi nhuận gộp: đã trừ giảm giá hoá đơn và hàng trả (cùng công thức với thẻ / P&L). */
+  profit?: number;
   margin: number | null;
 }
 

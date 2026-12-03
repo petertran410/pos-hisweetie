@@ -3,8 +3,6 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Factory as FactoryIcon,
   Loader2,
@@ -22,10 +20,12 @@ import { FactoryDetailRow } from "./FactoryDetailRow";
 import { FactoryForm } from "./FactoryForm";
 import { FactoryProductImportModal } from "./FactoryProductImportModal";
 import { FactoryImportModal } from "./FactoryImportModal";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 interface FactoriesTableProps {
   filters: FactoryQueryParams & { page: number; limit: number };
   onPageChange: (page: number) => void;
+  onLimitChange: (limit: number) => void;
 }
 
 const STATUS_TABS = [
@@ -34,11 +34,10 @@ const STATUS_TABS = [
   { value: "inactive", label: "Ngừng hoạt động" },
 ];
 
-export function FactoriesTable({ filters, onPageChange }: FactoriesTableProps) {
+export function FactoriesTable({ filters, onPageChange, onLimitChange }: FactoriesTableProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [activeStatusTab, setActiveStatusTab] = useState("all");
-  const [limit, setLimit] = useState(filters.limit ?? 15);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [showCreateModal, setShowCreateModal] = useState(false);
@@ -78,17 +77,15 @@ export function FactoriesTable({ filters, onPageChange }: FactoriesTableProps) {
   }, [debouncedSearch]);
 
   const effectiveFilters = useMemo(() => {
-    const next = { ...filters, limit };
+    const next = { ...filters };
     if (debouncedSearch) next.search = debouncedSearch;
     if (activeStatusTab === "inactive") next.includeInactive = true;
     return next;
-  }, [filters, limit, activeStatusTab, debouncedSearch]);
+  }, [filters, activeStatusTab, debouncedSearch]);
 
   const response = useFactories(effectiveFilters);
   const factories: Factory[] = response?.data ?? [];
   const total = response?.total ?? 0;
-  const page = filters.page ?? 1;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const toggleAll = () => {
     setSelectedIds(selectedIds.length === factories.length ? [] : factories.map((factory) => factory.id));
@@ -298,11 +295,14 @@ export function FactoriesTable({ filters, onPageChange }: FactoriesTableProps) {
         </table>
       </div>
 
-      <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0" style={{ borderColor: "var(--dt-border)" }}>
-        <div className="flex items-center gap-2"><span className="text-xs text-gray-500">Hiển thị</span><select value={limit} onChange={(event) => { const value = Number(event.target.value); setLimit(value); onPageChange(1); }} className="border rounded px-2 py-1 text-xs bg-white"><option value={10}>10</option><option value={15}>15</option><option value={20}>20</option><option value={50}>50</option></select><span className="text-xs text-gray-500">/ trang</span></div>
-        <div className="flex items-center gap-1"><button type="button" onClick={() => onPageChange(Math.max(1, page - 1))} disabled={page === 1} className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40"><ChevronLeft className="w-4 h-4" /></button><span className="px-2 text-xs text-gray-500">Trang {page}/{totalPages}</span><button type="button" onClick={() => onPageChange(Math.min(totalPages, page + 1))} disabled={page >= totalPages} className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40"><ChevronRight className="w-4 h-4" /></button></div>
-        <span className="text-xs text-gray-400">{total} nhà máy</span>
-      </div>
+      <TablePagination
+        page={filters.page ?? 1}
+        total={total}
+        limit={filters.limit}
+        unit="nhà máy"
+        onPageChange={onPageChange}
+        onLimitChange={onLimitChange}
+      />
 
       {showCreateModal && <FactoryForm mode="create" onClose={() => setShowCreateModal(false)} />}
       {showFactoryImportModal && <FactoryImportModal onClose={() => setShowFactoryImportModal(false)} />}

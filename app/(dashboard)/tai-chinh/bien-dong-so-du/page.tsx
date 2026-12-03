@@ -20,11 +20,9 @@ import {
 import { useVpsgCashAccess, useVpsgCashRecords } from "@/lib/hooks/useVpsgCash";
 import { CustomerLookup } from "@/components/sepay/CustomerLookup";
 import { formatCurrency } from "@/lib/utils";
+import { TablePagination } from "@/components/shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Loader2,
   X,
   Calendar,
@@ -41,7 +39,6 @@ const formatDateLabel = (d: string) =>
       })
     : "dd/mm/yyyy";
 
-const PAGE_SIZE = 20;
 const STORAGE_KEY = "sepay-bien-dong-filters";
 
 const formatDateParts = (d?: string | null) => {
@@ -170,6 +167,7 @@ const formatAmountInput = (v: string) =>
 export default function BienDongSoDuPage() {
   const searchParams = useSearchParams();
   const [page, setPage] = useState(1);
+  const [limit, setLimit] = usePageSize("bankTransactionsPageSize");
   // Khởi tạo filter:
   //   1. Ưu tiên query param ?status= (vd điều hướng từ toast thông báo).
   //   2. Kế đến localStorage (filter người dùng đã lưu lần trước).
@@ -266,7 +264,7 @@ export default function BienDongSoDuPage() {
 
   const { data, isLoading, isFetching } = useSepayTransactions({
     page,
-    limit: PAGE_SIZE,
+    limit,
     search: applied.search || undefined,
     accountNumber: applied.accountNumber || undefined,
     dateFrom: applied.dateFrom || undefined,
@@ -291,7 +289,6 @@ export default function BienDongSoDuPage() {
   );
   const vpsgRecordOf = (id: number) =>
     vpsgRecords?.find((record) => record.transactionId === id);
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const applyFilters = () => {
     // Ràng buộc: khi nhập cả hai, Từ phải <= Đến.
@@ -675,44 +672,18 @@ export default function BienDongSoDuPage() {
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="p-3 border-t bg-white flex items-center justify-between">
-          <div className="text-sm text-gray-500">
-            {isFetching && (
-              <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-            )}
-            Tổng {total.toLocaleString("en-US")} giao dịch
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => setPage(1)}
-              disabled={page <= 1}
-              className="dt-icon-btn p-1.5 border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronsLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="dt-icon-btn p-1.5 border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-sm text-gray-600">
-              Trang {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="dt-icon-btn p-1.5 border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(totalPages)}
-              disabled={page >= totalPages}
-              className="dt-icon-btn p-1.5 border rounded-lg disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronsRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="giao dịch"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+          loading={isFetching}
+        />
       </div>
     </PagePermissionGuard>
   );

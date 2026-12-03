@@ -1,11 +1,81 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, Database } from "lucide-react";
-import { C } from "./kdFormat";
+import {
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Database,
+} from "lucide-react";
+import { C, addDaysIso, monthEndIso, sundayIso } from "./kdFormat";
 import { formatDate } from "@/lib/utils";
 
 // Các khối giao diện nhỏ dùng chung cho các trang Kinh Doanh.
+
+/**
+ * Chọn ngày mốc (thay "hôm nay") — lùi / tiến 1 tuần (tới Chủ nhật) hoặc 1 tháng (tới
+ * ngày cuối tháng); "Về hiện tại" = bỏ mốc. value = mốc đang chọn (undefined = hôm nay),
+ * resolved = ngày mốc báo cáo đang dùng.
+ */
+export function AnchorNav({
+  unit,
+  value,
+  resolved,
+  today,
+  onChange,
+  label,
+}: {
+  unit: "week" | "month";
+  value?: string;
+  resolved?: string;
+  today: string;
+  onChange: (date: string | undefined) => void;
+  label: string;
+}) {
+  const shift = (n: number) => {
+    if (!resolved) return;
+    const next =
+      unit === "week"
+        ? addDaysIso(sundayIso(resolved), 7 * n)
+        : monthEndIso(resolved, n);
+    onChange(next >= today ? undefined : next);
+  };
+  const atToday = !value;
+  const btn =
+    "p-1.5 rounded-md border hover:bg-gray-50 disabled:opacity-40 disabled:hover:bg-transparent";
+  return (
+    <div className="flex items-center gap-1.5 text-[13px]">
+      <button
+        type="button"
+        className={btn}
+        style={{ borderColor: "var(--dt-border)" }}
+        onClick={() => shift(-1)}
+        disabled={!resolved}
+        aria-label={unit === "week" ? "Tuần trước" : "Tháng trước"}>
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+      <span className="font-semibold min-w-[150px] text-center">{label}</span>
+      <button
+        type="button"
+        className={btn}
+        style={{ borderColor: "var(--dt-border)" }}
+        onClick={() => shift(1)}
+        disabled={atToday}
+        aria-label={unit === "week" ? "Tuần sau" : "Tháng sau"}>
+        <ChevronRight className="w-4 h-4" />
+      </button>
+      {!atToday && (
+        <button
+          type="button"
+          onClick={() => onChange(undefined)}
+          className="text-[12.5px] font-medium px-2 py-1 rounded-md hover:bg-gray-50"
+          style={{ color: "var(--dt-primary)" }}>
+          Về hiện tại
+        </button>
+      )}
+    </div>
+  );
+}
 
 /** Nút chuyển trạng thái (thay bookmark navigator của Power BI). */
 export function ViewTabs<T extends string>({

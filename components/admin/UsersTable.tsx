@@ -7,6 +7,7 @@ import { useState } from "react";
 import { UserPermissionModal } from "./UserPermissionModal";
 import { Shield } from "lucide-react";
 import { useAuthStore } from "@/lib/store/auth";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 interface UsersTableProps {
   users: any[];
@@ -44,8 +45,6 @@ export function UsersTable({
       setDeletingId(null);
     }
   };
-
-  const totalPages = Math.ceil(total / limit);
 
   if (isLoading) {
     return (
@@ -167,46 +166,14 @@ export function UsersTable({
         </div>
       )}
 
-      <div className="p-4 border-t flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-600">Hiển thị</span>
-          <select
-            value={limit}
-            onChange={(e) => {
-              onLimitChange(Number(e.target.value));
-              onPageChange(1);
-            }}
-            className="px-3 py-1 border rounded">
-            <option value={10}>10</option>
-            <option value={20}>20</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-          <span className="text-sm text-gray-600">
-            {total > 0
-              ? `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} / ${total} người dùng`
-              : "0 người dùng"}
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => onPageChange(page - 1)}
-            disabled={page === 1}
-            className="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
-            Trước
-          </button>
-          <span className="text-sm">
-            Trang {page} / {totalPages}
-          </span>
-          <button
-            onClick={() => onPageChange(page + 1)}
-            disabled={page === totalPages}
-            className="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed">
-            Sau
-          </button>
-        </div>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="người dùng"
+        onPageChange={onPageChange}
+        onLimitChange={onLimitChange}
+      />
 
       {permissionUserId && (
         <UserPermissionModal

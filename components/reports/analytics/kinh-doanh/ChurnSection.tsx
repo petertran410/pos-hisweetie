@@ -38,7 +38,7 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
         <div className="grid gap-3 xl:grid-cols-[3fr_1fr]">
           <Panel
             title="Danh Sách Khách Đã Lâu Chưa Mua Hàng"
-            subtitle={`${formatNumber(data.customerCount)} khách có mua trong kỳ${data.customerCount > data.customers.length ? ` · hiện ${formatNumber(data.customers.length)}` : ""}`}>
+            subtitle={`${formatNumber(data.customerCount)} khách (khách churn hiện đủ, kể cả khi không mua trong kỳ; nhóm khác: khách có mua trong kỳ)${data.customerCount > data.customers.length ? ` · hiện ${formatNumber(data.customers.length)}` : ""}`}>
             <div
               className="border rounded-lg overflow-auto max-h-[560px]"
               style={{ borderColor: "var(--dt-border)" }}>

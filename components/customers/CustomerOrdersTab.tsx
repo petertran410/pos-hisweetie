@@ -9,7 +9,6 @@ import {
   StatusPill,
   TabEmpty,
   TabLoading,
-  TabPagination,
   TabTable,
   Td,
   Th,
@@ -17,6 +16,7 @@ import {
 } from "./CustomerTabUI";
 import { useState } from "react";
 import { DocumentPreviewModal } from "../shared/DocumentPreviewModal";
+import { TablePagination, paginate } from "../shared/TablePagination";
 
 interface CustomerOrdersTabProps {
   customerId: number;
@@ -41,8 +41,11 @@ export function CustomerOrdersTab({ customerId }: CustomerOrdersTabProps) {
 
   const orders = data?.data || [];
 
-  const totalPages = Math.ceil(orders.length / limit);
-  const paginatedOrders = orders.slice((page - 1) * limit, page * limit);
+  const {
+    pageItems: paginatedOrders,
+    total,
+    page: current,
+  } = paginate(orders, page, limit);
 
   // Kiểm tra đang tải trước — tránh hiện "Chưa có" trong lúc chờ dữ liệu
   if (isLoading) return <TabLoading />;
@@ -61,12 +64,13 @@ export function CustomerOrdersTab({ customerId }: CustomerOrdersTabProps) {
     <>
       <TabTable
         footer={
-          <TabPagination
-            page={page}
-            totalPages={totalPages}
-            total={orders.length}
+          <TablePagination
+            hideOnSinglePage
+            page={current}
+            total={total}
+            limit={limit}
             unit="đơn hàng"
-            onChange={setPage}
+            onPageChange={setPage}
           />
         }>
         <thead>

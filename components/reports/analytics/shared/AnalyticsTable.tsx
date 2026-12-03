@@ -19,6 +19,11 @@ export interface AnalyticsColumn<T> {
   format?: (v: unknown, row: T) => ReactNode;
   color?: (v: unknown, row: T) => string | undefined;
   background?: (v: unknown, row: T) => string | undefined;
+  /**
+   * Gộp ô dọc (thân bảng): số dòng ô của dòng này phủ xuống (mặc định 1);
+   * 0 = ô đã nằm trong ô gộp của dòng phía trên → không vẽ.
+   */
+  rowSpan?: (row: T, index: number) => number;
 }
 
 export function AnalyticsTable<T>({
@@ -94,10 +99,13 @@ export function AnalyticsTable<T>({
               className="border-b hover:bg-[#F7FBFC]"
               style={{ borderColor: "var(--dt-border)" }}>
               {columns.map((c, i) => {
+                const span = c.rowSpan ? c.rowSpan(row, ri) : 1;
+                if (span === 0) return null;
                 const x = cell(c, row);
                 return (
                   <td
                     key={c.key}
+                    rowSpan={span > 1 ? span : undefined}
                     className={`px-2.5 py-1.5 ${alignCls(c.align)} ${c.align === "right" ? "dt-mono" : ""} ${
                       i === 0 ? "sticky left-0 bg-white" : ""
                     }`}

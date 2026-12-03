@@ -12,12 +12,14 @@ import {
   CONSIGNMENT_RETURN_STATUS,
 } from "@/lib/types/consignment";
 import { ConsignmentDetailRow } from "./ConsignmentDetailRow";
-import { Plus, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Plus, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { formatCurrency } from "@/lib/utils";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -211,7 +213,7 @@ export function ConsignmentsTable({
   const [search, setSearch] = useState(filters.search || "");
   const [debouncedSearch, setDebouncedSearch] = useState(filters.search || "");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("consignmentsPageSize");
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search), 300);
@@ -236,7 +238,6 @@ export function ConsignmentsTable({
 
   const consignments = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const colSpan = visibleColumns.length + 1; // chevron
 
@@ -363,46 +364,17 @@ export function ConsignmentsTable({
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Hiển thị</span>
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-              {[10, 15, 20, 50].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-gray-500">/ trang</span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <span className="text-xs text-gray-400">
-            Trang {page}/{totalPages}
-            {total > 0 ? ` · ${total.toLocaleString("vi-VN")} phiếu` : ""}
-          </span>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="phiếu ký gửi"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
     </PermissionGate>
   );

@@ -14,6 +14,10 @@ import type { ManufacturerMaterial } from "@/lib/api/manufacturers";
 import { ManufacturerMaterialsEditor } from "@/components/manufacturers/ManufacturerMaterialsEditor";
 import { NumericInput } from "@/components/ui/NumericInput";
 import {
+  TablePagination,
+  paginate,
+} from "@/components/shared/TablePagination";
+import {
   currencySymbol,
   isNsxUnit,
   normalizeNsxUnit,
@@ -920,11 +924,11 @@ export function ManufacturingProductForm({
     await submitProduct(finalData);
   };
 
-  const totalPages = Math.ceil((components.length || 0) / itemsPerPage);
-  const paginatedComponents = components.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage
-  );
+  const {
+    pageItems: paginatedComponents,
+    total: componentTotal,
+    page: componentPage,
+  } = paginate(components, currentPage, itemsPerPage);
 
   const activeDraft = formulas.find((f) => f.key === activeFormulaKey);
   const totalComponentGrams =
@@ -1452,31 +1456,14 @@ export function ManufacturingProductForm({
                     </tbody>
                   </table>
 
-                  {totalPages > 1 && (
-                    <div className="flex items-center justify-between px-4 py-3 border-t">
-                      <button
-                        type="button"
-                        disabled={currentPage === 1}
-                        onClick={() =>
-                          setCurrentPage((p) => Math.max(1, p - 1))
-                        }
-                        className="px-3 py-1 border rounded disabled:opacity-50">
-                        Trước
-                      </button>
-                      <span className="text-sm">
-                        Trang {currentPage} / {totalPages}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={currentPage === totalPages}
-                        onClick={() =>
-                          setCurrentPage((p) => Math.min(totalPages, p + 1))
-                        }
-                        className="px-3 py-1 border rounded disabled:opacity-50">
-                        Sau
-                      </button>
-                    </div>
-                  )}
+                  <TablePagination
+                    size="sm"
+                    page={componentPage}
+                    total={componentTotal}
+                    limit={itemsPerPage}
+                    unit="hàng thành phần"
+                    onPageChange={setCurrentPage}
+                  />
                 </div>
               )}
 

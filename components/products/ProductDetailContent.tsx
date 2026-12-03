@@ -23,6 +23,7 @@ import { useOrdersPendingSummary } from "@/lib/hooks/useOrders";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import Link from "next/link";
 import { CodeLink } from "../shared/CodeLink";
+import { TablePagination, paginate } from "../shared/TablePagination";
 import { ProductPublicationTab } from "./ProductPublicationTab";
 import { AttachmentPreviewModal } from "../chat/AttachmentPreviewModal";
 
@@ -285,12 +286,12 @@ export function ProductDetailContent({
   const components = selectedFormula
     ? selectedFormula.components
     : product.comboComponents || [];
-  const totalCompPages = Math.ceil(components.length / itemsPerPage);
-  const currentComponents = components.slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
-  );
-  const startIndex = (currentPage - 1) * itemsPerPage;
+  const {
+    pageItems: currentComponents,
+    total: componentTotal,
+    page: componentPage,
+  } = paginate(components, currentPage, itemsPerPage);
+  const startIndex = (componentPage - 1) * itemsPerPage;
 
   // Nhóm hàng chain
   const categoryChain = [
@@ -666,38 +667,15 @@ export function ProductDetailContent({
                       </tbody>
                     </table>
                   </div>
-                  {totalCompPages > 1 && (
-                    <div className="flex items-center justify-between mt-2 text-xs text-gray-500">
-                      <span>
-                        {startIndex + 1} -{" "}
-                        {Math.min(startIndex + itemsPerPage, components.length)}{" "}
-                        / {components.length}
-                      </span>
-                      <div className="flex gap-1">
-                        <button
-                          onClick={() =>
-                            setCurrentPage(Math.max(1, currentPage - 1))
-                          }
-                          disabled={currentPage === 1}
-                          className="px-2 py-1 border rounded disabled:opacity-40">
-                          ‹
-                        </button>
-                        <span className="px-2 py-1">
-                          {currentPage}/{totalCompPages}
-                        </span>
-                        <button
-                          onClick={() =>
-                            setCurrentPage(
-                              Math.min(totalCompPages, currentPage + 1),
-                            )
-                          }
-                          disabled={currentPage === totalCompPages}
-                          className="px-2 py-1 border rounded disabled:opacity-40">
-                          ›
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <TablePagination
+                    hideOnSinglePage
+                    page={componentPage}
+                    total={componentTotal}
+                    limit={itemsPerPage}
+                    unit="hàng thành phần"
+                    onPageChange={setCurrentPage}
+                    framed={false}
+                  />
                   {selectedFormula && (
                     <FormulaNsxSummary
                       formula={selectedFormula}

@@ -7,6 +7,7 @@ import { PackingSlipsSidebar } from "@/components/packing-slips/PackingSlipsSide
 import { PackingSlipsMobileView } from "@/components/packing-slips/PackingSlipsMobileView";
 import { useAllPacking } from "@/lib/hooks/useAllPacking";
 import { useIsMobile } from "@/lib/hooks/useIsMobile";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { apiClient } from "@/lib/config/api";
 import {
   useCreatePackingSlip,
@@ -83,7 +84,7 @@ export default function BaoDonPage() {
     codeParam ? { search: codeParam } : {}
   );
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("packingSlipsPageSize");
   const [formType, setFormType] = useState<FormType>(null);
   const [isLoadingDetail, setIsLoadingDetail] = useState(false);
 
@@ -104,6 +105,7 @@ export default function BaoDonPage() {
   const handleFiltersChange = (newFilters: any) => {
     if (codeParam) return;
     setFilters(newFilters);
+    setPage(1);
   };
 
   const [editingPackingSlip, setEditingPackingSlip] =

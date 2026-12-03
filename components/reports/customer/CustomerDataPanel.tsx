@@ -23,6 +23,7 @@ import {
 } from "@/lib/api/reports";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { CustomerSearchInput } from "./CustomerSearchInput";
 
 interface Props {
@@ -540,7 +541,12 @@ function CustomerProductListPanel({
   onBack: () => void;
   onSelectProduct: (p: { code: string; name: string }) => void;
 }) {
-  const [page, setPage] = useState(1);
+  // Đổi bộ lọc ở sidebar thì về trang 1.
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) =>
+    setPageState({ key: filterKey, page: next });
   const limit = filters.limit ?? 500;
 
   // Ưu tiên lọc theo customerId (exact) để tránh ILIKE nhầm KH có mã lồng nhau
@@ -556,7 +562,6 @@ function CustomerProductListPanel({
 
   const rows = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
   const summary = data?.summary;
 
   return (
@@ -659,27 +664,14 @@ function CustomerProductListPanel({
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="border-t px-4 py-2 flex items-center justify-between shrink-0">
-          <span className="text-sm text-gray-500">
-            Trang {page}/{totalPages}
-          </span>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u2039"}
-            </button>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page === totalPages}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u203a"}
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="sản phẩm"
+        onPageChange={setPage}
+        hideOnSinglePage
+      />
     </div>
   );
 }
@@ -700,7 +692,12 @@ function CustomerSaleInvoiceDrilldown({
   customerId?: number | null;
   onBack: () => void;
 }) {
-  const [page, setPage] = useState(1);
+  // Đổi bộ lọc ở sidebar thì về trang 1.
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) =>
+    setPageState({ key: filterKey, page: next });
   const limit = filters.limit ?? 500;
   const { canExport } = useReportAccess();
 
@@ -716,7 +713,6 @@ function CustomerSaleInvoiceDrilldown({
 
   const rows = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
   const summary = data?.summary;
 
   const handleExport = async () => {
@@ -852,27 +848,14 @@ function CustomerSaleInvoiceDrilldown({
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="border-t px-4 py-2 flex items-center justify-between shrink-0">
-          <span className="text-sm text-gray-500">
-            Trang {page}/{totalPages}
-          </span>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u2039"}
-            </button>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page === totalPages}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u203a"}
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="hóa đơn"
+        onPageChange={setPage}
+        hideOnSinglePage
+      />
     </div>
   );
 }
@@ -891,7 +874,12 @@ function CustomerShippingInvoiceDrilldown({
   customerId?: number | null;
   onBack: () => void;
 }) {
-  const [page, setPage] = useState(1);
+  // Đổi bộ lọc ở sidebar thì về trang 1.
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) =>
+    setPageState({ key: filterKey, page: next });
   const limit = filters.limit ?? 500;
   const { canExport } = useReportAccess();
 
@@ -907,7 +895,6 @@ function CustomerShippingInvoiceDrilldown({
 
   const rows = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
   const summary = data?.summary;
 
   const handleExport = async () => {
@@ -1036,27 +1023,14 @@ function CustomerShippingInvoiceDrilldown({
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="border-t px-4 py-2 flex items-center justify-between shrink-0">
-          <span className="text-sm text-gray-500">
-            Trang {page}/{totalPages}
-          </span>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u2039"}
-            </button>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page === totalPages}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u203a"}
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="hóa đơn"
+        onPageChange={setPage}
+        hideOnSinglePage
+      />
     </div>
   );
 }
@@ -1079,7 +1053,12 @@ function CustomerInvoiceDrilldown({
   productCode?: string;
   onBack: () => void;
 }) {
-  const [page, setPage] = useState(1);
+  // Đổi bộ lọc ở sidebar thì về trang 1.
+  const filterKey = JSON.stringify(filters);
+  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
+  const page = pageState.key === filterKey ? pageState.page : 1;
+  const setPage = (next: number) =>
+    setPageState({ key: filterKey, page: next });
   const limit = filters.limit ?? 500;
   const isProfit = viewType === "CustomerByProfit";
 
@@ -1097,7 +1076,6 @@ function CustomerInvoiceDrilldown({
 
   const rows = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
   const summary = data?.summary;
 
   return (
@@ -1226,27 +1204,14 @@ function CustomerInvoiceDrilldown({
         )}
       </div>
 
-      {totalPages > 1 && (
-        <div className="border-t px-4 py-2 flex items-center justify-between shrink-0">
-          <span className="text-sm text-gray-500">
-            Trang {page}/{totalPages}
-          </span>
-          <div className="flex gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u2039"}
-            </button>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page === totalPages}
-              className="px-3 py-1 text-sm border rounded-lg disabled:opacity-50 hover:bg-gray-50">
-              {"\u203a"}
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="dòng"
+        onPageChange={setPage}
+        hideOnSinglePage
+      />
     </div>
   );
 }

@@ -4,10 +4,23 @@ import { Sparkles, UserPlus } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import type { KhNewCustomers } from "@/lib/api/analytics-khach-hang";
 import { DT_COLORS } from "@/lib/dashboard/format";
-import { BLANK_LABEL, growthDelta, metricLabel } from "../analyticsFormat";
+import {
+  BLANK_LABEL,
+  growthDelta,
+  intText,
+  metricLabel,
+} from "../analyticsFormat";
 import { AnalyticsTable } from "../shared/AnalyticsTable";
 import { ColumnChart, Panel } from "../shared/AnalyticsCharts";
 import { fmtDate } from "./KhCharts";
+import { QtStacked100 } from "../quan-tri/QtCharts";
+
+const STATUS_SERIES = ["Khách mới", "Quay lại", "Tái kích hoạt"];
+const STATUS_COLORS: Record<string, string> = {
+  "Khách mới": DT_COLORS.primary,
+  "Quay lại": DT_COLORS.primaryMid,
+  "Tái kích hoạt": DT_COLORS.gold,
+};
 import { formatNumber } from "@/lib/utils";
 
 type Row = KhNewCustomers["list"][number];
@@ -70,6 +83,27 @@ export function KhNewCustomersView({ data }: { data: KhNewCustomers }) {
           />
         </Panel>
       </div>
+      {data.byMonthStatus && (
+        <Panel
+          title="Tình hình khách mua theo tháng"
+          subtitle="Khách cha mua trong tháng: mới / quay lại (có mua tháng trước) / tái kích hoạt">
+          <QtStacked100
+            groups={data.byMonthStatus.map((r) => `Tháng ${r.m}`)}
+            series={STATUS_SERIES}
+            value={(g, s) => {
+              const r = data.byMonthStatus?.find((x) => `Tháng ${x.m}` === g);
+              if (!r) return 0;
+              return s === "Khách mới"
+                ? r.newCustomers
+                : s === "Quay lại"
+                  ? r.repeat
+                  : r.reacquired;
+            }}
+            fmt={intText}
+            colors={STATUS_COLORS}
+          />
+        </Panel>
+      )}
       <Panel
         title="Danh sách khách mới"
         subtitle="Khách cha có hoá đơn đầu tiên trong tháng phát sinh (Is New Customer This Month)">

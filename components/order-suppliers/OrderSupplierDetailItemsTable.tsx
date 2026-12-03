@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useCallback } from "react";
-import { ChevronLeft, ChevronRight, Download, Loader2 } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import {
   useOrderSupplierDetailItems,
   useUpdateOrderSupplierItemFactoryPrice,
@@ -19,6 +19,8 @@ import { PermissionGate } from "../permissions/PermissionGate";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { InlineMasterSelect } from "./InlineMasterSelect";
 import {
   useProductionStages,
@@ -376,7 +378,7 @@ export function OrderSupplierDetailItemsTable({ filters }: Props) {
   const [search, setSearch] = useState(filters.search || "");
   const [debouncedSearch, setDebouncedSearch] = useState(filters.search || "");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = usePageSize("orderSupplierDetailItemsPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
 
   useEffect(() => {
@@ -522,7 +524,6 @@ export function OrderSupplierDetailItemsTable({ filters }: Props) {
 
   const rows = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   // ── Xuất file CHI TIẾT theo bộ lọc hiện tại (mặc định của trang này) ──
   const {
@@ -678,48 +679,17 @@ export function OrderSupplierDetailItemsTable({ filters }: Props) {
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Hiển thị</span>
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-              {[15, 20, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-gray-500">/ trang</span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-xs text-gray-600 px-2">
-              {page}/{totalPages}
-            </span>
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <span className="text-xs text-gray-400">
-            {total > 0 ? `${formatNumber(total)} dòng` : ""}
-          </span>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="dòng"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
     </PermissionGate>
   );

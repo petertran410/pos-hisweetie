@@ -6,6 +6,7 @@ import { useCan } from "@/lib/hooks/useCan";
 import { useCustomerDemand } from "@/lib/hooks/useCustomerDemand";
 import { useIsClient, useIsMobile } from "@/lib/hooks/useIsMobile";
 import { useAuthStore } from "@/lib/store/auth";
+import { PAGE_SIZE_OPTIONS } from "@/lib/hooks/usePageSize";
 import type {
   CustomerDemand,
   CustomerDemandFilters,
@@ -20,9 +21,10 @@ import type { DemandViewMode } from "./DemandViewToggle";
 import { CustomerDemandSidebar } from "./CustomerDemandSidebar";
 import { CustomerDemandTable } from "./CustomerDemandTable";
 
+const DEFAULT_LIMIT = 15;
 const DEFAULT_FILTERS: CustomerDemandFilters = {
   page: 1,
-  limit: 20,
+  limit: DEFAULT_LIMIT,
   sortBy: "createdAt",
   sortOrder: "desc",
 };
@@ -31,7 +33,7 @@ const SETUP_STORAGE_KEY = "customer-demand-page-setup";
 const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
 const STATUSES = new Set(["DRAFT", "CONFIRMED", "CANCELLED"]);
 const SORT_FIELDS = new Set(["createdAt", "updatedAt", "id", "customerName"]);
-const LIMITS = new Set([10, 20, 50]);
+const LIMITS = new Set(PAGE_SIZE_OPTIONS);
 const VIEW_MODES = new Set<DemandViewMode>([
   "vouchers",
   "summary",
@@ -72,7 +74,9 @@ function parseDemandSetup(raw: string | null): DemandPageSetup {
     const source = saved.filters ?? {};
     const month = (value: unknown) =>
       typeof value === "string" && MONTH_PATTERN.test(value) ? value : undefined;
-    const limit = LIMITS.has(Number(source.limit)) ? Number(source.limit) : 20;
+    const limit = LIMITS.has(Number(source.limit))
+      ? Number(source.limit)
+      : DEFAULT_LIMIT;
     const pageNumber = Number(source.page);
     return {
       filters: {
@@ -209,7 +213,7 @@ export function CustomerDemandPage() {
         sortBy: next.sortBy ?? "createdAt",
         sortOrder: next.sortOrder ?? "desc",
         page: next.page ?? 1,
-        limit: next.limit ?? 20,
+        limit: next.limit ?? DEFAULT_LIMIT,
       },
     });
   };

@@ -1,9 +1,7 @@
 import { keepPreviousData } from "@tanstack/react-query";
 import { useAnalyticsQuery } from "@/lib/hooks/analyticsQuery";
-import type { AnalyticsAxis } from "@/lib/api/analytics-reports";
 import {
   analyticsKhachHangApi,
-  type KhDemandFilters,
   type KhFilters,
   type KhListKey,
   type KhWeeklyFilters,
@@ -27,17 +25,6 @@ export function useKhFilterOptions() {
     queryFn: () => analyticsKhachHangApi.getFilterOptions(),
     enabled: ready,
     staleTime: 5 * 60_000,
-  });
-}
-
-export function useKhOverview(filters: KhFilters & { axis?: AnalyticsAxis }) {
-  const ready = useReady();
-  return useAnalyticsQuery({
-    queryKey: [...KEY, "tong-quan", filters],
-    queryFn: () => analyticsKhachHangApi.getOverview(filters),
-    enabled: ready,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
   });
 }
 
@@ -68,28 +55,6 @@ export function useKhNewCustomers(filters: KhFilters) {
   return useAnalyticsQuery({
     queryKey: [...KEY, "khach-moi", filters],
     queryFn: () => analyticsKhachHangApi.getNewCustomers(filters),
-    enabled: ready,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-  });
-}
-
-export function useKhChurn(filters: KhFilters) {
-  const ready = useReady();
-  return useAnalyticsQuery({
-    queryKey: [...KEY, "khach-roi-bo", filters],
-    queryFn: () => analyticsKhachHangApi.getChurn(filters),
-    enabled: ready,
-    placeholderData: keepPreviousData,
-    staleTime: 60_000,
-  });
-}
-
-export function useKhDemand(filters: KhDemandFilters) {
-  const ready = useReady();
-  return useAnalyticsQuery({
-    queryKey: [...KEY, "demand", filters],
-    queryFn: () => analyticsKhachHangApi.getDemand(filters),
     enabled: ready,
     placeholderData: keepPreviousData,
     staleTime: 60_000,

@@ -12,7 +12,6 @@ import {
   TAB_BUTTON_SECONDARY,
   TabEmpty,
   TabLoading,
-  TabPagination,
   TabTable,
   Td,
   Th,
@@ -22,6 +21,7 @@ import { useState } from "react";
 import { CustomerPaymentModal } from "./CustomerPaymentModal";
 import Link from "next/link";
 import { CodeLink } from "../shared/CodeLink";
+import { TablePagination, paginate } from "../shared/TablePagination";
 import { ExportDebtModal, ExportDebtOptions } from "./ExportDebtModal";
 import { PermissionGate } from "../permissions/PermissionGate";
 
@@ -61,8 +61,11 @@ export function CustomerDebtsTab({
   const [showExportDebtModal, setShowExportDebtModal] = useState(false);
 
   const timeline = data?.data || [];
-  const totalPages = Math.ceil(timeline.length / limit);
-  const paginatedTimeline = timeline.slice((page - 1) * limit, page * limit);
+  const {
+    pageItems: paginatedTimeline,
+    total,
+    page: current,
+  } = paginate(timeline, page, limit);
 
   const getPaymentType = (code: string) => {
     if (code.startsWith("TTDH")) return "Thanh toán đơn hàng";
@@ -195,12 +198,13 @@ export function CustomerDebtsTab({
         ) : (
           <TabTable
             footer={
-              <TabPagination
-                page={page}
-                totalPages={totalPages}
-                total={timeline.length}
+              <TablePagination
+                hideOnSinglePage
+                page={current}
+                total={total}
+                limit={limit}
                 unit="giao dịch"
-                onChange={setPage}
+                onPageChange={setPage}
               />
             }>
             <thead>

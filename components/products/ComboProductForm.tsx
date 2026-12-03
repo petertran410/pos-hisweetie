@@ -22,6 +22,10 @@ import { usePermission } from "@/lib/hooks/usePermissions";
 import { API_URL } from "@/lib/config/api";
 import { NumericInput } from "@/components/ui/NumericInput";
 import {
+  TablePagination,
+  paginate,
+} from "@/components/shared/TablePagination";
+import {
   formatNumber,
   formatNumberInput,
   parseNumberInput,
@@ -230,15 +234,9 @@ export function ComboProductForm({
     setComponents(updated);
   };
 
+  // Xóa dòng ở trang cuối: paginate() tự lùi về trang cuối còn dữ liệu.
   const removeComponent = (index: number) => {
-    const newComponents = components.filter((_, i) => i !== index);
-    setComponents(newComponents);
-
-    // Adjust current page if needed
-    const newTotalPages = Math.ceil(newComponents.length / itemsPerPage);
-    if (currentPage > newTotalPages && newTotalPages > 0) {
-      setCurrentPage(newTotalPages);
-    }
+    setComponents(components.filter((_, i) => i !== index));
   };
 
   const calculateTotalPurchasePrice = () => {
@@ -268,10 +266,12 @@ export function ComboProductForm({
     }, 0);
   };
 
-  const totalPages = Math.ceil(components.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const currentComponents = components.slice(startIndex, endIndex);
+  const {
+    pageItems: currentComponents,
+    total: componentTotal,
+    page: componentPage,
+  } = paginate(components, currentPage, itemsPerPage);
+  const startIndex = (componentPage - 1) * itemsPerPage;
 
   const onSubmit = async (data: any) => {
     setIsSubmitting(true);
@@ -663,39 +663,14 @@ export function ComboProductForm({
                   </tbody>
                 </table>
 
-                {/* Pagination */}
-                {totalPages > 1 && (
-                  <div className="border-t p-3 flex items-center justify-between bg-gray-50">
-                    <div className="text-sm text-gray-600">
-                      Hiển thị {startIndex + 1} -{" "}
-                      {Math.min(endIndex, components.length)} trong tổng{" "}
-                      {components.length} sản phẩm
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCurrentPage(Math.max(1, currentPage - 1))
-                        }
-                        disabled={currentPage === 1}
-                        className="px-3 py-1 border rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">
-                        ‹
-                      </button>
-                      <span className="text-sm">
-                        Trang {currentPage} / {totalPages}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setCurrentPage(Math.min(totalPages, currentPage + 1))
-                        }
-                        disabled={currentPage === totalPages}
-                        className="px-3 py-1 border rounded hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed">
-                        ›
-                      </button>
-                    </div>
-                  </div>
-                )}
+                <TablePagination
+                  size="sm"
+                  page={componentPage}
+                  total={componentTotal}
+                  limit={itemsPerPage}
+                  unit="sản phẩm"
+                  onPageChange={setCurrentPage}
+                />
               </div>
             </FormSection>
 

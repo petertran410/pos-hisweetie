@@ -315,10 +315,7 @@ export default function TamUngLuongPage() {
     [branchId, dates, debouncedSearch, method, requester, status],
   );
   const [page, setPage] = useState(1);
-  const [limit, setLimit, limitOptions] = usePageSize(
-    "salaryAdvancePageSize",
-    50,
-  );
+  const [limit, setLimit, limitOptions] = usePageSize("salaryAdvancePageSize");
   // Đổi bộ lọc thì về trang 1.
   const filterKey = JSON.stringify(filters);
   const [seenFilterKey, setSeenFilterKey] = useState(filterKey);

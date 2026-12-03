@@ -19,8 +19,11 @@ interface FilterSearchableSelectProps {
   allowDeselect?: boolean;
   /** Hiển thị dòng "placeholder" như tuỳ chọn xoá ở đầu list (mặc định true). */
   showClearOption?: boolean;
-  /** "form": ô cao như input trong form (điện thoại chữ 16px, không bị phóng to). */
-  size?: "filter" | "form";
+  /**
+   * "form": ô cao như input trong form (điện thoại chữ 16px, không bị phóng to).
+   * "xs": ô nhỏ 28px chữ 12px, cho thanh phân trang / thanh công cụ chật.
+   */
+  size?: "filter" | "form" | "xs";
   /** Xuống dòng nhãn dài thay vì cắt "..." (ví dụ khoản mục chi phí). */
   wrapOptions?: boolean;
 }
@@ -42,6 +45,7 @@ export function FilterSearchableSelect({
   wrapOptions = false,
 }: FilterSearchableSelectProps) {
   const form = size === "form";
+  const xs = size === "xs";
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const ref = useRef<HTMLDivElement>(null);
@@ -99,7 +103,9 @@ export function FilterSearchableSelect({
         className={`w-full flex items-center justify-between gap-2 border rounded-lg cursor-pointer transition-colors select-none bg-white ${
           form
             ? "min-h-10 px-3 py-2 text-base sm:text-sm text-left"
-            : "px-2 py-1 text-sm"
+            : xs
+              ? "h-7 px-2 text-xs"
+              : "px-2 py-1 text-sm"
         } ${
           open ? "border-brand ring-2 ring-brand-soft" : "hover:border-gray-400"
         }`}>
@@ -110,7 +116,7 @@ export function FilterSearchableSelect({
           {selected ? selected.label : placeholder}
         </span>
         <ChevronDown
-          className={`w-4 h-4 text-gray-400 transition-transform flex-shrink-0 ${
+          className={`${xs ? "w-3.5 h-3.5" : "w-4 h-4"} text-gray-400 transition-transform flex-shrink-0 ${
             open ? "rotate-180" : ""
           }`}
         />
@@ -176,7 +182,9 @@ export function FilterSearchableSelect({
                     key={opt.value}
                     type="button"
                     onClick={() => select(opt.value)}
-                    className={`w-full flex items-center justify-between px-3 py-2.5 text-sm text-left transition-colors border-t border-gray-50 ${
+                    className={`w-full flex items-center justify-between text-left transition-colors border-t border-gray-50 ${
+                      xs ? "px-2.5 py-1.5 text-xs" : "px-3 py-2.5 text-sm"
+                    } ${
                       value === opt.value
                         ? "bg-brand-soft text-brand-dark font-medium"
                         : "hover:bg-gray-50 text-gray-700"

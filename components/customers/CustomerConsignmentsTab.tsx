@@ -13,7 +13,6 @@ import {
   StatusPill,
   TabEmpty,
   TabLoading,
-  TabPagination,
   TabTable,
   Td,
   Th,
@@ -21,6 +20,7 @@ import {
 } from "./CustomerTabUI";
 import { useState } from "react";
 import { DocumentPreviewModal } from "../shared/DocumentPreviewModal";
+import { TablePagination, paginate } from "../shared/TablePagination";
 
 interface CustomerConsignmentsTabProps {
   customerId: number;
@@ -46,8 +46,11 @@ export function CustomerConsignmentsTab({
 
   const consignments = data?.data || [];
 
-  const totalPages = Math.ceil(consignments.length / limit);
-  const paginated = consignments.slice((page - 1) * limit, page * limit);
+  const {
+    pageItems: paginated,
+    total,
+    page: current,
+  } = paginate(consignments, page, limit);
 
   if (isLoading) return <TabLoading />;
 
@@ -65,12 +68,13 @@ export function CustomerConsignmentsTab({
     <>
       <TabTable
         footer={
-          <TabPagination
-            page={page}
-            totalPages={totalPages}
-            total={consignments.length}
+          <TablePagination
+            hideOnSinglePage
+            page={current}
+            total={total}
+            limit={limit}
             unit="phiếu ký gửi"
-            onChange={setPage}
+            onPageChange={setPage}
           />
         }>
         <thead>

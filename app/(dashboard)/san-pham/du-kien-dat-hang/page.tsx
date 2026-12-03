@@ -7,8 +7,8 @@ import { PurchasingPlanningSidebar } from "@/components/purchasing-planning/Purc
 import { RecommendationListView } from "@/components/purchasing-planning/RecommendationListView";
 import { RecommendationSummaryTable } from "@/components/purchasing-planning/RecommendationSummaryTable";
 import { RecommendationToolbar } from "@/components/purchasing-planning/RecommendationToolbar";
-import { RecommendationPagination } from "@/components/purchasing-planning/RecommendationPagination";
 import { RecommendationDetailPanel } from "@/components/purchasing-planning/RecommendationDetailPanel";
+import { TablePagination } from "@/components/shared/TablePagination";
 import {
   ExportExcelModal,
   type ExportExcelOptions,
@@ -220,10 +220,15 @@ export default function PurchasingPlanningPage() {
             />
           )}
 
-          <RecommendationPagination
-            pagination={pagination}
-            filters={filters}
-            onFiltersChange={handleFiltersChange}
+          {/* Luôn hiện kể cả khi chỉ có 1 trang để chiều cao bảng không nhảy. */}
+          <TablePagination
+            page={filters.page ?? 1}
+            total={pagination?.total ?? 0}
+            limit={filters.limit ?? pagination?.limit ?? 15}
+            totalPages={pagination?.totalPages}
+            unit="sản phẩm"
+            onPageChange={(page) => handleFiltersChange({ page })}
+            onLimitChange={(limit) => handleFiltersChange({ limit, page: 1 })}
           />
         </div>
 

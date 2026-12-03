@@ -16,10 +16,6 @@ import {
 } from "@/lib/hooks/useMisa";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   SlidersHorizontal,
   Loader2,
   ArrowUp,
@@ -46,6 +42,8 @@ import { formatCurrency, formatNumber } from "@/lib/utils";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -335,7 +333,7 @@ export function HoaDonVatTable({
   // hóa đơn có thể thuộc chi nhánh khác. Người dùng tự gõ tìm thì lọc như thường.
   const [isCodeLink, setIsCodeLink] = useState(() => !!filters?.search);
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("hoaDonVatPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
   const [misaStatusFilter, setMisaStatusFilter] = useState<MisaStatus[]>([]);
   const [showMisaFilter, setShowMisaFilter] = useState(false);
@@ -656,7 +654,6 @@ export function HoaDonVatTable({
 
   const invoices = data?.data || [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const toggleExpand = (id: number) =>
     setExpandedInvoiceId((prev) => (prev === id ? null : id));
@@ -1559,76 +1556,17 @@ export function HoaDonVatTable({
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Hiển thị</span>
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-              {[10, 15, 20, 50].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-gray-500">/ trang</span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage(1)}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronsLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              const p = Math.min(
-                Math.max(page - 2 + i, i + 1),
-                totalPages - (Math.min(5, totalPages) - 1 - i)
-              );
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={`w-7 h-7 text-xs rounded border font-medium transition-colors ${
-                    p === page
-                      ? "bg-brand text-white border-brand"
-                      : "hover:bg-gray-50 text-gray-600 border-gray-200"
-                  }`}>
-                  {p}
-                </button>
-              );
-            })}
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(totalPages)}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronsRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <span className="text-xs text-gray-400">
-            Trang {page}/{totalPages}
-            {total > 0 ? ` • ${total.toLocaleString()} HĐ` : ""}
-          </span>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="hóa đơn"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* ── Modal chọn cột export chi tiết ── */}

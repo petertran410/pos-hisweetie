@@ -5,7 +5,14 @@ import {
   FilterMultiSelect,
   FilterSearchableSelect,
 } from "@/components/ui/filters";
-import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
+import {
+  MAIN_PRODUCT_TYPES,
+  OTHER_TEAM_ID,
+  OTHER_TEAM_LABEL,
+  SALE_CHANNEL_OPTIONS,
+  type AnalyticsMetric,
+  type SaleChannel,
+} from "@/lib/api/analytics-reports";
 import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
 import { useAnalyticsFilterOptions } from "@/lib/hooks/useAnalyticsReports";
 import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
@@ -32,7 +39,16 @@ export type KdFilterKey =
   | "product"
   | "parent"
   | "region"
-  | "specialGroup";
+  | "specialGroup"
+  /** Phạm vi sổ bán hàng: loại hàng (chọn nhiều) + nút Hàng chính / Mọi loại hàng + bỏ / gồm nội bộ. */
+  | "scope"
+  /** Chỉ ô "Phạm vi loại hàng" (chọn nhiều, ở hàng ô hàng hóa), không kèm 2 nhóm nút của "scope". */
+  | "productTypes"
+  /** Bản chọn nhiều của brand / category / product. */
+  | "brands"
+  | "categories"
+  | "products"
+  | "channel";
 
 interface Props {
   filters: KdFilters;
@@ -40,10 +56,29 @@ interface Props {
   show: KdFilterKey[];
   /** Ghi chú nhỏ bên phải (vd phạm vi áp dụng của bộ lọc). */
   note?: string;
+  /** Thay danh sách chỉ số (vd thêm Lợi nhuận / Biên LN khi có quyền Quản trị). */
+  metrics?: { key: string; label: string }[];
+  /** Chỉ số đang chọn khi trang giữ riêng (vd Lợi nhuận — KdFilters chỉ có chỉ số bán hàng). */
+  metric?: string;
+  onMetricChange?: (key: string) => void;
 }
+
+/** Số cột lưới hàng ô lọc (class viết sẵn để Tailwind giữ lại). */
+const XL_COLS: Record<number, string> = {
+  2: "xl:grid-cols-2",
+  3: "xl:grid-cols-3",
+  4: "xl:grid-cols-4",
+  5: "xl:grid-cols-5",
+  6: "xl:grid-cols-6",
+};
 
 /** Slicer lấy danh sách từ /kinh-doanh/options (các slicer khác dùng filter-options chung). */
 const KD_OPTION_KEYS: KdFilterKey[] = [
+  "scope",
+  "productTypes",
+  "brands",
+  "categories",
+  "products",
   "customerType",
   "specialGroup",
   "parent",
@@ -54,7 +89,15 @@ const KD_OPTION_KEYS: KdFilterKey[] = [
 ];
 
 /** Thanh lọc các trang Kinh Doanh (thay slicer Power BI). */
-export function KdFilterBar({ filters, onChange, show, note }: Props) {
+export function KdFilterBar({
+  filters,
+  onChange,
+  show,
+  note,
+  metrics,
+  metric,
+  onMetricChange,
+}: Props) {
   const on = (k: KdFilterKey) => show.includes(k);
   const { data: base } = useAnalyticsFilterOptions();
   // Chỉ tải danh sách Kinh Doanh khi trang có slicer cần tới (vd. Đối Thủ chỉ lọc tháng).
@@ -67,7 +110,10 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
 
   const hasExtra =
     !!filters.months?.length ||
-    !!filters.saleTeamId ||
+    filters.saleTeamId !== undefined ||
+    !!filters.productTypes?.length ||
+    filters.excludeInternal === false ||
+    !!filters.channel ||
     !!filters.customerGroupId ||
     !!filters.customerType ||
     !!filters.productGroup ||
@@ -76,6 +122,9 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
     !!filters.brand ||
     !!filters.category ||
     !!filters.productCode ||
+    !!filters.brands?.length ||
+    !!filters.categories?.length ||
+    !!filters.productCodes?.length ||
     !!filters.parentName ||
     !!filters.region ||
     !!filters.specialGroup;
@@ -85,18 +134,35 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
     .reverse()
     .map((y) => ({ key: String(y), label: `Năm ${y}` }));
 
-  const selects: { key: KdFilterKey; el: React.ReactNode }[] = [
+  // wide: ô dài gấp đôi (Tên sản phẩm chọn nhiều).
+  const selects: { key: KdFilterKey; el: React.ReactNode; wide?: boolean }[] = [
     {
       key: "saleTeam",
       el: (
         <FilterSearchableSelect
-          options={(base?.saleTeams ?? []).map((t) => ({
-            value: String(t.id),
-            label: t.name,
-          }))}
+          options={[
+            ...(base?.saleTeams ?? []).map((t) => ({
+              value: String(t.id),
+              label: t.name,
+            })),
+            { value: String(OTHER_TEAM_ID), label: OTHER_TEAM_LABEL },
+          ]}
           value={str(filters.saleTeamId)}
-          onChange={(v) => set({ saleTeamId: v ? Number(v) : undefined })}
+          onChange={(v) =>
+            set({ saleTeamId: v === "" ? undefined : Number(v) })
+          }
           placeholder="Nhóm bán: Tất cả"
+        />
+      ),
+    },
+    {
+      key: "channel",
+      el: (
+        <FilterSearchableSelect
+          options={SALE_CHANNEL_OPTIONS}
+          value={str(filters.channel)}
+          onChange={(v) => set({ channel: (v || undefined) as SaleChannel })}
+          placeholder="Kênh bán: Tất cả"
         />
       ),
     },
@@ -227,8 +293,73 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
         />
       ),
     },
+    {
+      key: "productTypes",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.productTypes)}
+          values={filters.productTypes ?? []}
+          onChange={(vals) =>
+            set({ productTypes: vals.length ? vals : undefined })
+          }
+          placeholder="Phạm vi loại hàng: Tất cả"
+          multiLabel={(n) => `${n} loại hàng`}
+        />
+      ),
+    },
+    {
+      key: "brands",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.brands)}
+          values={filters.brands ?? []}
+          onChange={(vals) => set({ brands: vals.length ? vals : undefined })}
+          placeholder="Thương hiệu: Tất cả"
+          multiLabel={(n) => `${n} thương hiệu`}
+        />
+      ),
+    },
+    {
+      key: "categories",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.categories)}
+          values={filters.categories ?? []}
+          onChange={(vals) =>
+            set({ categories: vals.length ? vals : undefined })
+          }
+          placeholder="Danh mục hàng: Tất cả"
+          multiLabel={(n) => `${n} danh mục`}
+        />
+      ),
+    },
+    {
+      key: "products",
+      wide: true,
+      el: (
+        <FilterMultiSelect
+          options={(kd?.products ?? []).map((p) => ({
+            value: p.code,
+            label: p.name,
+            hint: p.code,
+          }))}
+          values={filters.productCodes ?? []}
+          onChange={(vals) =>
+            set({ productCodes: vals.length ? vals : undefined })
+          }
+          placeholder="Tên sản phẩm: Tất cả"
+          searchPlaceholder="Tìm tên sản phẩm..."
+          multiLabel={(n) => `${n} sản phẩm`}
+        />
+      ),
+    },
   ];
   const visible = selects.filter((s) => on(s.key));
+  // Có ô dài: lưới vừa khít số ô (ô dài = 2 cột) thay cho lưới 6 cột cố định.
+  const spans = visible.reduce((n, s) => n + (s.wide ? 2 : 1), 0);
+  const gridCls = visible.some((s) => s.wide)
+    ? `grid-cols-2 md:grid-cols-3 ${XL_COLS[Math.min(spans, 6)] ?? "xl:grid-cols-6"}`
+    : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
 
   return (
     <div className="dt-panel p-4 space-y-3">
@@ -254,16 +385,73 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
         )}
         {on("metric") && (
           <div className="dt-seg">
-            {METRIC_OPTIONS.map((o) => (
+            {(metrics ?? METRIC_OPTIONS).map((o) => (
               <button
                 key={o.key}
                 type="button"
-                data-on={(filters.metric ?? "amount") === o.key}
-                onClick={() => set({ metric: o.key as AnalyticsMetric })}>
+                data-on={(metric ?? filters.metric ?? "amount") === o.key}
+                onClick={() =>
+                  onMetricChange
+                    ? onMetricChange(o.key)
+                    : set({ metric: o.key as AnalyticsMetric })
+                }>
                 {o.label}
               </button>
             ))}
           </div>
+        )}
+        {on("scope") && (
+          <div className="w-56">
+            <FilterMultiSelect
+              options={strOpts(kd?.productTypes)}
+              values={filters.productTypes ?? []}
+              onChange={(vals) =>
+                set({ productTypes: vals.length ? vals : undefined })
+              }
+              placeholder="Phạm vi loại hàng: Tất cả"
+              multiLabel={(n) => `${n} loại hàng`}
+            />
+          </div>
+        )}
+        {on("scope") && (
+          <>
+            <div className="dt-seg dt-seg-sm">
+              <button
+                type="button"
+                title="Chỉ tính Hàng OEM, Hàng thương hiệu, Hàng thương mại"
+                data-on={
+                  (filters.productTypes ?? []).length ===
+                    MAIN_PRODUCT_TYPES.length &&
+                  MAIN_PRODUCT_TYPES.every((t) =>
+                    (filters.productTypes ?? []).includes(t),
+                  )
+                }
+                onClick={() => set({ productTypes: [...MAIN_PRODUCT_TYPES] })}>
+                Hàng chính
+              </button>
+              <button
+                type="button"
+                data-on={!filters.productTypes?.length}
+                onClick={() => set({ productTypes: undefined })}>
+                Mọi loại hàng
+              </button>
+            </div>
+            <div className="dt-seg dt-seg-sm">
+              <button
+                type="button"
+                title="Bỏ khách / nhân viên trong Cấu hình › Loại trừ nội bộ"
+                data-on={filters.excludeInternal !== false}
+                onClick={() => set({ excludeInternal: undefined })}>
+                Bỏ nội bộ
+              </button>
+              <button
+                type="button"
+                data-on={filters.excludeInternal === false}
+                onClick={() => set({ excludeInternal: false })}>
+                Gồm nội bộ
+              </button>
+            </div>
+          </>
         )}
         <div className="flex-1" />
         {note && (
@@ -287,9 +475,16 @@ export function KdFilterBar({ filters, onChange, show, note }: Props) {
         )}
       </div>
       {visible.length > 0 && (
-        <div className="grid gap-2.5 grid-cols-2 md:grid-cols-3 xl:grid-cols-6">
+        <div className={`grid gap-2.5 ${gridCls}`}>
           {visible.map((s) => (
-            <div key={s.key}>{s.el}</div>
+            <div
+              key={s.key}
+              // Ô dài: trọn hàng ở màn hình vừa, 2 cột khi đủ rộng để cả hàng nằm 1 dòng.
+              className={
+                s.wide ? "col-span-2 md:col-span-3 xl:col-span-2" : undefined
+              }>
+              {s.el}
+            </div>
           ))}
         </div>
       )}

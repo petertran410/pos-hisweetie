@@ -4,8 +4,9 @@ import { useState, useEffect } from "react";
 import { useProductInventoryLogs } from "@/lib/hooks/useProducts";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { canViewInventoryTransactionPrice } from "@/lib/utils/product-inventory-price";
-import { Loader2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { CodeLink, type CodeEntity } from "../shared/CodeLink";
+import { TablePagination } from "../shared/TablePagination";
 
 interface Props {
   productId: number;
@@ -79,18 +80,6 @@ const formatDateTime = (s: string) =>
     minute: "2-digit",
   });
 
-// Tính sliding window: tối đa 5 nút, căn giữa quanh currentPage
-function getPageNumbers(currentPage: number, totalPages: number): number[] {
-  const maxVisible = 5;
-  const half = Math.floor(maxVisible / 2);
-  let start = Math.max(1, currentPage - half);
-  const end = Math.min(totalPages, start + maxVisible - 1);
-  if (end - start < maxVisible - 1) {
-    start = Math.max(1, end - maxVisible + 1);
-  }
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-}
-
 export function ProductInventoryLogTab({ productId, branchId }: Props) {
   const [currentPage, setCurrentPage] = useState(1);
   const canViewCostPrice = usePermission("products", "view_cost_price");
@@ -130,7 +119,6 @@ export function ProductInventoryLogTab({ productId, branchId }: Props) {
 
   const logs = data?.data ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / PAGE_SIZE);
 
   if (total === 0) {
     return (
@@ -139,10 +127,6 @@ export function ProductInventoryLogTab({ productId, branchId }: Props) {
       </div>
     );
   }
-
-  const pageNumbers = getPageNumbers(currentPage, totalPages);
-  const startRow = (currentPage - 1) * PAGE_SIZE + 1;
-  const endRow = Math.min(currentPage * PAGE_SIZE, total);
 
   return (
     <div className="min-w-0 border rounded overflow-x-auto">
@@ -221,68 +205,13 @@ export function ProductInventoryLogTab({ productId, branchId }: Props) {
         </tbody>
       </table>
 
-      {/* Pagination footer */}
-      {totalPages > 1 && (
-        <div className="flex items-center justify-between px-4 py-3 border-t bg-gray-50">
-          <span className="text-xs text-gray-500">
-            {startRow}–{endRow} / {total} dòng
-          </span>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={currentPage === 1}
-              className="p-1 rounded hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-
-            {pageNumbers[0] > 1 && (
-              <>
-                <button
-                  onClick={() => setCurrentPage(1)}
-                  className="w-7 h-7 rounded text-xs font-medium hover:bg-gray-200 text-gray-700">
-                  1
-                </button>
-                {pageNumbers[0] > 2 && (
-                  <span className="text-xs text-gray-400 px-1">…</span>
-                )}
-              </>
-            )}
-
-            {pageNumbers.map((page) => (
-              <button
-                key={page}
-                onClick={() => setCurrentPage(page)}
-                className={`w-7 h-7 rounded text-xs font-medium transition-colors ${
-                  page === currentPage
-                    ? "bg-brand text-white"
-                    : "hover:bg-gray-200 text-gray-700"
-                }`}>
-                {page}
-              </button>
-            ))}
-
-            {pageNumbers[pageNumbers.length - 1] < totalPages && (
-              <>
-                {pageNumbers[pageNumbers.length - 1] < totalPages - 1 && (
-                  <span className="text-xs text-gray-400 px-1">…</span>
-                )}
-                <button
-                  onClick={() => setCurrentPage(totalPages)}
-                  className="w-7 h-7 rounded text-xs font-medium hover:bg-gray-200 text-gray-700">
-                  {totalPages}
-                </button>
-              </>
-            )}
-
-            <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={currentPage === totalPages}
-              className="p-1 rounded hover:bg-gray-200 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      )}
+      <TablePagination
+        hideOnSinglePage
+        page={currentPage}
+        total={total}
+        limit={PAGE_SIZE}
+        onPageChange={setCurrentPage}
+      />
     </div>
   );
 }

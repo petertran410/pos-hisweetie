@@ -1,4 +1,5 @@
 // Danh sách báo cáo Phân tích (thay các report Power BI) và các trang con.
+// Quản Trị, Khách Hàng và Định Kì đã gộp vào Kinh Doanh (route cũ chuyển hướng sang trang / tab mới).
 // Route: /bao-cao/phan-tich/<report.slug>[/<page.slug>] — page.slug "" là trang đầu.
 // File này do phần khung quản lý: thêm / đổi trang ở đây, KHÔNG sửa trong từng báo cáo.
 
@@ -24,54 +25,9 @@ export const ANALYTICS_REPORTS: AnalyticsReportDef[] = [
       { slug: "bc-dinh-ki", label: "BC Định Kì" },
       { slug: "khach-hang", label: "Khách Hàng" },
       { slug: "san-pham", label: "Sản Phẩm" },
-      { slug: "doi-thu", label: "Đối Thủ" },
-    ],
-  },
-  {
-    slug: "quan-tri",
-    label: "Quản Trị",
-    perm: "reports:analytics_management",
-    pages: [
-      { slug: "", label: "Tổng Quan" },
+      // Lợi Nhuận cần thêm quyền Phân tích - Quản trị (kiểm trong trang).
       { slug: "loi-nhuan", label: "Lợi Nhuận" },
-      { slug: "khach-hang", label: "Khách Hàng" },
-      { slug: "san-pham", label: "Sản Phẩm" },
-    ],
-  },
-  {
-    slug: "khach-hang",
-    label: "Khách Hàng",
-    perm: "reports:analytics_customer",
-    pages: [
-      { slug: "", label: "Tất Cả" },
-      { slug: "vip", label: "VIP" },
-      { slug: "key-persale", label: "Key Persale" },
-      { slug: "khach-moi", label: "New Customer" },
-      { slug: "khach-quay-lai", label: "Repeat Customer" },
-      { slug: "khach-roi-bo", label: "Churn Customer" },
-      { slug: "demand", label: "Demand" },
-      { slug: "dlcl-lermao", label: "ĐLCL Lermao" },
-      { slug: "dlcl-mut-lermao", label: "ĐLCL Mứt Lermao" },
-      { slug: "dlcl-boduo", label: "ĐLCL Boduo" },
-      { slug: "dlcl-phuong-hoang", label: "ĐLCL Phượng Hoàng" },
-      { slug: "bien-thuong-mai", label: "Biên Thương Mại" },
-      { slug: "chi-tiet", label: "Chi Tiết" },
-      { slug: "xuat-data", label: "Xuất Data (> 12 tháng)" },
-    ],
-  },
-  {
-    slug: "dinh-ki",
-    label: "Định Kì",
-    perm: "reports:analytics_periodic",
-    pages: [
-      { slug: "", label: "Tổng Quan" },
       { slug: "doi-thu", label: "Đối Thủ" },
-      { slug: "kpi-sale", label: "KPI Sale" },
-      { slug: "tuan-nay", label: "Tuần Này" },
-      { slug: "tuan-truoc", label: "Tuần Trước" },
-      { slug: "thang", label: "Tháng" },
-      { slug: "vung", label: "Vùng" },
-      { slug: "chi-tiet", label: "Chi Tiết" },
     ],
   },
   {

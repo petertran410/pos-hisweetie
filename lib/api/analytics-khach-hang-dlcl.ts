@@ -15,7 +15,6 @@ export type DlclPage =
   | "dlcl-boduo"
   | "dlcl-phuong-hoang"
   | "bien-thuong-mai"
-  | "chi-tiet"
   | "xuat-data";
 
 /** Bộ lọc chung (thay các slicer Power BI của các trang). */
@@ -115,6 +114,7 @@ export type DetailRow = [
   boolean, // free (giảm 100% hoá đơn)
   string | null, // parentName
   string | null, // representative (người đại diện, trang Mứt Lermao / Boduo)
+  number | null, // invoiceDiscount (giảm giá hóa đơn chia về dòng theo tiền hàng)
 ];
 
 export interface DetailTable {
@@ -229,26 +229,6 @@ export interface BienThuongMaiReport extends PageBase {
   pivot: Pivot | null;
 }
 
-export interface CustomerTypeRow {
-  customerType: string | null;
-  quantity: number | null;
-  orders: number;
-  amount: number;
-  aov: number | null;
-  aoc: number | null;
-  arpc: number | null;
-  newCustomers: number;
-}
-
-export interface ChiTietReport extends PageBase {
-  axis: AnalyticsAxis;
-  mode: "month" | "week";
-  productFiltered?: boolean;
-  byType: { rows: CustomerTypeRow[]; total: CustomerTypeRow } | null;
-  trend: AxisPoint[];
-  pivot: Pivot | null;
-}
-
 export interface XuatDataReport extends PageBase {
   productFiltered?: boolean;
   pivot: Pivot | null;
@@ -270,6 +250,8 @@ export interface RowInvoices {
   count?: number;
   truncated?: boolean;
   invoices?: RowInvoice[];
+  /** Phiếu trả của hàng (gom theo phiếu × khách), cùng bộ lọc với cột Số lượng trả hàng. */
+  returns?: RowInvoice[];
 }
 
 /** Giá trị invoicesOf cho hàng không có tên (Trống). */

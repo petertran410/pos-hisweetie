@@ -4,10 +4,13 @@ import { useCallback, useState } from "react";
 
 export const PAGE_SIZE_OPTIONS = [10, 15, 20, 50, 100];
 
-/** Số dòng/trang, nhớ theo từng trang của người dùng (localStorage). */
+/**
+ * Số dòng/trang, nhớ theo từng trang của người dùng (localStorage).
+ * Dùng kèm `TablePagination`: mọi bảng chung danh sách PAGE_SIZE_OPTIONS, mặc định 15.
+ */
 export function usePageSize(
   storageKey: string,
-  fallback = 50,
+  fallback = 15,
   options: number[] = PAGE_SIZE_OPTIONS,
 ) {
   const [size, setSize] = useState(() => {

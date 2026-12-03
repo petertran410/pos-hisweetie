@@ -32,19 +32,25 @@ function useDebouncedQueryArgs<F>(queryKey: QueryKey, queryFn: F) {
     // queryKey/queryFn của lần render có hash mới đi kèm nhau; không cần theo dõi riêng.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hash, state.hash]);
-  return state;
+  /** false trong lúc chờ: key đang dùng vẫn là key cũ. */
+  return { ...state, settled: hash === state.hash };
 }
 
 export function useAnalyticsQuery<TData>(
   options: UseQueryOptions<TData, Error, TData, QueryKey>,
 ) {
-  const { queryKey, queryFn } = useDebouncedQueryArgs(
+  const { queryKey, queryFn, settled } = useDebouncedQueryArgs(
     options.queryKey,
     options.queryFn,
   );
+  // Chỉ bật khi key đã chốt: enabled đổi ngay còn key chờ 400 ms → không gửi nhầm request
+  // theo key cũ (vd. vừa có tham số bắt buộc thì enabled bật trước khi key mang tham số đó).
+  const enabled = options.enabled;
   return useQuery<TData, Error, TData, QueryKey>({
     retry: false,
     ...options,
+    enabled:
+      typeof enabled === "function" ? enabled : (enabled ?? true) && settled,
     staleTime: Math.max(
       typeof options.staleTime === "number" ? options.staleTime : 0,
       ANALYTICS_STALE_MS,

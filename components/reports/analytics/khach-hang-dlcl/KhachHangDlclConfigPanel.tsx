@@ -34,8 +34,6 @@ const PROGRAM_HINT: Record<string, string> = {
     "Trang ĐLCL Boduo: khách thuộc nhóm khách + ngành hàng / thương hiệu / danh mục bên dưới.",
   "phuong-hoang":
     "Trang ĐLCL Phượng Hoàng: khách thuộc nhóm khách + ngành hàng / thương hiệu / danh mục bên dưới.",
-  internal:
-    "Khách nội bộ: bỏ qua khi tính ngày bán đầu tiên của sản phẩm (bộ lọc “Giai đoạn SP” — Mới / Giai đoạn 2 / 3…). So khớp đúng mã.",
 };
 
 /**
@@ -45,7 +43,8 @@ const PROGRAM_HINT: Record<string, string> = {
  */
 export function KhachHangDlclConfigPanel() {
   const { data, isLoading } = useStrategicPrograms();
-  const programs = data?.programs ?? [];
+  // Khách nội bộ nay dùng chung Cấu hình › Loại trừ nội bộ → ẩn chương trình "internal" cũ.
+  const programs = (data?.programs ?? []).filter((p) => p.code !== "internal");
   const [code, setCode] = useState<string>("lermao");
   const current = programs.find((p) => p.code === code) ?? programs[0];
 

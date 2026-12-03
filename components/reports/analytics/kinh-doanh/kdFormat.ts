@@ -37,6 +37,41 @@ export const tyTrieu = (v: number) => {
 export const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 export const fmtRange = (r: { from: string; to: string }) =>
   `${fmtDate(r.from).slice(0, 5)} – ${fmtDate(r.to)}`;
+/** MM/yyyy */
+export const fmtMonth = (iso: string) =>
+  `${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+// Ngày ISO (yyyy-MM-dd) — tính theo UTC để không lệch múi giờ.
+const isoUtc = (iso: string) => new Date(`${iso}T00:00:00Z`);
+const toIso = (d: Date) => d.toISOString().slice(0, 10);
+export const addDaysIso = (iso: string, n: number) => {
+  const d = isoUtc(iso);
+  d.setUTCDate(d.getUTCDate() + n);
+  return toIso(d);
+};
+/** Ngày cuối tháng của tháng chứa iso, dời n tháng. */
+export const monthEndIso = (iso: string, n = 0) => {
+  const [y, m] = iso.split("-").map(Number);
+  return toIso(new Date(Date.UTC(y, m + n, 0)));
+};
+/** Chủ nhật của tuần (thứ 2 → Chủ nhật) chứa iso. */
+export const sundayIso = (iso: string) =>
+  addDaysIso(iso, 7 - (isoUtc(iso).getUTCDay() || 7));
+/** Hôm nay theo giờ Việt Nam. */
+export const vnToday = () => toIso(new Date(Date.now() + 7 * 3600e3));
+/**
+ * Ngày mốc gửi lên BC Định Kì (refDate): Chủ nhật của tuần / ngày cuối tháng của ngày đã
+ * chọn để kỳ luôn đủ tuần / đủ tháng; từ hôm nay trở đi = không có mốc (tính tới hôm nay).
+ */
+export const snapAnchor = (
+  anchor: string | undefined,
+  unit: "week" | "month",
+  today: string,
+) => {
+  if (!anchor) return undefined;
+  const d = unit === "week" ? sundayIso(anchor) : monthEndIso(anchor);
+  return d >= today ? undefined : d;
+};
 
 // Màu dùng trong các trang HTML của Power BI
 export const C = {

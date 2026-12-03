@@ -3,6 +3,7 @@
 import { Fragment, useState } from "react";
 import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { FilterSearchableSelect } from "@/components/ui/filters";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { DinhKiConfigPanel } from "./dinh-ki/DinhKiConfigPanel";
 import { KinhDoanhConfigPanel } from "./kinh-doanh/KinhDoanhConfigPanel";
 import { KhachHangConfigPanel } from "./khach-hang/KhachHangConfigPanel";
@@ -42,7 +43,7 @@ type Tab =
   | "khach-hang"
   | "quan-tri"
   | "dlcl"
-  | "dinh-ki"
+  | "hang-tuan"
   | "kpi-sale"
   | "mua-hang";
 
@@ -55,12 +56,12 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "teams",
     label: "Team sale",
-    hint: "Chỉ hoá đơn của nhân viên thuộc team có bật “Tính là sale” mới được đưa vào báo cáo. Riêng Kinh Doanh, Định Kì từ 01/11/2026: hoá đơn khớp quy tắc tính KPI (tab KPI Sale), team là team của nhân viên gắn dòng KPI.",
+    hint: "Chỉ hoá đơn của nhân viên thuộc team có bật “Tính là sale” mới được đưa vào báo cáo. Riêng Kinh Doanh từ 01/11/2026: hoá đơn khớp quy tắc tính KPI (tab KPI Sale), team là team của nhân viên gắn dòng KPI.",
   },
   {
     key: "members",
     label: "Nhân viên theo team",
-    hint: "Gán nhân viên vào team. Nhân viên chưa có team sẽ không được tính số liệu. Kinh Doanh, Định Kì từ 01/11/2026 chỉ cần nhân viên gắn dòng KPI có team.",
+    hint: "Gán nhân viên vào team. Nhân viên chưa có team sẽ không được tính số liệu. Kinh Doanh từ 01/11/2026 chỉ cần nhân viên gắn dòng KPI có team.",
   },
   {
     key: "groups",
@@ -75,17 +76,17 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "kinh-doanh",
     label: "Kinh Doanh",
-    hint: "Chỉ tiêu theo nhóm hàng (sale), danh sách khách KEY, cột đại lý chiến lược, hương vị mứt (báo cáo Kinh Doanh).",
+    hint: "Chỉ tiêu theo nhóm hàng (sale), hương vị mứt (báo cáo Kinh Doanh).",
   },
   {
     key: "khach-hang",
     label: "Danh sách khách",
-    hint: "Danh sách khách key theo sale (thay file Excel SharePoint), VIP lớp 2, khách Maycha, khách nội bộ, sale phụ trách và quy tắc gán sale (báo cáo Khách Hàng).",
+    hint: "Danh sách khách key theo sale (thay file Excel SharePoint), VIP lớp 2, sale phụ trách và quy tắc gán sale (Kinh Doanh › Khách Hàng).",
   },
   {
     key: "quan-tri",
-    label: "Loại trừ (Quản Trị)",
-    hint: "Khách nội bộ và nhân viên bị loại khỏi số liệu báo cáo Quản Trị.",
+    label: "Loại trừ nội bộ",
+    hint: "Khách / nhân viên nội bộ: mặc định bỏ khỏi số liệu Kinh Doanh (công tắc “Bỏ nội bộ / Gồm nội bộ” trên thanh lọc) và bỏ qua khi tính ngày bán đầu tiên của sản phẩm.",
   },
   {
     key: "dlcl",
@@ -95,12 +96,12 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "kpi-sale",
     label: "KPI Sale",
-    hint: "Quy tắc tính KPI (từ 01/11/2026), chốt tháng, chỉ tiêu doanh số theo nhân viên / tháng và theo nhóm hàng, quy tắc thu nhập (báo cáo KPI Sale, Kinh Doanh, Định Kì, Hằng Tuần).",
+    hint: "Quy tắc tính KPI (từ 01/11/2026), chốt tháng, chỉ tiêu doanh số theo nhân viên / tháng và theo nhóm hàng, quy tắc thu nhập (báo cáo KPI Sale, Kinh Doanh, Hằng Tuần).",
   },
   {
-    key: "dinh-ki",
-    label: "Định Kì",
-    hint: "Chỉ tiêu theo nhóm bán / nhóm hàng, hương vị mứt, danh sách người bán của báo cáo hằng tuần (báo cáo Định Kì, Hằng Tuần).",
+    key: "hang-tuan",
+    label: "Hằng Tuần",
+    hint: "Nhân viên và nhóm “Người Bán” của báo cáo Hằng Tuần.",
   },
   {
     key: "mua-hang",
@@ -155,7 +156,7 @@ export function AnalyticsConfigTables() {
         {tab === "quan-tri" && <QuanTriConfigPanel />}
         {tab === "dlcl" && <KhachHangDlclConfigPanel />}
         {tab === "kpi-sale" && <KpiSaleConfigPanel />}
-        {tab === "dinh-ki" && <DinhKiConfigPanel />}
+        {tab === "hang-tuan" && <DinhKiConfigPanel />}
         {tab === "mua-hang" && <MuaHangConfigPanel />}
       </div>
     </div>
@@ -722,7 +723,6 @@ function ProductGroupsTab() {
     (id: number) => analyticsReportApi.deleteProductGroup(id),
     "Đã xoá mã hàng",
   );
-  const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / limit));
 
   return (
     <div className="space-y-2">
@@ -823,26 +823,16 @@ function ProductGroupsTab() {
           </tbody>
         </table>
       </div>
-      <div className="flex items-center justify-end gap-2 text-[12.5px] text-gray-500">
-        <span>
-          {formatNumber(data?.total ?? 0)} mã · trang {formatNumber(page)}/
-          {formatNumber(totalPages)}
-        </span>
-        <button
-          type="button"
-          className="px-2 py-1 border rounded disabled:opacity-40"
-          disabled={page <= 1}
-          onClick={() => setPage((p) => p - 1)}>
-          Trước
-        </button>
-        <button
-          type="button"
-          className="px-2 py-1 border rounded disabled:opacity-40"
-          disabled={page >= totalPages}
-          onClick={() => setPage((p) => p + 1)}>
-          Sau
-        </button>
-      </div>
+      <TablePagination
+        size="sm"
+        page={page}
+        total={data?.total ?? 0}
+        limit={limit}
+        unit="mã"
+        onPageChange={setPage}
+        hideOnSinglePage={false}
+        framed={false}
+      />
     </div>
   );
 }

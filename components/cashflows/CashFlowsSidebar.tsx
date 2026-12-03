@@ -1,658 +1,197 @@
 "use client";
 
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useBranches } from "@/lib/hooks/useBranches";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
 import { useBranchStore } from "@/lib/store/branch";
 import {
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  Check,
-  Calendar,
-} from "lucide-react";
-import { createPortal } from "react-dom";
-import { normalizeRectForFixed } from "@/lib/utils/zoom";
-import { FilterMultiSelect, FilterNumberRange } from "@/components/ui/filters";
+  FilterMultiSelect,
+  FilterNumberRange,
+  FilterSearchableSelect,
+} from "@/components/ui/filters";
+import {
+  TimeRangeFilter,
+  rangeToIso,
+  type TimeRangeState,
+} from "@/components/shared/TimeRangeFilter";
+import type { CashFlowQueryParams } from "@/lib/types/cashflow";
 
+// Bố cục và class theo InvoicesSidebar. Tìm người nộp/nhận nằm ở ô tìm của bảng.
 interface CashFlowsSidebarProps {
-  filters: any;
-  onFiltersChange: (filters: any) => void;
+  filters?: CashFlowQueryParams;
+  onFiltersChange: (filters: CashFlowQueryParams) => void;
 }
+
+type PaymentBankAccount = {
+  id: number;
+  bankCode?: string | null;
+  bankName?: string | null;
+  accountNumber?: string | null;
+};
+
+const TYPE_OPTIONS = [
+  { value: "receipt", label: "Phiếu thu" },
+  { value: "payment", label: "Phiếu chi" },
+];
+
+const STATUS_OPTIONS = [
+  { value: "0", label: "Đã thanh toán" },
+  { value: "2", label: "Đã hủy" },
+];
 
 const METHOD_OPTIONS = [
   { value: "cash", label: "Tiền mặt" },
   { value: "transfer", label: "Chuyển khoản" },
 ];
 
-const PRESET_GROUPS = [
-  {
-    label: "Tất cả",
-    items: [{ value: "all_time", label: "Toàn bộ" }],
-  },
-  {
-    label: "Nhanh",
-    items: [
-      { value: "today", label: "Hôm nay" },
-      { value: "yesterday", label: "Hôm qua" },
-    ],
-  },
-  {
-    label: "Tuần",
-    items: [
-      { value: "this_week", label: "Tuần này" },
-      { value: "last_week", label: "Tuần trước" },
-      { value: "last_7_days", label: "7 ngày qua" },
-    ],
-  },
-  {
-    label: "Tháng",
-    items: [
-      { value: "this_month", label: "Tháng này" },
-      { value: "last_month", label: "Tháng trước" },
-      { value: "last_30_days", label: "30 ngày qua" },
-    ],
-  },
-  {
-    label: "Quý / Năm",
-    items: [
-      { value: "this_quarter", label: "Quý này" },
-      { value: "last_quarter", label: "Quý trước" },
-      { value: "this_year", label: "Năm nay" },
-      { value: "last_year", label: "Năm trước" },
-    ],
-  },
-];
-
-const MONTH_NAMES = [
-  "Tháng 1",
-  "Tháng 2",
-  "Tháng 3",
-  "Tháng 4",
-  "Tháng 5",
-  "Tháng 6",
-  "Tháng 7",
-  "Tháng 8",
-  "Tháng 9",
-  "Tháng 10",
-  "Tháng 11",
-  "Tháng 12",
-];
-const DAY_NAMES = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
-
-const endOfDay = (d: Date) =>
-  new Date(d.getFullYear(), d.getMonth(), d.getDate(), 23, 59, 59, 999);
-
-const getDateRangeFromPreset = (preset: string) => {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  switch (preset) {
-    case "today":
-      return { from: today, to: now };
-    case "yesterday": {
-      const y = new Date(today.getTime() - 86400000);
-      return { from: y, to: new Date(y.getTime() + 86400000 - 1) };
-    }
-    case "this_week": {
-      const s = new Date(today);
-      s.setDate(today.getDate() - ((today.getDay() + 6) % 7));
-      return { from: s, to: now };
-    }
-    case "last_week": {
-      const e = new Date(today);
-      e.setDate(today.getDate() - ((today.getDay() + 6) % 7) - 1);
-      const s = new Date(e);
-      s.setDate(e.getDate() - 6);
-      return { from: s, to: endOfDay(e) };
-    }
-    case "last_7_days":
-      return { from: new Date(today.getTime() - 7 * 86400000), to: now };
-    case "this_month":
-      return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: now };
-    case "last_month":
-      return {
-        from: new Date(now.getFullYear(), now.getMonth() - 1, 1),
-        to: new Date(now.getFullYear(), now.getMonth(), 0, 23, 59, 59),
-      };
-    case "last_30_days":
-      return { from: new Date(today.getTime() - 30 * 86400000), to: now };
-    case "this_quarter": {
-      const q = Math.floor(now.getMonth() / 3);
-      return { from: new Date(now.getFullYear(), q * 3, 1), to: now };
-    }
-    case "last_quarter": {
-      const q = Math.floor(now.getMonth() / 3);
-      const s =
-        q === 0
-          ? new Date(now.getFullYear() - 1, 9, 1)
-          : new Date(now.getFullYear(), (q - 1) * 3, 1);
-      const e =
-        q === 0
-          ? new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59)
-          : new Date(now.getFullYear(), q * 3, 0, 23, 59, 59);
-      return { from: s, to: e };
-    }
-    case "this_year":
-      return { from: new Date(now.getFullYear(), 0, 1), to: now };
-    case "last_year":
-      return {
-        from: new Date(now.getFullYear() - 1, 0, 1),
-        to: new Date(now.getFullYear() - 1, 11, 31, 23, 59, 59),
-      };
-    default:
-      return { from: new Date(now.getFullYear(), now.getMonth(), 1), to: now };
-  }
+const DEFAULT_TIME_RANGE: TimeRangeState = {
+  dateMode: "preset",
+  selectedPreset: "all_time",
+  fromDate: "",
+  toDate: "",
 };
 
-const PRESET_LABEL: Record<string, string> = {
-  all_time: "Toàn bộ",
-  today: "Hôm nay",
-  yesterday: "Hôm qua",
-  this_week: "Tuần này",
-  last_week: "Tuần trước",
-  last_7_days: "7 ngày qua",
-  this_month: "Tháng này",
-  last_month: "Tháng trước",
-  last_30_days: "30 ngày qua",
-  this_quarter: "Quý này",
-  last_quarter: "Quý trước",
-  this_year: "Năm nay",
-  last_year: "Năm trước",
-};
-
-// ─── SimpleDropdown (copy từ InvoicesSidebar) ────────────────────────────────
-function SimpleDropdown({
-  options,
-  value,
-  placeholder,
-  onChange,
-}: {
-  options: { value: string; label: string }[];
-  value: string;
-  placeholder: string;
-  onChange: (v: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const h = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, []);
-
-  const selected = options.find((o) => o.value === value);
-
-  return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen(!open)}
-        className="dt-input dt-input-sm !rounded-lg w-full flex items-center justify-between text-left">
-        <span
-          style={{
-            color: selected ? "var(--dt-text)" : "var(--dt-text-muted)",
-          }}>
-          {selected?.label || placeholder}
-        </span>
-        <ChevronDown
-          className="w-3.5 h-3.5"
-          style={{ color: "var(--dt-text-muted)" }}
-        />
-      </button>
-      {open && (
-        <div
-          className="absolute z-30 mt-1 w-full bg-white border rounded-xl shadow-lg max-h-48 overflow-y-auto"
-          style={{ borderColor: "var(--dt-border)" }}>
-          <button
-            onClick={() => {
-              onChange("");
-              setOpen(false);
-            }}
-            className="dt-menu-item w-full text-left px-3 py-1.5 text-sm"
-            style={{ color: "var(--dt-text-muted)" }}>
-            {placeholder}
-          </button>
-          {options.map((o) => (
-            <button
-              key={o.value}
-              onClick={() => {
-                onChange(o.value);
-                setOpen(false);
-              }}
-              className="dt-menu-item w-full text-left px-3 py-1.5 text-sm flex items-center justify-between"
-              style={
-                value === o.value
-                  ? {
-                      color: "var(--dt-primary)",
-                      background: "var(--dt-cyan-bg)",
-                    }
-                  : { color: "var(--dt-text-secondary)" }
-              }>
-              {o.label}
-              {value === o.value && <Check className="w-3.5 h-3.5" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ─── PresetPanel (copy từ InvoicesSidebar) ───────────────────────────────────
-function PresetPanel({
-  groups,
-  selected,
-  onSelect,
-  onClose,
-  anchorRect,
-  triggerRef,
-}: {
-  groups: { label: string; items: { value: string; label: string }[] }[];
-  selected: string;
-  onSelect: (v: string) => void;
-  onClose: () => void;
-  anchorRect: DOMRect | null;
-  triggerRef: React.RefObject<HTMLDivElement | null>;
-}) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const h = (e: MouseEvent) => {
-      if (
-        panelRef.current &&
-        !panelRef.current.contains(e.target as Node) &&
-        triggerRef.current &&
-        !triggerRef.current.contains(e.target as Node)
-      )
-        onClose();
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [onClose, triggerRef]);
-
-  if (!anchorRect) return null;
-
-  const r = normalizeRectForFixed(anchorRect);
-  // Panel mở qua portal ra ngoài .dt-dash: dùng class Tailwind (biến toàn cục)
-  // như sidebar Hóa đơn, không dùng biến --dt-* chỉ có trong .dt-dash.
-  return createPortal(
-    <div
-      ref={panelRef}
-      style={{
-        position: "fixed",
-        top: r.bottom + 4,
-        left: r.left,
-        width: r.width,
-        zIndex: 50,
-      }}
-      className="bg-white border border-gray-200 rounded-xl shadow-lg p-2 space-y-2">
-      {groups.map((g) => (
-        <div key={g.label}>
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-gray-400 px-1 mb-1">
-            {g.label}
-          </div>
-          <div className="flex flex-wrap gap-1">
-            {g.items.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => {
-                  onSelect(opt.value);
-                  onClose();
-                }}
-                className={`px-2 py-0.5 text-xs rounded-full border transition-colors ${
-                  selected === opt.value
-                    ? "bg-brand text-white border-brand font-semibold"
-                    : "border-gray-200 text-gray-700 hover:border-brand hover:bg-brand-soft"
-                }`}>
-                {opt.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>,
-    document.body
-  );
-}
-
-// ─── MiniCalendar (copy từ InvoicesSidebar) ──────────────────────────────────
-function MiniCalendar({
-  value,
-  onChange,
-  onClose,
-  minDate,
-}: {
-  value: string;
-  onChange: (d: string) => void;
-  onClose: () => void;
-  minDate?: string;
-}) {
-  const todayObj = new Date();
-  const init = value ? new Date(value + "T00:00:00") : todayObj;
-  const [vy, setVy] = useState(init.getFullYear());
-  const [vm, setVm] = useState(init.getMonth());
-
-  const daysInMonth = new Date(vy, vm + 1, 0).getDate();
-  const startOffset = (new Date(vy, vm, 1).getDay() + 6) % 7;
-  const cells: (number | null)[] = [
-    ...Array(startOffset).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, i) => i + 1),
-  ];
-  while (cells.length % 7 !== 0) cells.push(null);
-  const fmt = (d: number) =>
-    `${vy}-${String(vm + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-  const prev = () =>
-    vm === 0 ? (setVm(11), setVy((y) => y - 1)) : setVm((m) => m - 1);
-  const next = () =>
-    vm === 11 ? (setVm(0), setVy((y) => y + 1)) : setVm((m) => m + 1);
-
-  return (
-    <div
-      className="mt-2 bg-white border rounded-xl p-3 shadow-sm select-none"
-      style={{ borderColor: "var(--dt-border)" }}>
-      <div className="flex items-center justify-between mb-2">
-        <button
-          type="button"
-          onClick={prev}
-          className="dt-icon-btn p-1 rounded-lg">
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-        <span
-          className="text-sm font-semibold"
-          style={{ color: "var(--dt-text)" }}>
-          {MONTH_NAMES[vm]} {vy}
-        </span>
-        <button
-          type="button"
-          onClick={next}
-          className="dt-icon-btn p-1 rounded-lg">
-          <ChevronRight className="w-4 h-4" />
-        </button>
-      </div>
-      <div className="grid grid-cols-7 mb-1">
-        {DAY_NAMES.map((d) => (
-          <div
-            key={d}
-            className="text-center text-[10px] font-medium py-0.5"
-            style={{ color: "var(--dt-text-muted)" }}>
-            {d}
-          </div>
-        ))}
-      </div>
-      <div className="grid grid-cols-7 gap-0.5">
-        {cells.map((day, i) => {
-          if (!day) return <div key={i} className="aspect-square" />;
-          const ds = fmt(day);
-          const isSel = value === ds;
-          const isToday =
-            todayObj.getFullYear() === vy &&
-            todayObj.getMonth() === vm &&
-            todayObj.getDate() === day;
-          const isDisabled = !!minDate && ds < minDate;
-          const cellStyle: React.CSSProperties = isSel
-            ? {
-                background: "var(--dt-primary)",
-                color: "#fff",
-                fontWeight: 700,
-              }
-            : isToday
-              ? {
-                  border: "1px solid var(--dt-primary)",
-                  color: "var(--dt-primary)",
-                  fontWeight: 600,
-                }
-              : isDisabled
-                ? { color: "var(--dt-border)", cursor: "not-allowed" }
-                : { color: "var(--dt-text-secondary)", cursor: "pointer" };
-          return (
-            <button
-              key={i}
-              type="button"
-              disabled={isDisabled}
-              onClick={() => {
-                onChange(ds);
-                onClose();
-              }}
-              className="dt-cal-cell aspect-square text-xs rounded-lg flex items-center justify-center transition-colors"
-              data-plain={!isSel && !isToday && !isDisabled}
-              style={cellStyle}>
-              {day}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        className="flex justify-between mt-2 pt-2 border-t"
-        style={{ borderColor: "var(--dt-border)" }}>
-        <button
-          type="button"
-          onClick={() => {
-            onChange("");
-            onClose();
-          }}
-          className="dt-icon-btn text-xs px-2 py-1 rounded">
-          Xóa
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onChange(todayObj.toISOString().split("T")[0]);
-            onClose();
-          }}
-          className="text-xs font-medium px-2 py-1 rounded transition-colors"
-          style={{ color: "var(--dt-primary)" }}>
-          Hôm nay
-        </button>
-      </div>
-    </div>
-  );
-}
-
-export function CashFlowsSidebar({
-  filters,
-  onFiltersChange,
-}: CashFlowsSidebarProps) {
+export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
   const { data: branches } = useBranches();
   const { data: users } = useUsersForFilter();
-  const { data: bankAccounts } = useBankAccountsForPayment();
+  const { data: bankAccountsData } = useBankAccountsForPayment();
   const { selectedBranch } = useBranchStore();
 
   const branchOptions = useMemo(
     () =>
       (branches ?? [])
         .filter((b) => b.isActive)
-        .map((b: any) => ({ value: String(b.id), label: b.name })),
+        .map((b) => ({ value: String(b.id), label: b.name })),
     [branches]
   );
+  const userOptions = useMemo(
+    () => (users ?? []).map((u) => ({ value: String(u.id), label: u.name })),
+    [users]
+  );
+  const bankAccounts: PaymentBankAccount[] = Array.isArray(bankAccountsData)
+    ? bankAccountsData
+    : [];
 
   const [selectedBranchIds, setSelectedBranchIds] = useState<number[]>(
     selectedBranch ? [selectedBranch.id] : []
   );
+  const [timeRange, setTimeRange] =
+    useState<TimeRangeState>(DEFAULT_TIME_RANGE);
   const [selectedType, setSelectedType] = useState("");
-
-  const [branchId, setBranchId] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
   const [selectedMethod, setSelectedMethod] = useState("");
   const [selectedBankAccountIds, setSelectedBankAccountIds] = useState<
     number[]
   >([]);
   const [creatorIds, setCreatorIds] = useState<string[]>([]);
-  const [partnerName, setPartnerName] = useState("");
   // Khoảng số tiền; undefined = chưa nhập (bỏ trống mốc đó).
   const [minAmount, setMinAmount] = useState<number | undefined>();
   const [maxAmount, setMaxAmount] = useState<number | undefined>();
   const amountRangeInvalid =
     minAmount != null && maxAmount != null && minAmount > maxAmount;
 
-  const [dateMode, setDateMode] = useState<"preset" | "custom">("preset");
-  const [selectedPreset, setSelectedPreset] = useState("all_time");
-  const [fromDate, setFromDate] = useState("");
-  const [toDate, setToDate] = useState("");
-
-  const [showPresetPanel, setShowPresetPanel] = useState(false);
-  const [panelAnchorRect, setPanelAnchorRect] = useState<DOMRect | null>(null);
-  const [openCal, setOpenCal] = useState<"from" | "to" | null>(null);
-  const presetRowRef = useRef<HTMLDivElement>(null);
-  const customDateRef = useRef<HTMLDivElement>(null);
-
   const activeFilterCount = useMemo(() => {
     let n = 0;
     if (selectedBranchIds.length > 0) n++;
+    if (
+      timeRange.selectedPreset !== "all_time" ||
+      timeRange.dateMode === "custom"
+    )
+      n++;
     if (selectedType) n++;
     if (selectedStatus) n++;
     if (selectedMethod) n++;
     if (selectedBankAccountIds.length > 0) n++;
     if (creatorIds.length > 0) n++;
-    if (partnerName) n++;
     if (minAmount != null || maxAmount != null) n++;
-    if (selectedPreset !== "all_time" || dateMode === "custom") n++;
     return n;
   }, [
     selectedBranchIds,
+    timeRange,
     selectedType,
     selectedStatus,
     selectedMethod,
     selectedBankAccountIds,
     creatorIds,
-    partnerName,
     minAmount,
     maxAmount,
-    selectedPreset,
-    dateMode,
   ]);
 
-  useEffect(() => {
-    if (!openCal) return;
-    const h = (e: MouseEvent) => {
-      if (
-        customDateRef.current &&
-        !customDateRef.current.contains(e.target as Node)
-      )
-        setOpenCal(null);
-    };
-    document.addEventListener("mousedown", h);
-    return () => document.removeEventListener("mousedown", h);
-  }, [openCal]);
-
   // Sync với chi nhánh đang chọn ở DashboardHeader: khi đổi chi nhánh, tick lại
-  // chi nhánh đó. Bỏ qua lần mount đầu (đã init theo selectedBranch). Chỉ ghi đè
-  // khi đang ở chế độ "bám theo header" (đúng 1 chi nhánh); nếu user đang lọc
-  // nhiều chi nhánh (>=2) hoặc "Tất cả chi nhánh" (rỗng) thì giữ nguyên.
-  const isFirstRenderRef = useRef(true);
-  const lastSyncedBranchIdRef = useRef<number | null>(
-    selectedBranch?.id ?? null
-  );
-  useEffect(() => {
-    const currentBranchId = selectedBranch?.id ?? null;
-    if (isFirstRenderRef.current) {
-      isFirstRenderRef.current = false;
-      lastSyncedBranchIdRef.current = currentBranchId;
-      return;
-    }
-    if (currentBranchId !== lastSyncedBranchIdRef.current) {
-      lastSyncedBranchIdRef.current = currentBranchId;
-      setSelectedBranchIds((prev) =>
-        prev.length === 1 ? (currentBranchId ? [currentBranchId] : []) : prev
-      );
-    }
-  }, [selectedBranch?.id]);
+  // chi nhánh đó (lần đầu đã init theo selectedBranch). Chỉ ghi đè khi đang ở
+  // chế độ "bám theo header" (đúng 1 chi nhánh); nếu user đang lọc nhiều chi
+  // nhánh (>=2) hoặc "Tất cả chi nhánh" (rỗng) thì giữ nguyên. Cập nhật ngay
+  // lúc render khi chi nhánh header đổi (thay cho setState trong effect).
+  const headerBranchId = selectedBranch?.id ?? null;
+  const [syncedBranchId, setSyncedBranchId] = useState(headerBranchId);
+  if (headerBranchId !== syncedBranchId) {
+    setSyncedBranchId(headerBranchId);
+    setSelectedBranchIds((prev) =>
+      prev.length === 1 ? (headerBranchId ? [headerBranchId] : []) : prev
+    );
+  }
 
   // Debounce 300ms
   useEffect(() => {
     const timer = setTimeout(() => {
-      const f: any = {};
-      // Luôn gửi, kể cả rỗng: [] nghĩa là "Tất cả chi nhánh", khác với chưa có
-      // (sidebar chưa báo bộ lọc) thì bảng tạm lọc theo chi nhánh ở header.
-      f.branchIds = selectedBranchIds;
-
+      const f: CashFlowQueryParams = {
+        // Luôn gửi, kể cả rỗng: [] nghĩa là "Tất cả chi nhánh", khác với chưa
+        // có (sidebar chưa báo bộ lọc) thì bảng tạm lọc theo chi nhánh ở header.
+        branchIds: selectedBranchIds,
+      };
       if (selectedType === "receipt") f.isReceipt = true;
       else if (selectedType === "payment") f.isReceipt = false;
-
       if (selectedStatus) f.status = parseInt(selectedStatus);
-
       if (selectedMethod) f.method = [selectedMethod];
       if (selectedMethod === "transfer" && selectedBankAccountIds.length > 0)
         f.accountIds = selectedBankAccountIds;
       if (creatorIds.length > 0) f.userIds = creatorIds.map(Number);
-      if (partnerName) f.partnerName = partnerName;
       if (minAmount != null) f.minAmount = minAmount;
       if (maxAmount != null) f.maxAmount = maxAmount;
-
-      if (selectedPreset !== "all_time" || dateMode === "custom") {
-        const range =
-          dateMode === "preset"
-            ? getDateRangeFromPreset(selectedPreset)
-            : fromDate && toDate
-              ? {
-                  from: new Date(fromDate + "T00:00:00"),
-                  to: new Date(toDate + "T23:59:59.999"),
-                }
-              : getDateRangeFromPreset("this_month");
-        f.startDate = range.from.toISOString();
-        f.endDate = range.to.toISOString();
+      const timeIso = rangeToIso(timeRange);
+      if (timeIso) {
+        f.startDate = timeIso.from;
+        f.endDate = timeIso.to;
       }
-
       onFiltersChange(f);
     }, 300);
     return () => clearTimeout(timer);
   }, [
-    branchId,
+    onFiltersChange,
     selectedBranchIds,
+    timeRange,
     selectedType,
     selectedStatus,
     selectedMethod,
     selectedBankAccountIds,
     creatorIds,
-    partnerName,
     minAmount,
     maxAmount,
-    dateMode,
-    selectedPreset,
-    fromDate,
-    toDate,
   ]);
 
   const clearAll = () => {
     setSelectedBranchIds(selectedBranch ? [selectedBranch.id] : []);
+    setTimeRange(DEFAULT_TIME_RANGE);
     setSelectedType("");
     setSelectedStatus("");
     setSelectedMethod("");
     setSelectedBankAccountIds([]);
     setCreatorIds([]);
-    setPartnerName("");
     setMinAmount(undefined);
     setMaxAmount(undefined);
-    setDateMode("preset");
-    setSelectedPreset("all_time");
-    setFromDate("");
-    setToDate("");
     onFiltersChange({});
   };
 
   return (
-    <aside className="dt-panel !rounded-xl w-64 m-4 custom-sidebar-scroll flex flex-col">
+    <aside className="w-64 border m-4 rounded-xl custom-sidebar-scroll bg-white shadow-xl flex flex-col">
       {/* Header */}
-      <div
-        className="flex items-center justify-between px-4 py-2 border-b sticky top-0 bg-white z-10 rounded-t-xl"
-        style={{ borderColor: "var(--dt-border)" }}>
-        <div className="flex items-center gap-2">
-          <h2
-            className="text-base font-semibold"
-            style={{ color: "var(--dt-text)" }}>
-            Bộ lọc
-          </h2>
-        </div>
+      <div className="flex items-center justify-between px-4 py-2 border-b sticky top-0 bg-white z-10 rounded-t-xl">
+        <h2 className="text-base font-semibold text-gray-800">Bộ lọc</h2>
         {activeFilterCount > 0 && (
           <button
             onClick={clearAll}
-            className="text-sm font-medium"
-            style={{ color: "var(--dt-primary)" }}>
+            className="text-sm text-brand hover:text-brand-dark font-medium">
             Xóa tất cả
           </button>
         )}
@@ -660,221 +199,64 @@ export function CashFlowsSidebar({
 
       <div className="p-4 space-y-3">
         {/* ── Thời gian ── */}
+        <TimeRangeFilter
+          label="Thời gian"
+          value={timeRange}
+          onChange={setTimeRange}
+        />
+
+        <div className="border-t border-gray-100" />
+
+        {/* ── Chi nhánh ── */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <label
-              className="text-sm font-medium"
-              style={{ color: "var(--dt-text-secondary)" }}>
-              Thời gian
-            </label>
-          </div>
-
-          <div className="space-y-1.5">
-            {/* Row: Preset (radio) */}
-            <div
-              ref={presetRowRef}
-              onClick={() => {
-                setDateMode("preset");
-                setOpenCal(null);
-                if (showPresetPanel) {
-                  setShowPresetPanel(false);
-                } else {
-                  setPanelAnchorRect(
-                    presetRowRef.current?.getBoundingClientRect() ?? null
-                  );
-                  setShowPresetPanel(true);
-                }
-              }}
-              className="dt-radio-row flex items-center gap-2.5 px-2 py-1 rounded-lg border cursor-pointer select-none"
-              data-on={dateMode === "preset"}>
-              <div
-                className="w-3 h-3 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors"
-                style={{
-                  borderColor:
-                    dateMode === "preset"
-                      ? "var(--dt-primary)"
-                      : "var(--dt-border)",
-                }}>
-                {dateMode === "preset" && (
-                  <div
-                    className="w-1 h-1 rounded-full"
-                    style={{ background: "var(--dt-primary)" }}
-                  />
-                )}
-              </div>
-              <span
-                className="text-sm flex-1 font-medium"
-                style={{ color: "var(--dt-text-secondary)" }}>
-                {PRESET_LABEL[selectedPreset] ?? "Chọn thời gian"}
-              </span>
-              <ChevronRight
-                className="w-4 h-4 transition-colors flex-shrink-0"
-                style={{
-                  color: showPresetPanel
-                    ? "var(--dt-primary)"
-                    : "var(--dt-text-muted)",
-                }}
-              />
-            </div>
-
-            {/* Row: Tùy chỉnh (radio) */}
-            <div
-              onClick={() => {
-                setDateMode("custom");
-                setShowPresetPanel(false);
-              }}
-              className="dt-radio-row flex items-center gap-2.5 px-2 py-1 rounded-lg border cursor-pointer"
-              data-on={dateMode === "custom"}>
-              <div
-                className="w-3 h-3 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors"
-                style={{
-                  borderColor:
-                    dateMode === "custom"
-                      ? "var(--dt-primary)"
-                      : "var(--dt-border)",
-                }}>
-                {dateMode === "custom" && (
-                  <div
-                    className="w-1 h-1 rounded-full"
-                    style={{ background: "var(--dt-primary)" }}
-                  />
-                )}
-              </div>
-              <span
-                className="text-sm flex-1"
-                style={{ color: "var(--dt-text-secondary)" }}>
-                Tùy chỉnh
-              </span>
-              <Calendar
-                className="w-4 h-4 flex-shrink-0"
-                style={{ color: "var(--dt-text-muted)" }}
-              />
-            </div>
-
-            {/* Custom date fields — BÊN NGOÀI div "Tùy chỉnh" */}
-            {dateMode === "custom" && (
-              <div ref={customDateRef} className="space-y-2 pt-1">
-                {(["from", "to"] as const).map((field) => {
-                  const isFrom = field === "from";
-                  const val = isFrom ? fromDate : toDate;
-                  const label = isFrom ? "Từ ngày" : "Đến ngày";
-                  const setVal = isFrom ? setFromDate : setToDate;
-                  const isOpen = openCal === field;
-                  return (
-                    <div key={field}>
-                      <span
-                        className="text-xs mb-1 block"
-                        style={{ color: "var(--dt-text-muted)" }}>
-                        {label}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setOpenCal(isOpen ? null : field)}
-                        className="dt-input dt-input-sm !rounded-lg w-full flex items-center justify-between"
-                        style={{
-                          ...(val
-                            ? { background: "var(--dt-cyan-bg)" }
-                            : { color: "var(--dt-text-muted)" }),
-                          ...(isOpen
-                            ? {
-                                borderColor: "var(--dt-primary)",
-                                boxShadow: "0 0 0 3px rgba(0,183,204,.1)",
-                              }
-                            : {}),
-                        }}>
-                        <span
-                          style={{
-                            color: val
-                              ? "var(--dt-text)"
-                              : "var(--dt-text-muted)",
-                          }}>
-                          {val
-                            ? new Date(val + "T00:00:00").toLocaleDateString(
-                                "vi-VN",
-                                {
-                                  day: "2-digit",
-                                  month: "2-digit",
-                                  year: "numeric",
-                                }
-                              )
-                            : "Chọn ngày"}
-                        </span>
-                        <Calendar
-                          className="w-4 h-4 flex-shrink-0"
-                          style={{ color: "var(--dt-text-muted)" }}
-                        />
-                      </button>
-                      {isOpen && (
-                        <MiniCalendar
-                          value={val}
-                          onChange={setVal}
-                          onClose={() => setOpenCal(null)}
-                          minDate={
-                            field === "to" ? fromDate || undefined : undefined
-                          }
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-
-            {/* PresetPanel portal */}
-            {showPresetPanel && (
-              <PresetPanel
-                groups={PRESET_GROUPS}
-                selected={selectedPreset}
-                onSelect={setSelectedPreset}
-                onClose={() => setShowPresetPanel(false)}
-                anchorRect={panelAnchorRect}
-                triggerRef={presetRowRef}
-              />
-            )}
-          </div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Chi nhánh
+          </label>
+          <FilterMultiSelect
+            options={branchOptions}
+            values={selectedBranchIds.map(String)}
+            onChange={(vals) => setSelectedBranchIds(vals.map(Number))}
+            placeholder="Tất cả chi nhánh"
+            searchPlaceholder="Tìm chi nhánh..."
+            multiLabel={(n) => `${n} chi nhánh`}
+          />
         </div>
 
-        {/* ── Loại phiếu — Dropdown ── */}
+        <div className="border-t border-gray-100" />
+
+        {/* ── Loại phiếu ── */}
         <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
             Loại phiếu
           </label>
-          <SimpleDropdown
-            options={[
-              { value: "receipt", label: "Phiếu thu" },
-              { value: "payment", label: "Phiếu chi" },
-            ]}
+          <FilterSearchableSelect
+            options={TYPE_OPTIONS}
             value={selectedType}
-            placeholder="Tất cả"
             onChange={setSelectedType}
+            placeholder="Tất cả"
+            searchable={false}
           />
         </div>
 
-        {/* ── Trạng thái — Dropdown ── */}
+        {/* ── Trạng thái ── */}
         <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
             Trạng thái
           </label>
-          <SimpleDropdown
-            options={[
-              { value: "0", label: "Đã thanh toán" },
-              { value: "2", label: "Đã hủy" },
-            ]}
+          <FilterSearchableSelect
+            options={STATUS_OPTIONS}
             value={selectedStatus}
-            placeholder="Tất cả"
             onChange={setSelectedStatus}
+            placeholder="Tất cả"
+            searchable={false}
           />
         </div>
+
+        <div className="border-t border-gray-100" />
 
         {/* ── Số tiền: từ – đến (bỏ trống 1 ô = không giới hạn phía đó) ── */}
         <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
             Số tiền
           </label>
           {/* debounceMs 0: sidebar đã debounce 300ms cho mọi bộ lọc. */}
@@ -896,72 +278,57 @@ export function CashFlowsSidebar({
           )}
         </div>
 
+        <div className="border-t border-gray-100" />
+
         {/* ── Phương thức ── */}
         <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
             Phương thức
           </label>
-          <SimpleDropdown
+          <FilterSearchableSelect
             options={METHOD_OPTIONS}
             value={selectedMethod}
-            placeholder="Tất cả"
             onChange={(v) => {
               setSelectedMethod(v);
               setSelectedBankAccountIds([]);
             }}
+            placeholder="Tất cả"
+            searchable={false}
           />
 
           {/* Tài khoản ngân hàng — chỉ hiện khi chọn Chuyển khoản */}
           {selectedMethod === "transfer" && (
-            <div
-              className="mt-2 border rounded-xl overflow-hidden"
-              style={{ borderColor: "var(--dt-border)" }}>
-              {/* Chọn tất cả */}
-              <label
-                className="flex items-center gap-2.5 px-3 py-2 border-b cursor-pointer select-none"
-                style={{
-                  background: "var(--dt-bg-subtle, #f9fafb)",
-                  borderColor: "var(--dt-border)",
-                }}>
+            <div className="mt-2 border border-gray-200 rounded-lg overflow-hidden">
+              <label className="flex items-center gap-2.5 px-3 py-2 bg-gray-50 border-b border-gray-100 cursor-pointer hover:bg-gray-100 transition-colors select-none">
                 <input
                   type="checkbox"
                   checked={
-                    Array.isArray(bankAccounts) &&
                     bankAccounts.length > 0 &&
                     selectedBankAccountIds.length === bankAccounts.length
                   }
-                  onChange={(e) => {
-                    if (!Array.isArray(bankAccounts)) return;
+                  onChange={(e) =>
                     setSelectedBankAccountIds(
-                      e.target.checked ? bankAccounts.map((a: any) => a.id) : []
-                    );
-                  }}
-                  className="w-3.5 h-3.5 flex-shrink-0 cursor-pointer"
-                  style={{ accentColor: "var(--dt-primary)" }}
+                      e.target.checked ? bankAccounts.map((a) => a.id) : []
+                    )
+                  }
+                  className="w-3.5 h-3.5 rounded accent-brand cursor-pointer flex-shrink-0"
                 />
-                <span
-                  className="text-xs font-medium"
-                  style={{ color: "var(--dt-text-secondary)" }}>
+                <span className="text-xs font-medium text-gray-600">
                   Tất cả tài khoản
                 </span>
               </label>
-
-              {/* Danh sách tài khoản */}
               <div className="max-h-40 overflow-y-auto">
-                {!Array.isArray(bankAccounts) || bankAccounts.length === 0 ? (
-                  <div
-                    className="px-3 py-3 text-xs text-center"
-                    style={{ color: "var(--dt-text-muted)" }}>
+                {bankAccounts.length === 0 ? (
+                  <div className="px-3 py-2 text-xs text-gray-400">
                     Không có tài khoản
                   </div>
                 ) : (
-                  bankAccounts.map((acc: any) => (
+                  bankAccounts.map((acc, idx) => (
                     <label
                       key={acc.id}
-                      className="flex items-center gap-2.5 px-3 py-2 border-t cursor-pointer select-none"
-                      style={{ borderColor: "var(--dt-border)" }}>
+                      className={`flex items-center gap-2.5 px-3 py-2 cursor-pointer hover:bg-gray-50 transition-colors select-none ${
+                        idx > 0 ? "border-t border-gray-50" : ""
+                      }`}>
                       <input
                         type="checkbox"
                         checked={selectedBankAccountIds.includes(acc.id)}
@@ -972,19 +339,14 @@ export function CashFlowsSidebar({
                               : prev.filter((id) => id !== acc.id)
                           )
                         }
-                        className="w-3.5 h-3.5 flex-shrink-0 cursor-pointer"
-                        style={{ accentColor: "var(--dt-primary)" }}
+                        className="w-3.5 h-3.5 rounded accent-brand cursor-pointer flex-shrink-0"
                       />
-                      <div className="min-w-0">
-                        <div
-                          className="text-xs font-medium truncate"
-                          style={{ color: "var(--dt-text-secondary)" }}>
-                          {acc.bankCode} · {acc.accountNumber}
+                      <div className="min-w-0 flex-1">
+                        <div className="text-xs font-medium text-gray-800 truncate">
+                          {acc.bankCode || acc.bankName}
                         </div>
-                        <div
-                          className="text-[10px] truncate"
-                          style={{ color: "var(--dt-text-muted)" }}>
-                          {acc.accountHolder}
+                        <div className="text-[11px] text-gray-400 truncate">
+                          {acc.accountNumber}
                         </div>
                       </div>
                     </label>
@@ -995,57 +357,19 @@ export function CashFlowsSidebar({
           )}
         </div>
 
-        {/* ── Chi nhánh ── */}
-        <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
-            Chi nhánh
-          </label>
-          <FilterMultiSelect
-            options={branchOptions}
-            values={selectedBranchIds.map(String)}
-            onChange={(vals) => setSelectedBranchIds(vals.map(Number))}
-            placeholder="Tất cả chi nhánh"
-            searchPlaceholder="Tìm chi nhánh..."
-            multiLabel={(n) => `${n} chi nhánh`}
-          />
-        </div>
+        <div className="border-t border-gray-100" />
 
         {/* ── Người tạo ── */}
         <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
             Người tạo
           </label>
           <FilterMultiSelect
-            options={
-              users?.map((u: any) => ({
-                value: String(u.id),
-                label: u.name,
-              })) ?? []
-            }
+            options={userOptions}
             values={creatorIds}
             placeholder="Tất cả"
             searchPlaceholder="Tìm theo tên người tạo..."
             onChange={setCreatorIds}
-          />
-        </div>
-
-        {/* ── Người nộp/nhận ── */}
-        <div>
-          <label
-            className="block text-sm font-medium mb-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
-            Người nộp/nhận
-          </label>
-          <input
-            type="text"
-            value={partnerName}
-            onChange={(e) => setPartnerName(e.target.value)}
-            placeholder="Tìm theo tên..."
-            className="dt-input dt-input-sm !rounded-lg w-full"
           />
         </div>
       </div>

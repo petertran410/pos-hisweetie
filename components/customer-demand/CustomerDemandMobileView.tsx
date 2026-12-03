@@ -3,8 +3,6 @@
 import { useState } from "react";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   CloudDownload,
   FileUp,
   Pencil,
@@ -17,6 +15,7 @@ import type {
   CustomerDemand,
   CustomerDemandFilters,
 } from "@/lib/types/customer-demand";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { CustomerDemandDetail } from "./CustomerDemandDetailRow";
 import { CustomerDemandSidebar } from "./CustomerDemandSidebar";
 import { CustomerDemandCustomerSearch } from "./CustomerDemandCustomerSearch";
@@ -77,7 +76,7 @@ export function CustomerDemandMobileView({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const rows = data?.data ?? [];
   const page = filters.page ?? 1;
-  const totalPages = data?.totalPages ?? 1;
+  const limit = filters.limit ?? 15;
 
   const handleEdit = (row: CustomerDemand) => {
     const editableMonths = row.months.filter(
@@ -322,35 +321,15 @@ export function CustomerDemandMobileView({
       )}
 
       {viewMode === "vouchers" && (
-      <div className="flex shrink-0 items-center justify-between border-t bg-white px-3 py-2">
-        <button
-          type="button"
-          disabled={page <= 1}
-          onClick={() =>
-            onFiltersChange({ ...filters, page: Math.max(1, page - 1) })
-          }
-          className="rounded-lg border p-1.5 disabled:opacity-40"
-          aria-label="Trang trước">
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-        <span className="font-mono text-xs text-gray-500">
-          {page}/{totalPages}
-        </span>
-        <button
-          type="button"
-          disabled={page >= totalPages}
-          onClick={() =>
-            onFiltersChange({
-              ...filters,
-              page: Math.min(totalPages, page + 1),
-            })
-          }
-          className="rounded-lg border p-1.5 disabled:opacity-40"
-          aria-label="Trang sau">
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      </div>
-
+        <TablePagination
+          page={page}
+          total={data?.total ?? 0}
+          limit={limit}
+          totalPages={data?.totalPages}
+          unit="phiếu"
+          onPageChange={(next) => onFiltersChange({ ...filters, page: next })}
+          hideOnSinglePage
+        />
       )}
 
       {filtersOpen && (

@@ -44,6 +44,7 @@ export const transferPlanningApi = {
         : undefined,
       alertFilter:
         filters.alertFilter !== "ALL" ? filters.alertFilter : undefined,
+      availabilityFilter: filters.availabilityFilter || undefined,
       page: filters.page || 1,
       limit: filters.limit || 25,
       sortBy: filters.sortBy || "suggestedQuantity",

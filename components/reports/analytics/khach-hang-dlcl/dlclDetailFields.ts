@@ -14,7 +14,9 @@ export type DetailField =
   | "amount"
   | "free"
   | "parentName"
-  | "representative";
+  | "representative"
+  /** Giảm giá hóa đơn chia về dòng theo tiền hàng. */
+  | "invoiceDiscount";
 
 export const DETAIL_FIELD_INDEX: Record<DetailField, number> = {
   date: 0,
@@ -30,6 +32,7 @@ export const DETAIL_FIELD_INDEX: Record<DetailField, number> = {
   free: 10,
   parentName: 11,
   representative: 12,
+  invoiceDiscount: 13,
 };
 
 export const DETAIL_LABEL: Record<DetailField, string> = {
@@ -46,6 +49,7 @@ export const DETAIL_LABEL: Record<DetailField, string> = {
   free: "Giảm 100% hóa đơn",
   parentName: "Tên khách cha",
   representative: "Người đại diện",
+  invoiceDiscount: "Giảm giá trên hóa đơn",
 };
 
 export const DETAIL_NUMERIC = new Set<DetailField>([
@@ -53,4 +57,5 @@ export const DETAIL_NUMERIC = new Set<DetailField>([
   "price",
   "discount",
   "amount",
+  "invoiceDiscount",
 ]);
