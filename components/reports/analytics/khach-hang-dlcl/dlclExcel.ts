@@ -451,6 +451,8 @@ export function accountSheet(
     format: DlclFormat;
     value: (r: AccountRow) => Value;
     profit?: boolean;
+    /** Cột chung của cả nhóm tài khoản cùng mã gốc → gộp ô. */
+    family?: boolean;
   }[] = [
     { label: "Mã khách", format: "text", value: (r) => r.code },
     { label: "Tên khách", format: "text", value: (r) => r.name },
@@ -466,12 +468,24 @@ export function accountSheet(
     },
     { label: "Tổng tiền hàng", format: "int", value: (r) => r.amount },
     {
+      label: "Tổng tiền hàng chung",
+      format: "int",
+      value: (r) => r.familyAmount,
+      family: true,
+    },
+    {
       label: "Giảm giá trên hóa đơn",
       format: "int",
       value: (r) => r.invoiceDiscount,
     },
     { label: "Tiền hàng trả", format: "int", value: (r) => r.returnAmount },
     { label: "Doanh thu thuần", format: "int", value: (r) => r.netRevenue },
+    {
+      label: "Doanh thu thuần chung",
+      format: "int",
+      value: (r) => r.familyNetRevenue,
+      family: true,
+    },
     { label: "Giá vốn", format: "int", value: (r) => r.cost, profit: true },
     { label: "Lợi nhuận", format: "int", value: (r) => r.profit, profit: true },
     {
@@ -481,17 +495,23 @@ export function accountSheet(
       profit: true,
     },
     { label: "Công nợ riêng", format: "int", value: (r) => r.debt },
-    { label: "Công nợ chung", format: "int", value: (r) => r.familyDebt },
+    {
+      label: "Công nợ chung",
+      format: "int",
+      value: (r) => r.familyDebt,
+      family: true,
+    },
   ];
   const cols = all.filter((c) => withProfit || !c.profit);
-  const familyCol = cols.length - 1;
+  const familyCols = cols.flatMap((c, i) => (c.family ? [i] : []));
   const merges: NonNullable<DlclSheet["merges"]> = [];
   const body: SheetRow[] = rows.map((r, i) => {
     const span = familySpan(rows, i);
-    if (span > 1) merges.push({ row: i, col: familyCol, rows: span });
+    if (span > 1)
+      for (const col of familyCols) merges.push({ row: i, col, rows: span });
     const cells = cols.map((c) => c.value(r));
     // Ô gộp chỉ giữ giá trị ở dòng đầu (dòng sau nằm dưới ô gộp).
-    if (span === 0) cells[familyCol] = null;
+    if (span === 0) for (const col of familyCols) cells[col] = null;
     return { cells };
   });
   const sum = (f: (r: AccountRow) => number) =>
@@ -511,6 +531,8 @@ export function accountSheet(
     margin: null,
     debt: sum((r) => r.debt),
     familyDebt: sum((r) => r.debt),
+    familyNetRevenue: sum((r) => r.netRevenue),
+    familyAmount: sum((r) => r.amount),
   };
   if (total.netRevenue) total.margin = total.profit / total.netRevenue;
   return {

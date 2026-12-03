@@ -146,9 +146,15 @@ export function AccountSection({
       format: (v) => (v as string | null) ?? "",
     },
     num("amount", "Tổng tiền hàng"),
+    num("familyAmount", "Tổng tiền hàng chung", {
+      rowSpan: (_r, i) => familySpan(rows, i),
+    }),
     num("invoiceDiscount", "Giảm giá trên hóa đơn"),
     num("returnAmount", "Tiền hàng trả"),
     num("netRevenue", "Doanh thu thuần"),
+    num("familyNetRevenue", "Doanh thu thuần chung", {
+      rowSpan: (_r, i) => familySpan(rows, i),
+    }),
     ...(withProfit
       ? [
           num("cost", "Giá vốn"),
@@ -185,6 +191,8 @@ export function AccountSection({
         margin: netRevenue ? profit / netRevenue : null,
         debt,
         familyDebt: debt,
+        familyNetRevenue: netRevenue,
+        familyAmount: sum((r) => r.amount),
       }
     : null;
 

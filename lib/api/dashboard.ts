@@ -1,7 +1,7 @@
 import { apiClient } from "@/lib/config/api";
 
 export type RangeKey =
-  "today" | "yesterday" | "week" | "month" | "lastMonth" | "custom";
+  "today" | "yesterday" | "week" | "d30" | "month" | "lastMonth" | "custom";
 export type TopMetric = "rev" | "qty" | "profit";
 export type CategoryDimension = "parent" | "middle" | "child";
 
@@ -40,11 +40,11 @@ export const PERIOD_LABEL: Record<PeriodKey, string> = {
   today: "Hôm nay",
   yesterday: "Hôm qua",
   d7: "7 ngày",
-  d30: "30 ngày",
+  d30: "30 ngày qua",
   thisWeek: "Tuần này",
   thisMonth: "Tháng này",
   lastMonth: "Tháng trước",
-  custom: "Tùy chọn ngày",
+  custom: "Chọn ngày cụ thể",
   all: "Tất cả",
 };
 

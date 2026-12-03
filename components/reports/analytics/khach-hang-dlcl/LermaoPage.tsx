@@ -86,6 +86,7 @@ export function LermaoPage() {
         filters={filters}
         onChange={setFilters}
         options={options}
+        withRep
         hideMetric
         extra={columnPicker}
         keep={["distributorIds"]}

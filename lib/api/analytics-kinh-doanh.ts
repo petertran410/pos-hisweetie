@@ -251,6 +251,10 @@ export interface AccountRow {
   debt: number;
   /** Công nợ chung = cộng mọi tài khoản cùng mã gốc. */
   familyDebt: number;
+  /** Doanh thu thuần chung: cộng mọi tài khoản cùng mã gốc. */
+  familyNetRevenue: number;
+  /** Tổng tiền hàng chung: cộng mọi tài khoản cùng mã gốc. */
+  familyAmount: number;
 }
 
 export interface CustomerSectionData {

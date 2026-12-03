@@ -60,6 +60,7 @@ const RANGES: { key: RangeKey; label: string }[] = [
   { key: "today", label: "Hôm nay" },
   { key: "yesterday", label: "Hôm qua" },
   { key: "week", label: "7 ngày" },
+  { key: "d30", label: "30 ngày qua" },
   { key: "month", label: "Tháng này" },
   { key: "lastMonth", label: "Tháng trước" },
 ];
@@ -68,6 +69,7 @@ const RANGE_LABEL: Record<RangeKey, string> = {
   today: "Theo giờ · hôm nay",
   yesterday: "Theo giờ · hôm qua",
   week: "Theo ngày · 7 ngày qua",
+  d30: "Theo ngày · 30 ngày qua",
   month: "Theo ngày · tháng này",
   lastMonth: "Theo ngày · tháng trước",
   custom: "",

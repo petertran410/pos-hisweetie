@@ -45,6 +45,7 @@ const RANGES: { key: RangeKey; label: string; word: string }[] = [
   { key: "today", label: "Hôm nay", word: "hôm nay" },
   { key: "yesterday", label: "Hôm qua", word: "hôm qua" },
   { key: "week", label: "7 ngày", word: "7 ngày qua" },
+  { key: "d30", label: "30 ngày qua", word: "30 ngày qua" },
   { key: "month", label: "Tháng này", word: "tháng này" },
   { key: "lastMonth", label: "Tháng trước", word: "tháng trước" },
 ];
@@ -53,6 +54,7 @@ const RANGE_SUB: Record<RangeKey, string> = {
   today: "Theo giờ · hôm nay",
   yesterday: "Theo giờ · hôm qua",
   week: "Theo ngày · 7 ngày qua",
+  d30: "Theo ngày · 30 ngày qua",
   month: "Theo ngày · tháng này",
   lastMonth: "Theo ngày · tháng trước",
   custom: "",
@@ -64,6 +66,7 @@ const RANGE_TO_PERIOD: Record<RangeKey, PeriodKey> = {
   today: "today",
   yesterday: "yesterday",
   week: "d7",
+  d30: "d30",
   month: "thisMonth",
   lastMonth: "lastMonth",
   custom: "custom",
@@ -450,7 +453,7 @@ export function DashboardMobileView() {
           data-on={range === "custom"}
           onClick={() => setDateSheet("range")}>
           <Calendar className="w-[14px] h-[14px]" />
-          {range === "custom" ? customLabel(rangeCustom) : "Tùy chọn"}
+          {range === "custom" ? customLabel(rangeCustom) : "Chọn ngày cụ thể"}
         </button>
       </div>
 
@@ -543,7 +546,7 @@ export function DashboardMobileView() {
                     value={branchPeriod}
                     onChange={(e) => {
                       const v = e.target.value as PeriodKey;
-                      // "Tùy chọn ngày" → mở sheet chọn ngày, chỉ áp dụng khi bấm Áp dụng.
+                      // "Chọn ngày cụ thể" → mở sheet chọn ngày, chỉ áp dụng khi bấm Áp dụng.
                       if (v === "custom") setDateSheet("branch");
                       else setBranchPeriod(v);
                     }}>
@@ -555,7 +558,7 @@ export function DashboardMobileView() {
                     <option value="custom">
                       {branchPeriod === "custom"
                         ? customLabel(branchCustom)
-                        : "Tùy chọn ngày…"}
+                        : "Chọn ngày cụ thể…"}
                     </option>
                   </select>
                 </span>
