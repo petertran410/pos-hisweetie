@@ -10,7 +10,7 @@ import type {
   PivotParams,
   PivotResult,
 } from "@/lib/api/analytics-kinh-doanh";
-import { useKdPivot } from "@/lib/hooks/useAnalyticsKinhDoanh";
+import { useKdParentReps, useKdPivot } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { full, pbiGrowthColor, pct } from "./kdFormat";
 
 // Matrix Power BI nhiều cấp: tải từng cấp khi mở nút (+). Cột = tháng / tuần + Tổng.
@@ -67,12 +67,15 @@ interface Props {
   maxHeight?: number;
   /** Tô nền theo độ lớn giá trị (data bar / heatmap của Power BI). */
   heat?: boolean;
+  /** Thêm cột Người đại diện, ghi ở các hàng của chiều này (vd parent_name). */
+  repDim?: PivotDim;
 }
 
 export function KdPivot(props: Props) {
   const { filters } = props;
   const params = pivotParams(props);
   const { data, isLoading, error, isFetching } = useKdPivot(filters, params);
+  const parentReps = useKdParentReps();
 
   if (error)
     return (
@@ -116,6 +119,14 @@ export function KdPivot(props: Props) {
               }}>
               {props.rowLabel}
             </th>
+            {props.repDim && (
+              <th
+                rowSpan={props.measures.length > 1 ? 2 : 1}
+                className="px-2.5 py-2 text-left font-semibold whitespace-nowrap border-b border-l"
+                style={{ borderColor: "var(--dt-border)" }}>
+                Người đại diện
+              </th>
+            )}
             {colLabels.map((l, i) => (
               <th
                 key={colKeys[i]}
@@ -148,7 +159,11 @@ export function KdPivot(props: Props) {
           {data.rows.length === 0 && (
             <tr>
               <td
-                colSpan={1 + colKeys.length * props.measures.length}
+                colSpan={
+                  1 +
+                  (props.repDim ? 1 : 0) +
+                  colKeys.length * props.measures.length
+                }
                 className="p-6 text-center"
                 style={{ color: "var(--dt-text-muted)" }}>
                 Không có dữ liệu
@@ -157,6 +172,7 @@ export function KdPivot(props: Props) {
           )}
           <Rows
             {...props}
+            reps={parentReps}
             data={data}
             path={[]}
             colKeys={colKeys}
@@ -174,6 +190,12 @@ export function KdPivot(props: Props) {
                 }}>
                 Tổng
               </td>
+              {props.repDim && (
+                <td
+                  className="border-t border-l"
+                  style={{ borderColor: "var(--dt-border)" }}
+                />
+              )}
               <Cells
                 cells={data.total}
                 colKeys={colKeys}
@@ -195,6 +217,7 @@ function Rows(
     path: string[];
     colKeys: string[];
     maxVal: number;
+    reps: Record<string, string>;
   },
 ) {
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -234,6 +257,15 @@ function Rows(
                   </span>
                 )}
               </td>
+              {props.repDim && (
+                <td
+                  className="px-2.5 py-1 whitespace-nowrap border-l max-w-[220px] truncate"
+                  style={{ borderColor: "var(--dt-border)" }}>
+                  {props.rows[level] === props.repDim && r.key
+                    ? (props.reps[r.key] ?? "")
+                    : ""}
+                </td>
+              )}
               <Cells
                 cells={r}
                 colKeys={props.colKeys}
@@ -251,7 +283,12 @@ function Rows(
 }
 
 function Children(
-  props: Props & { path: string[]; colKeys: string[]; maxVal: number },
+  props: Props & {
+    path: string[];
+    colKeys: string[];
+    maxVal: number;
+    reps: Record<string, string>;
+  },
 ) {
   const { data, isLoading, error } = useKdPivot(props.filters, {
     rows: props.rows,
@@ -260,7 +297,8 @@ function Children(
     growth: props.growth ?? "none",
     detail: props.detail,
   });
-  const span = 1 + props.colKeys.length * props.measures.length;
+  const span =
+    1 + (props.repDim ? 1 : 0) + props.colKeys.length * props.measures.length;
   if (error || isLoading || !data)
     return (
       <tr>

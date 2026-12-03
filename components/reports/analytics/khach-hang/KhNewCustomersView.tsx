@@ -22,6 +22,7 @@ const STATUS_COLORS: Record<string, string> = {
   "Tái kích hoạt": DT_COLORS.gold,
 };
 import { formatNumber } from "@/lib/utils";
+import { useKdParentReps } from "@/lib/hooks/useAnalyticsKinhDoanh";
 
 type Row = KhNewCustomers["list"][number];
 
@@ -30,6 +31,7 @@ type Row = KhNewCustomers["list"][number];
  * dựng từ các measure khách mới của report: New Customer, revenue_new_customer.
  */
 export function KhNewCustomersView({ data }: { data: KhNewCustomers }) {
+  const parentReps = useKdParentReps();
   const c = data.cards;
   if (!c) return null;
   const vs = data.compareLabel ? `vs ${data.compareLabel}` : undefined;
@@ -115,6 +117,11 @@ export function KhNewCustomersView({ data }: { data: KhNewCustomers }) {
               key: "parentName",
               label: "Tên Khách Cha",
               format: (v) => (v as string | null) ?? BLANK_LABEL,
+            },
+            {
+              key: "representative",
+              label: "Người đại diện",
+              value: (r) => (r.parentName && parentReps[r.parentName]) || "",
             },
             {
               key: "firstDate",

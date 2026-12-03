@@ -24,10 +24,16 @@ export interface KdFilters extends AnalyticsBusinessFilters {
   brands?: string[];
   categories?: string[];
   productCodes?: string[];
+  /** Người đại diện (đại lý ĐLCL Lermao); KD_NO_REP = khách chưa có người đại diện. */
+  representatives?: string[];
   specialGroup?: string;
   /** Ngày mốc thay cho "hôm nay" (BC Định Kì): xem lại tuần / tháng cũ. */
   refDate?: string;
 }
+
+/** Giá trị "(Chưa có người đại diện)" của bộ lọc Người đại diện (khớp backend). */
+export const KD_NO_REP = "__none__";
+export const KD_NO_REP_LABEL = "(Chưa có người đại diện)";
 
 export interface KdOptions {
   productTypes: string[];
@@ -40,6 +46,10 @@ export interface KdOptions {
   customerTypeGroups?: { id: number; name: string }[];
   specialGroups: string[];
   demandCustomers: { code: string; name: string }[];
+  /** Người đại diện (đại lý ĐLCL Lermao) — bộ lọc Người đại diện. */
+  representatives?: string[];
+  /** Khách cha → người đại diện (nhiều người nối dấu phẩy) — cột của các bảng theo khách cha. */
+  parentReps?: Record<string, string>;
 }
 
 export interface DateRange {
@@ -337,6 +347,8 @@ export interface CustomerSectionData {
   customers?: {
     code: string;
     name: string;
+    /** Người đại diện (đại lý ĐLCL Lermao); null = chưa có. */
+    representative?: string | null;
     parentName: string | null;
     group: string;
     province: string | null;
@@ -392,6 +404,8 @@ export interface ChurnData {
   customers: {
     code: string | null;
     name: string | null;
+    /** Người đại diện (đại lý ĐLCL Lermao); null = chưa có. */
+    representative?: string | null;
     lastOrder: string | null;
     churnDays: number | null;
     value: number;

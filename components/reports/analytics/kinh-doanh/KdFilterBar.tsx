@@ -13,7 +13,11 @@ import {
   type AnalyticsMetric,
   type SaleChannel,
 } from "@/lib/api/analytics-reports";
-import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
+import {
+  KD_NO_REP,
+  KD_NO_REP_LABEL,
+  type KdFilters,
+} from "@/lib/api/analytics-kinh-doanh";
 import { useAnalyticsFilterOptions } from "@/lib/hooks/useAnalyticsReports";
 import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { METRIC_OPTIONS } from "../analyticsFormat";
@@ -48,6 +52,8 @@ export type KdFilterKey =
   | "brands"
   | "categories"
   | "products"
+  /** Người đại diện (đại lý ĐLCL Lermao), chọn nhiều. */
+  | "representatives"
   | "channel";
 
 interface Props {
@@ -72,6 +78,12 @@ const XL_COLS: Record<number, string> = {
   6: "xl:grid-cols-6",
 };
 
+const MD_SPAN: Record<number, string> = {
+  1: "md:col-span-1",
+  2: "md:col-span-2",
+  3: "md:col-span-3",
+};
+
 /** Slicer lấy danh sách từ /kinh-doanh/options (các slicer khác dùng filter-options chung). */
 const KD_OPTION_KEYS: KdFilterKey[] = [
   "scope",
@@ -79,6 +91,7 @@ const KD_OPTION_KEYS: KdFilterKey[] = [
   "brands",
   "categories",
   "products",
+  "representatives",
   "customerType",
   "specialGroup",
   "parent",
@@ -125,6 +138,7 @@ export function KdFilterBar({
     !!filters.brands?.length ||
     !!filters.categories?.length ||
     !!filters.productCodes?.length ||
+    !!filters.representatives?.length ||
     !!filters.parentName ||
     !!filters.region ||
     !!filters.specialGroup;
@@ -294,6 +308,23 @@ export function KdFilterBar({
       ),
     },
     {
+      key: "representatives",
+      el: (
+        <FilterMultiSelect
+          options={[
+            ...strOpts(kd?.representatives),
+            { value: KD_NO_REP, label: KD_NO_REP_LABEL },
+          ]}
+          values={filters.representatives ?? []}
+          onChange={(vals) =>
+            set({ representatives: vals.length ? vals : undefined })
+          }
+          placeholder="Người đại diện: Tất cả"
+          multiLabel={(n) => `${n} người đại diện`}
+        />
+      ),
+    },
+    {
       key: "productTypes",
       el: (
         <FilterMultiSelect
@@ -357,6 +388,9 @@ export function KdFilterBar({
   const visible = selects.filter((s) => on(s.key));
   // Có ô dài: lưới vừa khít số ô (ô dài = 2 cột) thay cho lưới 6 cột cố định.
   const spans = visible.reduce((n, s) => n + (s.wide ? 2 : 1), 0);
+  // Màn hình vừa (3 cột): ô dài lấp phần còn lại của hàng cuối.
+  const normal = visible.filter((s) => !s.wide).length;
+  const mdWide = MD_SPAN[3 - (normal % 3)] ?? "md:col-span-3";
   const gridCls = visible.some((s) => s.wide)
     ? `grid-cols-2 md:grid-cols-3 ${XL_COLS[Math.min(spans, 6)] ?? "xl:grid-cols-6"}`
     : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
@@ -481,7 +515,7 @@ export function KdFilterBar({
               key={s.key}
               // Ô dài: trọn hàng ở màn hình vừa, 2 cột khi đủ rộng để cả hàng nằm 1 dòng.
               className={
-                s.wide ? "col-span-2 md:col-span-3 xl:col-span-2" : undefined
+                s.wide ? `col-span-2 ${mdWide} xl:col-span-2` : undefined
               }>
               {s.el}
             </div>
