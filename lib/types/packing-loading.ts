@@ -45,6 +45,10 @@ export interface PackingLoadingInvoice {
   /** Dòng phiếu ký gửi → null (1 phiếu loading gồm được cả hóa đơn lẫn ký gửi) */
   invoiceId: number | null;
   consignmentId?: number | null;
+  /** Số kiện của chứng từ này (phiếu trước 04/12/2026 để trống) */
+  numberOfPackages?: number | null;
+  /** Chứng từ đã có báo đơn giao hàng → không sửa số kiện (chi tiết phiếu) */
+  hasDeliverySlip?: boolean;
   consignment?: {
     id: number;
     code: string;
