@@ -48,6 +48,7 @@ const RANGES: { key: RangeKey; label: string; word: string }[] = [
   { key: "d30", label: "30 ngày qua", word: "30 ngày qua" },
   { key: "month", label: "Tháng này", word: "tháng này" },
   { key: "lastMonth", label: "Tháng trước", word: "tháng trước" },
+  { key: "all", label: "Tất cả", word: "từ trước tới nay" },
 ];
 
 const RANGE_SUB: Record<RangeKey, string> = {
@@ -57,6 +58,7 @@ const RANGE_SUB: Record<RangeKey, string> = {
   d30: "Theo ngày · 30 ngày qua",
   month: "Theo ngày · tháng này",
   lastMonth: "Theo ngày · tháng trước",
+  all: "Theo tháng · tất cả",
   custom: "",
 };
 
@@ -69,6 +71,7 @@ const RANGE_TO_PERIOD: Record<RangeKey, PeriodKey> = {
   d30: "d30",
   month: "thisMonth",
   lastMonth: "lastMonth",
+  all: "all",
   custom: "custom",
 };
 
@@ -348,7 +351,7 @@ export function DashboardMobileView() {
         icon: <Receipt className="w-[18px] h-[18px]" />,
         name: "Số hóa đơn",
         value: vi(s?.invoiceCount ?? 0),
-        delta: s ? deltaPct(s.invoiceChange) : undefined,
+        delta: s && range !== "all" ? deltaPct(s.invoiceChange) : undefined,
         dir: (s?.invoiceChange ?? 0) >= 0 ? "up" : "down",
       },
       {
@@ -357,7 +360,7 @@ export function DashboardMobileView() {
         icon: <AlignJustify className="w-[18px] h-[18px]" />,
         name: "TB/đơn",
         value: money(s?.aov ?? 0),
-        delta: s ? deltaPct(s.aovChange) : undefined,
+        delta: s && range !== "all" ? deltaPct(s.aovChange) : undefined,
         dir: (s?.aovChange ?? 0) >= 0 ? "up" : "down",
       },
       {
@@ -470,7 +473,11 @@ export function DashboardMobileView() {
             ) : (
               <TrendingDown className="w-[13px] h-[13px]" />
             )}
-            {s ? `${deltaPct(s.revenueChange)} so kỳ trước` : "—"}
+            {range === "all"
+              ? "không có kỳ trước để so"
+              : s
+                ? `${deltaPct(s.revenueChange)} so kỳ trước`
+                : "—"}
           </span>
           <MobileSparkline data={trend.data ?? []} />
           {canSeeProfit && (
