@@ -47,7 +47,7 @@ const CUSTOMER_LABELS = {
 };
 const PRODUCT_HEADER = "Tên hàng / Người đại diện";
 const PRODUCT_LABELS = {
-  quantity: "Số lượng hàng",
+  quantity: "Số lượng hàng sau trả hàng",
   retQuantity: "Số lượng trả hàng",
   netAmount: "Tổng tiền hàng sau trả hàng",
 };

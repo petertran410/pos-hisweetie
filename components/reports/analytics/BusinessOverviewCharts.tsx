@@ -98,7 +98,7 @@ export function BusinessOverviewCharts({
     <div className="space-y-3">
       <div className="grid gap-3 xl:grid-cols-[2fr_1fr]">
         <Panel
-          title={`Xu Hướng ${metricTitle(metric, true)} So Với Cùng Kì`}
+          title={`Xu Hướng ${metricTitle(metric)} So Với Cùng Kì`}
           subtitle={`Năm ${year} so với năm ${year - 1}, theo ${axisName.toLowerCase()}`}
           right={axisSeg}>
           {trend.length ? (

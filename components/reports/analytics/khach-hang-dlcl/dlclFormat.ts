@@ -40,7 +40,7 @@ export function measureLabel(m: PivotMeasure, metric: AnalyticsMetric): string {
     case "orders":
       return "Số Đơn Hàng";
     case "quantity":
-      return "Số Lượng Hàng";
+      return "Số Lượng Hàng Sau Trả Hàng";
     case "general":
       return "Tổng Tiền (giá lẻ)";
     case "diff":

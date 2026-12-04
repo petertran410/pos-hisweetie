@@ -120,7 +120,7 @@ export function LermaoPage() {
             </DlclNote>
             <Panel
               title="Tình Hình Mua Hàng Của ĐLCL"
-              subtitle="Số lượng hàng (Total Quantity)">
+              subtitle="Sản lượng thuần: số lượng bán có tiền − số lượng trả hàng">
               {pivot && (
                 <DlclPivotTable
                   key={JSON.stringify(filters)}

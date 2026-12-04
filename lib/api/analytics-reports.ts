@@ -87,7 +87,10 @@ export interface BusinessOverview {
     revenue: CardValue;
     /** Doanh số − giảm giá trên hoá đơn − hàng trả. */
     netRevenue: CardValue;
+    /** Sản lượng thuần: SL dòng có tiền − SL trả lại. */
     quantity: CardValue;
+    /** Hàng tặng / 0 đồng: SL dòng 0 đồng − SL trả lại của dòng 0 đồng. */
+    freeQuantity: CardValue;
     aov: CardValue;
     arpc: CardValue;
   } | null;

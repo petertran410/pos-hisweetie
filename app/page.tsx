@@ -405,7 +405,7 @@ function HomeContent() {
                 iconBg="rgba(201,168,76,.16)"
                 iconColor="#9A7A2A"
                 accent="#C9A84C"
-                name="Lợi nhuận (tạm tính)"
+                name="Lợi nhuận"
                 value={money(s?.profit ?? 0)}
                 delta={
                   s

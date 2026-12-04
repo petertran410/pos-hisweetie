@@ -221,7 +221,7 @@ export function ProfitCustomerView({ data }: { data: QtProfitCustomer }) {
   const qtyCols: TreeColumn<number>[] = [
     {
       key: "q",
-      label: "Sản Lượng",
+      label: "Sản Lượng Thuần",
       render: (v) => formatNumber(Math.round(v)),
     },
   ];
@@ -563,7 +563,7 @@ function detailColumns(colorMargin: boolean): TreeColumn<DetailAgg>[] {
       label: "% Đóng Góp LN",
       render: (v) => pct2(v.allProfit ? v.profit / v.allProfit : null),
     },
-    { key: "qty", label: "Sản Lượng", render: (v) => num(v.quantity) },
+    { key: "qty", label: "Sản Lượng Thuần", render: (v) => num(v.quantity) },
     {
       key: "unit",
       label: "LN / Đơn Vị",

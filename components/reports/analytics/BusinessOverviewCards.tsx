@@ -2,6 +2,7 @@
 
 import {
   Banknote,
+  Gift,
   Package,
   ShoppingCart,
   UserRound,
@@ -11,7 +12,7 @@ import { KpiCard } from "@/components/dashboard/KpiCard";
 import type { BusinessOverview, CardValue } from "@/lib/api/analytics-reports";
 import { growthDelta, money, intText } from "./analyticsFormat";
 
-/** 5 thẻ của trang Tổng Quan: Doanh Số, Doanh Thu Thuần, Sản Lượng, AOV, ARPC (kèm % so kỳ trước). */
+/** 6 thẻ của trang Tổng Quan: Doanh Số, Doanh Thu Thuần, Sản Lượng Thuần, Hàng Tặng / 0 Đồng, AOV, ARPC (kèm % so kỳ trước). */
 export function BusinessOverviewCards({ data }: { data: BusinessOverview }) {
   const cards = data.cards;
   if (!cards) return null;
@@ -63,13 +64,22 @@ export function BusinessOverviewCards({ data }: { data: BusinessOverview }) {
         "#0D3B42",
       )}
       {item(
-        "Sản Lượng",
+        "Sản Lượng Thuần",
         cards.quantity,
         intText,
         <Package className="w-[18px] h-[18px]" />,
         "#E6F2F2",
         "#2E8B8F",
         "#2E8B8F",
+      )}
+      {item(
+        "Hàng Tặng / 0 Đồng",
+        cards.freeQuantity,
+        intText,
+        <Gift className="w-[18px] h-[18px]" />,
+        "#FBF3DF",
+        "#9A7A2A",
+        "#9A7A2A",
       )}
       {item(
         "AOV (giá trị TB / hoá đơn)",
