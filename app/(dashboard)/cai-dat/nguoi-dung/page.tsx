@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { UsersTable } from "@/components/admin/UsersTable";
 import { UserFormModal } from "@/components/admin/UserFormModal";
-import { useAllUsers } from "@/lib/hooks/useUsers";
-import { Plus, Search } from "lucide-react";
+import { useAllUsers, useSyncLarkAvatars } from "@/lib/hooks/useUsers";
+import { Plus, RefreshCw, Search } from "lucide-react";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { usePageSize } from "@/lib/hooks/usePageSize";
 
@@ -16,6 +16,7 @@ export default function UsersPage() {
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
 
   const { data, isLoading } = useAllUsers({ search, page, limit });
+  const syncAvatars = useSyncLarkAvatars();
 
   const handleCreate = () => {
     setEditingUserId(null);
@@ -39,14 +40,28 @@ export default function UsersPage() {
           <div>
             <h1 className="text-2xl font-bold">Quản lý người dùng</h1>
           </div>
-          <PermissionGate resource="users" action="create">
-            <button
-              onClick={handleCreate}
-              className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-dark">
-              <Plus className="w-5 h-5" />
-              Thêm người dùng
-            </button>
-          </PermissionGate>
+          <div className="flex items-center gap-2">
+            <PermissionGate resource="users" action="update">
+              <button
+                onClick={() => syncAvatars.mutate()}
+                disabled={syncAvatars.isPending}
+                title="Lấy lại avatar của mọi người dùng có Lark ID từ tài khoản Lark (tự chạy mỗi ngày lúc 3:15)"
+                className="flex items-center gap-2 px-4 py-2 border rounded-lg hover:bg-gray-50 disabled:opacity-50">
+                <RefreshCw
+                  className={`w-4 h-4 ${syncAvatars.isPending ? "animate-spin" : ""}`}
+                />
+                Đồng bộ avatar Lark
+              </button>
+            </PermissionGate>
+            <PermissionGate resource="users" action="create">
+              <button
+                onClick={handleCreate}
+                className="flex items-center gap-2 px-4 py-2 bg-brand text-white rounded-lg hover:bg-brand-dark">
+                <Plus className="w-5 h-5" />
+                Thêm người dùng
+              </button>
+            </PermissionGate>
+          </div>
         </div>
 
         <div className="relative">

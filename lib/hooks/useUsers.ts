@@ -83,6 +83,24 @@ export function useDeleteUser() {
   });
 }
 
+export function useSyncLarkAvatars() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: usersApi.syncLarkAvatars,
+    onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+      toast.success(
+        `Đã đồng bộ avatar Lark: ${r.updated} người đổi ảnh / ${r.total} người có Lark ID` +
+          (r.notFound ? ` — ${r.notFound} Lark ID không tìm thấy trên Lark` : ""),
+      );
+    },
+    onError: (error: any) => {
+      toast.error(error.message || "Đồng bộ avatar Lark thất bại");
+    },
+  });
+}
+
 export function useAssignUserPermissions() {
   const queryClient = useQueryClient();
 

@@ -52,6 +52,8 @@ export const deliveryTripsApi = {
   // Gọi TrackAsia (ma trận + chỉ đường) → chừa thời gian
   replan: (id: number): Promise<DeliveryTripDetail> =>
     apiClient.post(`/delivery-trips/${id}/replan`, {}, 60_000),
+  forceComplete: (id: number, note?: string): Promise<DeliveryTripDetail> =>
+    apiClient.post(`/delivery-trips/${id}/force-complete`, { note }),
   reorder: (id: number, stopIds: number[]): Promise<DeliveryTripDetail> =>
     apiClient.post(`/delivery-trips/${id}/reorder`, { stopIds }, 60_000),
   setLocation: (

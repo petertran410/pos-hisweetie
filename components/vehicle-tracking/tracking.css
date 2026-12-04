@@ -42,6 +42,27 @@
   width: 23px;
   height: 23px;
 }
+/* Avatar người tạo phiếu loading thay icon xe: viền màu xe (nền thân marker) */
+.vt-veh-person {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(100% - 5px);
+  height: calc(100% - 5px);
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 700;
+}
+.vt-veh-person img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: #fff;
+}
 /* Icon xoay theo hướng chạy (iconTransform) */
 .vt-veh-icon {
   display: flex;
@@ -86,6 +107,25 @@
   border: 2px solid #fff;
   box-shadow: 0 0 1px rgba(0, 0, 0, 0.5);
   background: var(--vt-status);
+}
+/* Icon loại xe nhỏ ở góc trên phải khi thân marker là avatar người tạo phiếu loading */
+.vt-veh-type {
+  position: absolute;
+  right: -3px;
+  top: -2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 1px rgba(0, 0, 0, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.vt-veh-type svg {
+  width: 11px;
+  height: 11px;
 }
 /* Chấm trạng thái máy: hình dạng riêng từng trạng thái (không chỉ dựa vào màu) — chạy: tròn, dừng: vuông,
    tắt máy: thoi, mất tín hiệu: vòng rỗng. Dùng chung cho marker xe, dải icon đội xe, chú thích */
@@ -176,6 +216,18 @@
 .vt-type-icon svg {
   width: 62%;
   height: 62%;
+}
+/* Avatar người tạo phiếu loading: viền màu xe */
+.vt-person-icon {
+  padding: 2.5px;
+  font-weight: 700;
+}
+.vt-person-icon img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  background: #fff;
 }
 
 /* Điểm dừng: số thứ tự, màu theo trạng thái */

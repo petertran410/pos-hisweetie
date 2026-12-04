@@ -191,6 +191,7 @@ export const toMapVehicle = (
   p: VehiclePosition,
   selected = false,
   faded = false,
+  person: MapVehicle["person"] = null,
 ): MapVehicle => ({
   id: p.vehicleId,
   lat: p.lat,
@@ -206,6 +207,7 @@ export const toMapVehicle = (
   title: `${vehicleText(p)} · ${MOTION[p.motion].label} · ${Math.round(p.speed)} km/h`,
   selected,
   faded,
+  person,
 });
 
 /** Khoảng cách xấp xỉ (m) — đủ để gộp xe đứng cùng chỗ */
@@ -541,11 +543,12 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
           p,
           p.vehicleId === focusId,
           focusId != null && p.vehicleId !== focusId,
+          tripByVehicle.get(p.vehicleId)?.loadingCreator,
         ),
       ),
       ...parked.groups.map((g) => groupMarker(g, place(g[0]), focusId != null)),
     ];
-  }, [parked, routes.stops, focusId]);
+  }, [parked, routes.stops, focusId, tripByVehicle]);
   const onVehicleClick = (id: number) => {
     if (id < 0) {
       const g = parked.groups.find((g) => groupId(g) === id);
@@ -845,6 +848,9 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
                               vehicleType={p.vehicleType}
                               color={displayColor(p)}
                               size={38}
+                              person={
+                                tripByVehicle.get(p.vehicleId)?.loadingCreator
+                              }
                             />
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center justify-between gap-2">
@@ -857,10 +863,24 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
                                 className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 pr-6 text-[12px]"
                                 style={{ color: "var(--dt-text-secondary)" }}
                               >
-                                <span className="inline-flex items-center gap-1">
-                                  <User className="h-3 w-3" />
-                                  {p.driverName || "Chưa gán tài xế"}
-                                </span>
+                                {tripByVehicle.get(p.vehicleId)
+                                  ?.loadingCreator ? (
+                                  <span
+                                    className="inline-flex items-center gap-1"
+                                    title="Người làm phiếu loading"
+                                  >
+                                    <User className="h-3 w-3" />
+                                    {
+                                      tripByVehicle.get(p.vehicleId)!
+                                        .loadingCreator!.name
+                                    }
+                                  </span>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1">
+                                    <User className="h-3 w-3" />
+                                    {p.driverName || "Chưa gán tài xế"}
+                                  </span>
+                                )}
                                 <span className="inline-flex items-center gap-1 dt-mono">
                                   <Gauge className="h-3 w-3" />
                                   {Math.round(p.speed)} km/h
