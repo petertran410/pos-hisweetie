@@ -474,10 +474,11 @@ export function CashFlowsTable({
             </h2>
             <input
               type="text"
-              placeholder="Tìm mã phiếu, mã tham chiếu, người nộp/nhận..."
+              placeholder="Tìm mã phiếu, người nộp/nhận, thông tin xuất HĐ..."
+              title="Tìm theo mã phiếu, mã tham chiếu, người nộp/nhận, thông tin xuất hóa đơn (tên công ty, người mua, MST, CCCD, địa chỉ, email)"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-64 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+              className="w-96 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
             />
             {isFetching && !isLoading && (
               <Loader2
