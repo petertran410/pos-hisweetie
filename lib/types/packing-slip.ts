@@ -52,6 +52,16 @@ export interface PackingSlipInvoice {
   id: number;
   packingSlipId: number;
   invoiceId: number;
+  consignmentId?: number | null;
+  /** Số kiện giao của chứng từ; null = báo đơn cũ (chỉ có tổng) */
+  numberOfPackages?: number | null;
+  /** Dòng phiếu ký gửi (1 báo đơn gồm được cả hoá đơn lẫn ký gửi) */
+  consignment?: {
+    id: number;
+    code: string;
+    grandTotal: number;
+    customer?: { id: number; name: string } | null;
+  } | null;
   invoice?: {
     id: number;
     code: string;

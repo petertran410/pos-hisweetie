@@ -249,7 +249,12 @@ export function DocumentScanner({
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <div>
             <h3 className="font-semibold">
-              Quét QR {documentType === "invoice" ? "hóa đơn" : "phiếu ký gửi"}
+              Quét QR{" "}
+              {documentType === "invoice"
+                ? "hóa đơn"
+                : documentType === "any"
+                  ? "hóa đơn / phiếu ký gửi"
+                  : "phiếu ký gửi"}
             </h3>
             <p className="text-xs text-gray-500">Có thể quét liên tục nhiều mã</p>
           </div>
