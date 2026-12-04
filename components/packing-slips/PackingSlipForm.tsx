@@ -32,6 +32,13 @@ import type { InvoicePaymentNote } from "@/lib/types/invoice";
 import { invoicePay, packingCashWarning } from "@/lib/packing/payment-note";
 import { CashWarningBox } from "@/components/packing-slips/CashWarning";
 import { CashNoteBadge } from "@/components/packing-slips/CashNoteBadge";
+import { confirmAction } from "@/lib/chat/confirm";
+import {
+  PackageStepper,
+  PackagesPromptModal,
+  isInPackagesPrompt,
+  usePackagesPrompt,
+} from "@/components/shared/PackagesPrompt";
 
 interface PreselectedInvoiceLite {
   id: number;
@@ -43,6 +50,13 @@ interface PreselectedInvoiceLite {
   coldItems?: ColdCargoItem[];
   paymentNote?: InvoicePaymentNote | null;
 }
+
+type DocKind = "invoice" | "consignment";
+const docKey = (kind: DocKind, id: number) => `${kind}:${id}`;
+const rowKey = (i: { invoiceId: number; consignmentId?: number | null }) =>
+  i.consignmentId
+    ? docKey("consignment", i.consignmentId)
+    : docKey("invoice", i.invoiceId);
 
 interface PackingSlipFormProps {
   packingSlip?: PackingSlip;
@@ -72,8 +86,21 @@ export function PackingSlipForm({
       (enableDocumentQrScanner ? currentBranch?.id : undefined) ??
       0
   );
-  const [selectedInvoiceIds, setSelectedInvoiceIds] = useState<number[]>(
-    packingSlip?.invoices?.map((i) => i.invoiceId) || preselectedInvoiceIds
+  // 1 báo đơn chứa được cả hóa đơn lẫn phiếu ký gửi → khoá chọn `${kind}:${id}` (id 2 bảng có thể trùng)
+  const [selectedKeys, setSelectedKeys] = useState<string[]>(
+    () =>
+      packingSlip?.invoices?.map(rowKey) ||
+      preselectedInvoiceIds.map((id) => docKey("invoice", id))
+  );
+  // Phiếu ký gửi đã xuất kho lúc tạo báo đơn → không thêm / bớt khi sửa phiếu
+  const lockedKeys = useMemo(
+    () =>
+      new Set(
+        (packingSlip?.invoices ?? [])
+          .filter((i) => i.consignmentId)
+          .map(rowKey)
+      ),
+    [packingSlip]
   );
 
   useEffect(() => {
@@ -95,15 +122,17 @@ export function PackingSlipForm({
   ]);
 
   // Loại chứng từ để báo đơn: hóa đơn hoặc phiếu ký gửi.
-  const [docType, setDocType] = useState<"invoice" | "consignment">(
-    packingSlip?.invoices?.some((i: any) => i.consignmentId)
-      ? "consignment"
-      : "invoice"
-  );
+  // Chỉ có phiếu ký gửi → ảnh lưu folder ky-gui (như trước); có hóa đơn → bao-don
+  const imageFolder =
+    selectedKeys.length > 0 &&
+    selectedKeys.every((k) => k.startsWith("consignment:"))
+      ? "ky-gui"
+      : "bao-don";
 
   // Cache thông tin các hóa đơn đã chọn để chip hiển thị bền vững
   // khi server filter theo search trả về list khác
   type InvoiceLite = {
+    kind: DocKind;
     id: number;
     code: string;
     grandTotal: number;
@@ -115,12 +144,21 @@ export function PackingSlipForm({
     paymentNote?: InvoicePaymentNote | null;
   };
   const [selectedInvoiceCache, setSelectedInvoiceCache] = useState<
-    Record<number, InvoiceLite>
+    Record<string, InvoiceLite>
   >(() => {
-    const init: Record<number, InvoiceLite> = {};
+    const init: Record<string, InvoiceLite> = {};
     packingSlip?.invoices?.forEach((i) => {
-      if (i.invoice) {
-        init[i.invoiceId] = {
+      if (i.consignment) {
+        init[docKey("consignment", i.consignment.id)] = {
+          kind: "consignment",
+          id: i.consignment.id,
+          code: i.consignment.code,
+          grandTotal: i.consignment.grandTotal,
+          customer: i.consignment.customer ?? null,
+        };
+      } else if (i.invoice) {
+        init[docKey("invoice", i.invoiceId)] = {
+          kind: "invoice",
           id: i.invoice.id,
           code: i.invoice.code,
           grandTotal: i.invoice.grandTotal,
@@ -130,8 +168,10 @@ export function PackingSlipForm({
     });
     // Seed từ hóa đơn chọn sẵn (preselect) để chip hiển thị ngay
     preselectedInvoices.forEach((inv) => {
-      if (!init[inv.id]) {
-        init[inv.id] = {
+      const key = docKey("invoice", inv.id);
+      if (!init[key]) {
+        init[key] = {
+          kind: "invoice",
           id: inv.id,
           code: inv.code,
           grandTotal: inv.grandTotal,
@@ -145,9 +185,25 @@ export function PackingSlipForm({
     });
     return init;
   });
-  const [numberOfPackages, setNumberOfPackages] = useState(
-    packingSlip?.numberOfPackages || 0
+  // Số kiện từng hoá đơn / phiếu ký gửi (theo khoá chọn); báo đơn cũ 1 chứng từ chưa có → lấy tổng số kiện
+  const [packagesByKey, setPackagesByKey] = useState<Record<string, number>>(
+    () => {
+      const rows = packingSlip?.invoices ?? [];
+      const init: Record<string, number> = {};
+      rows.forEach((i) => {
+        if (i.numberOfPackages) init[rowKey(i)] = i.numberOfPackages;
+      });
+      if (
+        rows.length === 1 &&
+        !Object.keys(init).length &&
+        packingSlip?.numberOfPackages
+      )
+        init[rowKey(rows[0])] = packingSlip.numberOfPackages;
+      return init;
+    }
   );
+  // Chọn chứng từ (tick / quét QR) → hộp nhập số kiện; quét liên tục thì xếp hàng lần lượt
+  const pkgPrompt = usePackagesPrompt(packagesByKey, setPackagesByKey);
   // Phiếu mới để trống: người tạo phiếu tự chọn (giống trang bán hàng).
   // Sửa phiếu cũ thì giữ nguyên giá trị đã lưu.
   const [paymentMethod, setPaymentMethod] = useState<string>(
@@ -246,11 +302,7 @@ export function PackingSlipForm({
     removeImage,
   } = useImageUploader(
     // Ảnh ký gửi lưu sang folder ky-gui riêng, không lẫn với báo đơn hóa đơn.
-    (files) =>
-      uploadPackingSlipImages(
-        files,
-        docType === "consignment" ? "ky-gui" : "bao-don"
-      ),
+    (files) => uploadPackingSlipImages(files, imageFolder),
     packingSlip?.images?.map((img) => img.imageUrl) || []
   );
   const [previewImage, setPreviewImage] = useState<string | null>(null);
@@ -264,6 +316,7 @@ export function PackingSlipForm({
   };
 
   const addScannedDocument = (document: {
+    kind: DocKind;
     id: number;
     code: string;
     grandTotal: number;
@@ -275,9 +328,11 @@ export function PackingSlipForm({
     coldItems?: ColdCargoItem[];
     paymentNote?: InvoicePaymentNote | null;
   }) => {
-    setSelectedInvoiceCache((prev) => ({ ...prev, [document.id]: document }));
-    setSelectedInvoiceIds((prev) => [...prev, document.id]);
+    const key = docKey(document.kind, document.id);
+    setSelectedInvoiceCache((prev) => ({ ...prev, [key]: document }));
+    setSelectedKeys((prev) => [...prev, key]);
     setInvoiceSearch("");
+    pkgPrompt.ask(key, false);
   };
 
   const [showBranchDropdown, setShowBranchDropdown] = useState(false);
@@ -299,7 +354,6 @@ export function PackingSlipForm({
       search: debouncedInvoiceSearch || undefined,
       packingType: "giao-hang",
     },
-    docType === "invoice",
   );
 
   const { data: consignmentsData } = useConsignmentsForPacking(
@@ -308,13 +362,29 @@ export function PackingSlipForm({
       pageSize: 100,
       search: debouncedInvoiceSearch || undefined,
     },
-    docType === "consignment",
   );
 
-  const availableInvoices =
-    docType === "consignment"
-      ? (consignmentsData?.data as any[]) || []
-      : invoicesData?.data || [];
+  const toLite = (
+    inv: Omit<InvoiceLite, "kind">,
+    kind: DocKind
+  ): InvoiceLite => ({
+    kind,
+    id: inv.id,
+    code: inv.code,
+    grandTotal: inv.grandTotal,
+    customer: inv.customer ?? null,
+    packingCount: inv.packingCount,
+    hasColdItems: inv.hasColdItems,
+    coldItemCount: inv.coldItemCount,
+    coldItems: inv.coldItems,
+    paymentNote: inv.paymentNote ?? null,
+  });
+  const availableInvoices: InvoiceLite[] = [
+    ...(invoicesData?.data || []).map((inv) => toLite(inv, "invoice")),
+    ...((consignmentsData?.data as any[]) || []).map((c) =>
+      toLite(c, "consignment")
+    ),
+  ];
   const selectedBranch = branches?.find((b) => b.id === branchId);
   const activeBranches = useMemo(
     () => (branches || []).filter((b) => b.isActive),
@@ -324,31 +394,17 @@ export function PackingSlipForm({
   // Backfill cache cho các hóa đơn được chọn sẵn (preselect) nhưng chưa có
   // thông tin để hiển thị chip. Lấy từ list server trả về theo branch.
   useEffect(() => {
-    const missing = selectedInvoiceIds.filter(
-      (id) => !selectedInvoiceCache[id]
-    );
+    const missing = selectedKeys.filter((key) => !selectedInvoiceCache[key]);
     if (missing.length === 0 || availableInvoices.length === 0) return;
-    const found: Record<number, InvoiceLite> = {};
-    for (const id of missing) {
-      const inv = availableInvoices.find((i) => i.id === id);
-      if (inv) {
-        found[id] = {
-          id: inv.id,
-          code: inv.code,
-          grandTotal: inv.grandTotal,
-          customer: inv.customer ?? null,
-          packingCount: inv.packingCount,
-          hasColdItems: inv.hasColdItems,
-          coldItemCount: inv.coldItemCount,
-          coldItems: inv.coldItems,
-          paymentNote: inv.paymentNote ?? null,
-        };
-      }
+    const found: Record<string, InvoiceLite> = {};
+    for (const key of missing) {
+      const inv = availableInvoices.find((i) => docKey(i.kind, i.id) === key);
+      if (inv) found[key] = inv;
     }
     if (Object.keys(found).length > 0) {
       setSelectedInvoiceCache((prev) => ({ ...prev, ...found }));
     }
-  }, [selectedInvoiceIds, selectedInvoiceCache, availableInvoices]);
+  }, [selectedKeys, selectedInvoiceCache, availableInvoices]);
 
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
@@ -360,7 +416,8 @@ export function PackingSlipForm({
       }
       if (
         invoiceDropdownRef.current &&
-        !invoiceDropdownRef.current.contains(event.target as Node)
+        !invoiceDropdownRef.current.contains(event.target as Node) &&
+        !isInPackagesPrompt(event.target)
       ) {
         setShowInvoiceDropdown(false);
       }
@@ -411,41 +468,47 @@ export function PackingSlipForm({
     setExpenseFiles(expenseFiles.filter((_, i) => i !== index));
   };
 
-  const toggleInvoice = (invoiceId: number) => {
-    if (selectedInvoiceIds.includes(invoiceId)) {
-      setSelectedInvoiceIds(
-        selectedInvoiceIds.filter((id) => id !== invoiceId)
-      );
-    } else {
-      const inv = availableInvoices.find((i) => i.id === invoiceId);
-      if (inv) {
-        setSelectedInvoiceCache((prev) => ({
-          ...prev,
-          [invoiceId]: {
-            id: inv.id,
-            code: inv.code,
-            grandTotal: inv.grandTotal,
-            customer: inv.customer ?? null,
-            packingCount: inv.packingCount,
-            hasColdItems: inv.hasColdItems,
-            coldItemCount: inv.coldItemCount,
-            coldItems: inv.coldItems,
-            paymentNote: inv.paymentNote ?? null,
-          },
-        }));
+  const toggleInvoice = (key: string) => {
+    if (selectedKeys.includes(key)) {
+      if (lockedKeys.has(key)) {
+        toast.error(
+          "Phiếu ký gửi đã xuất kho khi tạo báo đơn, không bỏ được khi sửa"
+        );
+        return;
       }
-      setSelectedInvoiceIds([...selectedInvoiceIds, invoiceId]);
+      setSelectedKeys(selectedKeys.filter((k) => k !== key));
+      pkgPrompt.drop(key);
+    } else {
+      const inv = availableInvoices.find((i) => docKey(i.kind, i.id) === key);
+      if (packingSlip && inv?.kind === "consignment") {
+        toast.error(
+          "Không thêm phiếu ký gửi khi sửa báo đơn — tạo báo đơn mới"
+        );
+        return;
+      }
+      if (inv) setSelectedInvoiceCache((prev) => ({ ...prev, [key]: inv }));
+      setSelectedKeys([...selectedKeys, key]);
+      pkgPrompt.ask(key, true);
     }
     setInvoiceSearch("");
   };
 
-  const selectedInvoices = selectedInvoiceIds
-    .map((id) => selectedInvoiceCache[id])
+  const selectedInvoices = selectedKeys
+    .map((key) => selectedInvoiceCache[key])
     .filter(Boolean);
+  // Gợi ý / cảnh báo thanh toán chỉ dựa trên hoá đơn (phiếu ký gửi không có ghi chú thanh toán)
+  const selectedOnlyInvoices = selectedInvoices.filter(
+    (i) => i.kind === "invoice"
+  );
+  // Số kiện báo đơn = tổng số kiện các chứng từ đang chọn
+  const numberOfPackages = selectedKeys.reduce(
+    (sum, key) => sum + (packagesByKey[key] || 0),
+    0
+  );
 
   // Thanh toán ghi trên hóa đơn chỉ để gợi ý, hệ thống không chọn sẵn hình thức.
   const invoicePayment =
-    docType === "invoice" ? invoicePay(selectedInvoices) : null;
+    selectedOnlyInvoices.length > 0 ? invoicePay(selectedOnlyInvoices) : null;
   const payDiffers =
     !!paymentMethod &&
     !!invoicePayment &&
@@ -453,8 +516,8 @@ export function PackingSlipForm({
       (invoicePayment.cash && cashAmount !== invoicePayment.amount));
   // Lệch với hóa đơn thì báo trước: lưu xong phiếu sẽ bị gắn cảnh báo ở danh sách.
   const payWarning =
-    docType === "invoice" && paymentMethod
-      ? packingCashWarning(paymentMethod, cashAmount, selectedInvoices)
+    selectedOnlyInvoices.length > 0 && paymentMethod
+      ? packingCashWarning(paymentMethod, cashAmount, selectedOnlyInvoices)
       : null;
   // Người dùng chọn "Tiền mặt" khi ô số tiền còn trống → điền sẵn số tiền mặt
   // ghi trên hóa đơn (giống trang bán hàng điền "Khách cần trả"), vẫn sửa được.
@@ -474,9 +537,10 @@ export function PackingSlipForm({
   const [isSaving, setIsSaving] = useState(false);
 
   const resetForNextSlip = () => {
-    setSelectedInvoiceIds([]);
+    setSelectedKeys([]);
     setSelectedInvoiceCache({});
-    setNumberOfPackages(0);
+    setPackagesByKey({});
+    pkgPrompt.reset();
     setPaymentMethod("");
     setCashAmount(0);
     setNote("");
@@ -510,17 +574,16 @@ export function PackingSlipForm({
       return;
     }
 
-    if (selectedInvoiceIds.length === 0) {
-      toast.error(
-        docType === "consignment"
-          ? "Vui lòng chọn ít nhất 1 phiếu ký gửi"
-          : "Vui lòng chọn ít nhất 1 hóa đơn"
-      );
+    if (selectedKeys.length === 0) {
+      toast.error("Vui lòng chọn ít nhất 1 hóa đơn hoặc phiếu ký gửi");
       return;
     }
 
-    if (numberOfPackages <= 0) {
-      toast.error("Số kiện phải lớn hơn 0");
+    const missingPkg = selectedKeys.find((k) => !(packagesByKey[k] > 0));
+    if (missingPkg != null) {
+      toast.error(
+        `Nhập số kiện cho ${selectedInvoiceCache[missingPkg]?.code ?? "chứng từ"}`
+      );
       return;
     }
 
@@ -541,12 +604,22 @@ export function PackingSlipForm({
       return;
     }
 
+    const idsOf = (kind: DocKind) =>
+      selectedKeys
+        .filter((k) => k.startsWith(`${kind}:`))
+        .map((k) => Number(k.slice(kind.length + 1)));
     const data = {
       branchId,
-      ...(docType === "consignment"
-        ? { consignmentIds: selectedInvoiceIds }
-        : { invoiceIds: selectedInvoiceIds }),
+      invoiceIds: idsOf("invoice"),
+      consignmentIds: idsOf("consignment"),
       numberOfPackages,
+      packages: selectedKeys.map((k) => {
+        const [kind, id] = k.split(":");
+        return {
+          [kind === "consignment" ? "consignmentId" : "invoiceId"]: Number(id),
+          numberOfPackages: packagesByKey[k],
+        };
+      }),
       paymentMethod,
       cashAmount: paymentMethod === "cash" ? cashAmount : 0,
       hasFeeGuiBen,
@@ -597,27 +670,6 @@ export function PackingSlipForm({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto p-4 sm:p-6">
           <div className="space-y-6">
-            <div className="flex gap-2">
-              {(["invoice", "consignment"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => {
-                    if (t === docType) return;
-                    setDocType(t);
-                    setSelectedInvoiceIds([]);
-                    setSelectedInvoiceCache({});
-                    setInvoiceSearch("");
-                  }}
-                  className={`px-3 py-1.5 rounded-lg text-sm font-medium border ${
-                    docType === t
-                      ? "bg-brand text-white border-brand"
-                      : "bg-white text-gray-600 hover:bg-gray-50"
-                  }`}>
-                  {t === "invoice" ? "Hóa đơn" : "Phiếu ký gửi"}
-                </button>
-              ))}
-            </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-medium mb-2">
@@ -653,8 +705,9 @@ export function PackingSlipForm({
                           key={branch.id}
                           onClick={() => {
                             setBranchId(branch.id);
-                            setSelectedInvoiceIds([]);
+                            setSelectedKeys([]);
                             setSelectedInvoiceCache({});
+                            pkgPrompt.reset();
                             setShowBranchDropdown(false);
                           }}
                           className={`px-3 py-2 hover:bg-gray-50 cursor-pointer text-sm ${
@@ -671,7 +724,7 @@ export function PackingSlipForm({
 
             <div ref={invoiceDropdownRef} className="relative">
               <label className="block text-sm font-medium mb-2">
-                <span>{docType === "consignment" ? "Phiếu ký gửi" : "Hóa đơn"} <span className="text-red-500">*</span></span>
+                <span>Hóa đơn / Phiếu ký gửi <span className="text-red-500">*</span></span>
                 {enableDocumentQrScanner && branchId > 0 && (
                   <button type="button" onClick={() => setShowDocumentScanner(true)} className="ml-2 inline-flex items-center gap-1 text-brand text-xs">
                     <QrCode className="w-4 h-4" /> Quét QR
@@ -681,33 +734,40 @@ export function PackingSlipForm({
               <div
                 className="w-full border rounded px-3 py-2 min-h-[42px] cursor-text flex flex-wrap gap-2 items-center"
                 onClick={() => setShowInvoiceDropdown(true)}>
-                {selectedInvoices.map((invoice) => (
-                  <span
-                    key={invoice.id}
-                    className="inline-flex items-center gap-1 bg-brand-soft text-brand-dark px-2 py-1 rounded text-sm">
-                    {invoice.code}
-                    <CashNoteBadge
-                      note={invoice.paymentNote}
-                      className="ml-1"
-                    />
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleInvoice(invoice.id);
-                      }}
-                      className="hover:bg-brand-border rounded-full w-4 h-4 flex items-center justify-center">
-                      ×
-                    </button>
-                  </span>
-                ))}
+                {selectedInvoices.map((invoice) => {
+                  const key = docKey(invoice.kind, invoice.id);
+                  return (
+                    <span
+                      key={key}
+                      className="inline-flex items-center gap-1 bg-brand-soft text-brand-dark px-2 py-1 rounded text-sm">
+                      {invoice.code}
+                      <CashNoteBadge
+                        note={invoice.paymentNote}
+                        className="ml-1"
+                      />
+                      {!lockedKeys.has(key) && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleInvoice(key);
+                          }}
+                          className="hover:bg-brand-border rounded-full w-4 h-4 flex items-center justify-center">
+                          ×
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
                 <input
                   type="text"
                   value={invoiceSearch}
                   onChange={(e) => setInvoiceSearch(e.target.value)}
                   onFocus={() => setShowInvoiceDropdown(true)}
                   placeholder={
-                    selectedInvoices.length === 0 ? "Chọn hóa đơn" : ""
+                    selectedInvoices.length === 0
+                      ? "Chọn hóa đơn / phiếu ký gửi"
+                      : ""
                   }
                   className="flex-1 outline-none min-w-[120px] bg-transparent"
                 />
@@ -717,14 +777,35 @@ export function PackingSlipForm({
                 <div className="absolute z-50 left-0 right-0 mt-1 bg-white border rounded-lg shadow-lg max-h-[300px] overflow-y-auto">
                   {filteredInvoices.length > 0 ? (
                     <div className="p-2">
-                      {filteredInvoices.map((invoice) => (
+                      {filteredInvoices.map((invoice, idx) => {
+                        const key = docKey(invoice.kind, invoice.id);
+                        const groupStart =
+                          idx === 0 ||
+                          filteredInvoices[idx - 1].kind !== invoice.kind;
+                        return (
+                        <div key={key}>
+                        {groupStart && (
+                          <div className="px-3 pt-2 pb-1 text-xs font-semibold uppercase text-gray-400">
+                            {invoice.kind === "invoice"
+                              ? "Hóa đơn"
+                              : "Phiếu ký gửi"}
+                            {invoice.kind === "consignment" &&
+                              packingSlip &&
+                              " — không thêm khi sửa báo đơn"}
+                          </div>
+                        )}
                         <label
-                          key={invoice.id}
                           className="flex items-center gap-3 px-3 py-2 rounded hover:bg-gray-50 cursor-pointer">
                           <input
                             type="checkbox"
-                            checked={selectedInvoiceIds.includes(invoice.id)}
-                            onChange={() => toggleInvoice(invoice.id)}
+                            checked={selectedKeys.includes(key)}
+                            disabled={
+                              lockedKeys.has(key) ||
+                              (!!packingSlip &&
+                                invoice.kind === "consignment" &&
+                                !selectedKeys.includes(key))
+                            }
+                            onChange={() => toggleInvoice(key)}
                             className="cursor-pointer"
                           />
                           <div className="flex-1 min-w-0">
@@ -742,16 +823,55 @@ export function PackingSlipForm({
                             <CashNoteBadge note={invoice.paymentNote} />
                           </div>
                         </label>
-                      ))}
+                        </div>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="p-4 text-center text-gray-500 text-sm">
-                      Không tìm thấy hóa đơn
+                      Không tìm thấy hóa đơn / phiếu ký gửi
                     </div>
                   )}
                 </div>
               )}
             </div>
+
+            {selectedInvoices.length > 0 && (
+              <div className="border rounded divide-y">
+                {selectedInvoices.map((doc) => {
+                  const key = docKey(doc.kind, doc.id);
+                  return (
+                  <div
+                    key={key}
+                    className="flex items-center gap-3 px-3 py-2">
+                    <div className="flex-1 min-w-0">
+                      <div className="text-sm font-medium">{doc.code}</div>
+                      <div className="text-xs text-gray-500 truncate">
+                        {doc.customer?.name}
+                      </div>
+                    </div>
+                    <PackageStepper
+                      code={doc.code}
+                      value={packagesByKey[key]}
+                      onChange={(n) =>
+                        setPackagesByKey((prev) => ({ ...prev, [key]: n }))
+                      }
+                      onZero={async () => {
+                        // Về 0 → hỏi bỏ chứng từ khỏi báo đơn
+                        const ok = await confirmAction(
+                          `Bỏ ${doc.code} khỏi báo đơn giao hàng?`,
+                          { confirmText: "Bỏ khỏi phiếu", danger: true }
+                        );
+                        if (ok) toggleInvoice(key);
+                      }}
+                      // Phiếu ký gửi đã xuất kho khi sửa báo đơn: không bỏ được → dừng ở 1
+                      zeroDisabled={lockedKeys.has(key)}
+                    />
+                  </div>
+                  );
+                })}
+              </div>
+            )}
 
             <ColdCargoSelectionWarning
               invoices={selectedInvoices}
@@ -765,14 +885,12 @@ export function PackingSlipForm({
               <input
                 type="text"
                 value={formatCurrency(numberOfPackages)}
-                onChange={(e) => {
-                  const value = parseFormattedNumber(e.target.value);
-                  setNumberOfPackages(value);
-                }}
-                className="w-full border rounded px-3 py-3 sm:py-2 text-base sm:text-sm"
-                min="1"
-                required
+                readOnly
+                className="w-full border rounded px-3 py-3 sm:py-2 text-base sm:text-sm bg-gray-50"
               />
+              <p className="text-xs text-gray-500 mt-1">
+                Tổng số kiện các hoá đơn / phiếu ký gửi
+              </p>
             </div>
 
             <div>
@@ -1246,12 +1364,30 @@ export function PackingSlipForm({
         </div>
       )}
 
+      <PackagesPromptModal
+        prompt={pkgPrompt}
+        title={
+          pkgPrompt.current != null
+            ? selectedInvoiceCache[pkgPrompt.current]?.code
+            : ""
+        }
+        subtitle={
+          pkgPrompt.current != null
+            ? selectedInvoiceCache[pkgPrompt.current]?.customer?.name
+            : ""
+        }
+        onRemove={toggleInvoice}
+        removeDisabled={
+          pkgPrompt.current != null && lockedKeys.has(pkgPrompt.current)
+        }
+      />
+
       {enableDocumentQrScanner && showDocumentScanner && branchId > 0 && (
         <DocumentScanner
           branchId={branchId}
-          documentType={docType}
+          documentType="any"
           packingType="packing-slip"
-          selectedIds={selectedInvoiceIds}
+          selectedIds={selectedKeys}
           onDocument={addScannedDocument}
           onClose={() => setShowDocumentScanner(false)}
         />
@@ -1259,7 +1395,7 @@ export function PackingSlipForm({
 
       {showQrModal && (
         <QrUploadModal
-          subfolder={docType === "consignment" ? "ky-gui" : "bao-don"}
+          subfolder={imageFolder}
           onUploaded={handleQrUploaded}
           onClose={() => setShowQrModal(false)}
         />
