@@ -77,7 +77,7 @@ function PackingMobileCard({
   const isCompactDocumentList =
     typeKey === "dong-hang" || typeKey === "loading";
   const customerNames = invoices
-    .map((inv: any) => inv.invoice?.customer?.name)
+    .map((inv: any) => (inv.invoice ?? inv.consignment)?.customer?.name)
     .filter(Boolean);
   const firstCustomer = customerNames[0];
   const extraCustomers = customerNames.length - 1;

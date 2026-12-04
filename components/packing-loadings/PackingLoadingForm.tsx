@@ -9,8 +9,6 @@ import {
   QrCode,
   Loader2,
   Truck,
-  Minus,
-  Plus,
 } from "lucide-react";
 import { useImageUploader } from "@/lib/hooks/useImageUploader";
 import { useBranches } from "@/lib/hooks/useBranches";
@@ -34,6 +32,12 @@ import { ColdCargoSelectionWarning } from "@/components/shared/ColdCargoBadge";
 import type { ColdCargoItem } from "@/lib/types/cold-cargo-warning";
 import type { InvoicePaymentNote } from "@/lib/types/invoice";
 import { CashNoteBadge } from "@/components/packing-slips/CashNoteBadge";
+import {
+  PackageStepper,
+  PackagesPromptModal,
+  isInPackagesPrompt,
+  usePackagesPrompt,
+} from "@/components/shared/PackagesPrompt";
 import {
   carrierLine,
   type CarrierBrief,
@@ -254,27 +258,7 @@ export function PackingLoadingForm({
     }
   );
   // Chọn chứng từ (tick / quét QR) → hộp nhập số kiện; quét liên tục thì xếp hàng lần lượt
-  const [pkgQueue, setPkgQueue] = useState<string[]>([]);
-  const [pkgDraft, setPkgDraft] = useState("");
-  const pkgModalRef = useRef<HTMLDivElement>(null);
-  // iOS chỉ bật bàn phím khi focus ngay trong thao tác chạm → focus ô ẩn trước, hộp mở ra chuyển focus sang ô thật
-  const pkgGhostRef = useRef<HTMLInputElement>(null);
-  const askPackages = (key: string, fromTap: boolean) => {
-    if (fromTap) pkgGhostRef.current?.focus({ preventScroll: true });
-    setPkgQueue((q) => (q.includes(key) ? q : [...q, key]));
-  };
-  const pkgKey = pkgQueue[0] ?? null;
-  useEffect(() => {
-    if (pkgKey) setPkgDraft(packagesByKey[pkgKey] ? String(packagesByKey[pkgKey]) : "");
-    // chỉ điền lại khi sang chứng từ khác
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pkgKey]);
-  const confirmPackages = () => {
-    const n = Math.floor(Number(pkgDraft));
-    if (!pkgKey || !(n > 0)) return;
-    setPackagesByKey((prev) => ({ ...prev, [pkgKey]: n }));
-    setPkgQueue((q) => q.slice(1));
-  };
+  const pkgPrompt = usePackagesPrompt(packagesByKey, setPackagesByKey);
   // Số kiện phiếu = tổng số kiện các chứng từ đang chọn
   const numberOfPackages = selectedKeys.reduce(
     (sum, k) => sum + (packagesByKey[k] || 0),
@@ -323,7 +307,7 @@ export function PackingLoadingForm({
     setSelectedInvoiceCache((prev) => ({ ...prev, [key]: document }));
     setSelectedKeys((prev) => [...prev, key]);
     setInvoiceSearch("");
-    askPackages(key, false);
+    pkgPrompt.ask(key, false);
   };
 
   const [showLoadingByDropdown, setShowLoadingByDropdown] = useState(false);
@@ -401,7 +385,7 @@ export function PackingLoadingForm({
       if (
         invoiceDropdownRef.current &&
         !invoiceDropdownRef.current.contains(event.target as Node) &&
-        !pkgModalRef.current?.contains(event.target as Node)
+        !isInPackagesPrompt(event.target)
       ) {
         setShowInvoiceDropdown(false);
       }
@@ -419,7 +403,7 @@ export function PackingLoadingForm({
         return;
       }
       setSelectedKeys(selectedKeys.filter((k) => k !== key));
-      setPkgQueue((q) => q.filter((k) => k !== key));
+      pkgPrompt.drop(key);
       setInvoiceSearch("");
     } else {
       const invoice = availableInvoices.find(
@@ -456,7 +440,7 @@ export function PackingLoadingForm({
           }));
           setSelectedKeys([...selectedKeys, key]);
           setInvoiceSearch("");
-          askPackages(key, true);
+          pkgPrompt.ask(key, true);
         } else {
           const firstInvoice = selectedInvoiceCache[selectedKeys[0]];
           if (firstInvoice?.branchId !== invoice.branchId) {
@@ -469,7 +453,7 @@ export function PackingLoadingForm({
           }));
           setSelectedKeys([...selectedKeys, key]);
           setInvoiceSearch("");
-          askPackages(key, true);
+          pkgPrompt.ask(key, true);
         }
       }
     }
@@ -482,7 +466,7 @@ export function PackingLoadingForm({
     setSelectedKeys([]);
     setSelectedInvoiceCache({});
     setPackagesByKey({});
-    setPkgQueue([]);
+    pkgPrompt.reset();
     setNote("");
     setImages([]);
     setInvoiceSearch("");
@@ -868,13 +852,7 @@ export function PackingLoadingForm({
               <div className="border rounded divide-y">
                 {selectedInvoices.map((doc) => {
                   const key = docKey(doc.kind, doc.id);
-                  const v = packagesByKey[key];
                   const pkgLocked = pkgLockedKeys.has(key);
-                  const setPkg = (n: number) =>
-                    setPackagesByKey((prev) => ({
-                      ...prev,
-                      [key]: Math.max(0, Math.min(99999, n)),
-                    }));
                   return (
                     <div
                       key={key}
@@ -890,49 +868,24 @@ export function PackingLoadingForm({
                           </div>
                         )}
                       </div>
-                      <div className="flex items-center gap-1.5 text-sm text-gray-600 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (v > 1) return setPkg(v - 1);
-                            // Về 0 → hỏi bỏ chứng từ khỏi phiếu
-                            const ok = await confirmAction(
-                              `Bỏ ${doc.code} khỏi phiếu loading?`,
-                              { confirmText: "Bỏ khỏi phiếu", danger: true }
-                            );
-                            if (ok) toggleInvoice(key);
-                          }}
-                          // Phiếu ký gửi đã xuất kho khi sửa loading: không bỏ được → dừng ở 1
-                          disabled={pkgLocked || (!(v > 1) && lockedKeys.has(key))}
-                          aria-label={`Giảm số kiện ${doc.code}`}
-                          className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center border rounded hover:bg-gray-50 active:bg-gray-100 disabled:opacity-40">
-                          <Minus className="w-4 h-4" />
-                        </button>
-                        <input
-                          type="text"
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={v ? String(v) : ""}
-                          onChange={(e) =>
-                            setPkg(Number(e.target.value.replace(/\D/g, "")) || 0)
-                          }
-                          aria-label={`Số kiện ${doc.code}`}
-                          placeholder="0"
-                          disabled={pkgLocked}
-                          className={`w-14 h-10 sm:h-8 border rounded px-1 text-base sm:text-sm text-center disabled:bg-gray-50 disabled:text-gray-500 ${
-                            v > 0 ? "" : "border-red-300"
-                          }`}
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setPkg((v || 0) + 1)}
-                          disabled={pkgLocked}
-                          aria-label={`Tăng số kiện ${doc.code}`}
-                          className="w-10 h-10 sm:w-8 sm:h-8 flex items-center justify-center border rounded hover:bg-gray-50 active:bg-gray-100 disabled:opacity-40">
-                          <Plus className="w-4 h-4" />
-                        </button>
-                        <span className="ml-0.5">kiện</span>
-                      </div>
+                      <PackageStepper
+                        code={doc.code}
+                        value={packagesByKey[key]}
+                        onChange={(n) =>
+                          setPackagesByKey((prev) => ({ ...prev, [key]: n }))
+                        }
+                        onZero={async () => {
+                          // Về 0 → hỏi bỏ chứng từ khỏi phiếu
+                          const ok = await confirmAction(
+                            `Bỏ ${doc.code} khỏi phiếu loading?`,
+                            { confirmText: "Bỏ khỏi phiếu", danger: true }
+                          );
+                          if (ok) toggleInvoice(key);
+                        }}
+                        disabled={pkgLocked}
+                        // Phiếu ký gửi đã xuất kho khi sửa loading: không bỏ được → dừng ở 1
+                        zeroDisabled={lockedKeys.has(key)}
+                      />
                     </div>
                   );
                 })}
@@ -1094,97 +1047,17 @@ export function PackingLoadingForm({
         </form>
       </div>
 
-      <input
-        ref={pkgGhostRef}
-        type="text"
-        inputMode="numeric"
-        aria-hidden
-        tabIndex={-1}
-        className="fixed top-0 left-0 h-0 w-0 opacity-0 pointer-events-none text-base"
+      <PackagesPromptModal
+        prompt={pkgPrompt}
+        title={pkgPrompt.current ? selectedInvoiceCache[pkgPrompt.current]?.code : ""}
+        subtitle={
+          pkgPrompt.current
+            ? selectedInvoiceCache[pkgPrompt.current]?.customer?.name
+            : ""
+        }
+        onRemove={toggleInvoice}
+        removeDisabled={!!pkgPrompt.current && lockedKeys.has(pkgPrompt.current)}
       />
-      {pkgKey && (
-        <div className="fixed inset-0 z-[80] bg-black/40 flex items-end sm:items-center justify-center sm:p-4">
-          <div
-            ref={pkgModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pkg-modal-title"
-            className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-lg p-4 sm:p-5 space-y-3">
-            <div>
-              <h3 id="pkg-modal-title" className="text-lg font-semibold">
-                Số kiện · {selectedInvoiceCache[pkgKey]?.code}
-              </h3>
-              <p className="text-sm text-gray-500 truncate">
-                {selectedInvoiceCache[pkgKey]?.customer?.name}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setPkgDraft(String(Math.max(1, (Number(pkgDraft) || 0) - 1)))
-                }
-                disabled={!(Number(pkgDraft) > 1)}
-                aria-label="Giảm số kiện"
-                // giữ focus ở ô nhập → bàn phím không bị đóng
-                onMouseDown={(e) => e.preventDefault()}
-                className="w-14 h-14 flex-shrink-0 flex items-center justify-center border rounded-lg hover:bg-gray-50 active:bg-gray-100 disabled:opacity-40">
-                <Minus className="w-5 h-5" />
-              </button>
-              <input
-                type="text"
-                inputMode="numeric"
-                pattern="[0-9]*"
-                enterKeyHint="done"
-                autoFocus
-                value={pkgDraft}
-                onChange={(e) => setPkgDraft(e.target.value.replace(/\D/g, "").slice(0, 5))}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    confirmPackages();
-                  }
-                }}
-                aria-label="Số kiện"
-                placeholder="Nhập số kiện"
-                className="flex-1 min-w-0 h-14 border rounded-lg px-3 text-2xl text-center"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setPkgDraft(String(Math.min(99999, (Number(pkgDraft) || 0) + 1)))
-                }
-                aria-label="Tăng số kiện"
-                // giữ focus ở ô nhập → bàn phím không bị đóng
-                onMouseDown={(e) => e.preventDefault()}
-                className="w-14 h-14 flex-shrink-0 flex items-center justify-center border rounded-lg hover:bg-gray-50 active:bg-gray-100">
-                <Plus className="w-5 h-5" />
-              </button>
-            </div>
-            {pkgQueue.length > 1 && (
-              <p className="text-xs text-gray-500">
-                Còn {pkgQueue.length - 1} chứng từ chờ nhập số kiện
-              </p>
-            )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => toggleInvoice(pkgKey)}
-                disabled={lockedKeys.has(pkgKey)}
-                className="flex-1 border rounded-lg py-3 sm:py-2 text-gray-700 hover:bg-gray-50 disabled:opacity-50">
-                Bỏ chọn
-              </button>
-              <button
-                type="button"
-                onClick={confirmPackages}
-                disabled={!(Number(pkgDraft) > 0)}
-                className="flex-1 rounded-lg py-3 sm:py-2 bg-brand text-white font-medium disabled:opacity-50">
-                Xác nhận
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
 
       {previewImage && (
         <div
