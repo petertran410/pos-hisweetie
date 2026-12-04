@@ -125,6 +125,8 @@ export function InvoicesMobileDetailSheet({
   const hasPermUpdate = useCan("invoices", "update");
   const hasPermUpdateFinalized = useCan("invoices", "update_finalized");
   const hasPermPrint = useCan("invoices", "print");
+  // Dòng "Giá vốn" trên từng sản phẩm chỉ hiện khi có quyền này.
+  const hasPermViewCost = useCan("invoices", "view_cost_price");
   const isAdmin = useIsAdmin();
   const {
     data: hasActiveCashPackingSlip = false,
@@ -598,6 +600,14 @@ export function InvoicesMobileDetailSheet({
                                 <span className="text-xs text-red-500">
                                   Giảm: -
                                   {formatCurrency(Number(detail.discount))}
+                                </span>
+                              )}
+                              {hasPermViewCost && (
+                                <span className="text-xs text-gray-500">
+                                  Giá vốn:{" "}
+                                  {formatCurrency(
+                                    Math.round(Number(detail.costPrice) || 0)
+                                  )}
                                 </span>
                               )}
                             </div>

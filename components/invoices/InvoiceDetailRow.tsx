@@ -44,10 +44,7 @@ import { DeliveryInfoCard } from "../shared/DeliveryInfoSection";
 import { CodeLink } from "../shared/CodeLink";
 import { MoreActionsMenu } from "../shared/MoreActionsMenu";
 import { LineTypeBadge, PromotionLineName } from "../shared/LineTypeBadge";
-import {
-  ColdCargoBadge,
-  ColdCargoSummary,
-} from "../shared/ColdCargoBadge";
+import { ColdCargoBadge, ColdCargoSummary } from "../shared/ColdCargoBadge";
 import { useCan, useIsAdmin } from "@/lib/hooks/useCan";
 import { useInvoiceCashPackingLock } from "@/lib/hooks/useInvoiceCashPackingLock";
 import { findAddressFromDelivery } from "@/lib/utils/customer-address";
@@ -88,8 +85,13 @@ export function InvoiceDetailRow({
 }: InvoiceDetailRowProps) {
   const router = useRouter();
   const { data: invoice, isLoading } = useInvoice(invoiceId);
-  useRegisterCustomerInView(invoice?.customer, `Hóa đơn ${invoice?.code ?? ""}`);
-  useRegisterPosInView(invoice ? { type: "invoice", id: invoice.id, code: invoice.code } : null);
+  useRegisterCustomerInView(
+    invoice?.customer,
+    `Hóa đơn ${invoice?.code ?? ""}`
+  );
+  useRegisterPosInView(
+    invoice ? { type: "invoice", id: invoice.id, code: invoice.code } : null
+  );
   const updateInvoice = useUpdateInvoice();
   const cancelInvoice = useCancelInvoice();
   const [isSaving, setIsSaving] = useState(false);
@@ -105,6 +107,8 @@ export function InvoiceDetailRow({
   const hasPermUpdateFinalized = useCan("invoices", "update_finalized");
   const hasPermPrint = useCan("invoices", "print");
   const hasPermExport = useCan("invoices", "export");
+  // Cột "Giá vốn" (bảng sản phẩm + file xuất) chỉ hiện khi có quyền này.
+  const hasPermViewCost = useCan("invoices", "view_cost_price");
 
   const hasPermReportDelivered = useCan("invoices", "report_delivered");
   const isAdmin = useIsAdmin();
@@ -386,7 +390,9 @@ export function InvoiceDetailRow({
     (!isFinalized || hasPermUpdateFinalized);
   const cashPackingLockApplies =
     !isAdmin &&
-    (isCheckingCashPacking || cashPackingCheckFailed || hasActiveCashPackingSlip);
+    (isCheckingCashPacking ||
+      cashPackingCheckFailed ||
+      hasActiveCashPackingSlip);
   const customerDebt = Math.max(0, Number(invoice.debtAmount || 0));
 
   // Nút "Đã Báo Đơn":
@@ -395,8 +401,9 @@ export function InvoiceDetailRow({
   const canReportDelivered =
     isAdmin || invoice.status !== INVOICE_STATUS.DELIVERED;
   const shippingFee =
-    Number((invoice as typeof invoice & { shippingFee?: number }).shippingFee) ||
-    0;
+    Number(
+      (invoice as typeof invoice & { shippingFee?: number }).shippingFee
+    ) || 0;
 
   // Nút "Kết thúc" chỉ ẩn khi hóa đơn đã Hoàn thành hoặc Đã hủy.
   // KHÔNG ẩn khi mới ở DELIVERED (Giao thành công) — vì sau khi "Đã Báo Đơn"
@@ -433,11 +440,15 @@ export function InvoiceDetailRow({
 
   const handleExportFile = () => {
     try {
+      // Cột "Giá vốn" chỉ có trong file khi user có quyền invoices:view_cost_price.
+      // Đặt ngay sau "Số lượng" như trên màn hình. Dời cột thì sửa cùng lúc
+      // header, itemRows và ws["!cols"] để không lệch.
       const header = [
         "Mã hàng",
         "Tên hàng",
         "Đơn vị tính",
         "Số lượng",
+        ...(hasPermViewCost ? ["Giá vốn"] : []),
         "Đơn giá",
         "Giảm giá %",
         "Giảm giá",
@@ -450,6 +461,7 @@ export function InvoiceDetailRow({
         item.product?.name ?? item.productName ?? "",
         item.product?.unit ?? "",
         Number(item.quantity) || 0,
+        ...(hasPermViewCost ? [Math.round(Number(item.costPrice) || 0)] : []),
         Number(item.price) || 0,
         Number(item.discountRatio ?? 0) || 0,
         Number(item.discount ?? 0) || 0,
@@ -457,8 +469,8 @@ export function InvoiceDetailRow({
         Number(item.totalPrice) || 0,
       ]);
 
-      // Dòng tổng kết: label ở cột áp chót (index 7), giá trị ở cột cuối (index 8).
-      const blank = ["", "", "", "", "", "", ""];
+      // Dòng tổng kết: label ở cột áp chót, giá trị ở cột cuối.
+      const blank: string[] = Array(header.length - 2).fill("");
       const summaryRows = [
         [
           ...blank,
@@ -483,6 +495,7 @@ export function InvoiceDetailRow({
         { wch: 45 }, // Tên hàng
         { wch: 12 }, // Đơn vị tính
         { wch: 10 }, // Số lượng
+        ...(hasPermViewCost ? [{ wch: 14 }] : []), // Giá vốn
         { wch: 12 }, // Đơn giá
         { wch: 10 }, // Giảm giá %
         { wch: 12 }, // Giảm giá
@@ -490,9 +503,12 @@ export function InvoiceDetailRow({
         { wch: 14 }, // Thành tiền
       ];
 
-      // Number format cho các cột tiền/số lượng.
+      // Number format cho các cột tiền/số lượng (từ "Số lượng" tới cột cuối).
       const range = XLSX.utils.decode_range(ws["!ref"] as string);
-      const moneyCols = [3, 4, 5, 6, 7, 8];
+      const moneyCols = Array.from(
+        { length: header.length - 3 },
+        (_, i) => i + 3
+      );
       for (let r = 1; r <= range.e.r; r++) {
         for (const c of moneyCols) {
           const cell = ws[XLSX.utils.encode_cell({ r, c })];
@@ -724,6 +740,11 @@ export function InvoiceDetailRow({
                             <th className="px-[10px] py-2 text-center text-sm font-semibold text-gray-700  tracking-wider">
                               Số lượng
                             </th>
+                            {hasPermViewCost && (
+                              <th className="px-[10px] py-2 text-right text-sm font-semibold text-gray-700  tracking-wider">
+                                Giá vốn
+                              </th>
+                            )}
                             <th className="px-[10px] py-2 text-right text-sm font-semibold text-gray-700  tracking-wider">
                               Đơn giá
                             </th>
@@ -813,6 +834,18 @@ export function InvoiceDetailRow({
                                       {item.quantity}
                                     </span>
                                   </td>
+                                  {/* Thứ tự phải khớp <th> "Giá vốn" ở thead (sau Số lượng). */}
+                                  {hasPermViewCost && (
+                                    <td className="px-[10px] py-2 text-right">
+                                      <span className="text-md text-gray-900">
+                                        {formatCurrency(
+                                          Math.round(
+                                            Number(item.costPrice) || 0
+                                          )
+                                        )}
+                                      </span>
+                                    </td>
+                                  )}
                                   <td className="px-[10px] py-2 text-right">
                                     <span className="text-md text-gray-900">
                                       {formatCurrency(Number(item.price))}
@@ -978,9 +1011,7 @@ export function InvoiceDetailRow({
               {/* Action footer */}
               <div className="flex flex-wrap items-center justify-between gap-2 pt-4 mt-4 border-t border-gray-200">
                 <div className="flex gap-2">
-                  {canCancel &&
-                    hasPermCancel &&
-                    !cashPackingLockApplies && (
+                  {canCancel && hasPermCancel && !cashPackingLockApplies && (
                     <button
                       onClick={handleCancel}
                       disabled={isSaving}
@@ -1004,9 +1035,7 @@ export function InvoiceDetailRow({
                   </button>
                 </div>
                 <div className="ml-auto flex flex-wrap justify-end gap-2">
-                  {canProcess &&
-                    hasPermUpdate &&
-                    !cashPackingLockApplies && (
+                  {canProcess && hasPermUpdate && !cashPackingLockApplies && (
                     <button
                       onClick={handleProcessInvoice}
                       disabled={isSaving}
@@ -1023,21 +1052,21 @@ export function InvoiceDetailRow({
                   </button>
                   {hasPermPrint &&
                     invoice.status !== INVOICE_STATUS.CANCELLED && (
-                    <>
-                      <button
-                        onClick={handlePrintWarehouseExport}
-                        className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
-                        <Printer className="w-3.5 h-3.5" />
-                        In phiếu xuất kho
-                      </button>
-                      <button
-                        onClick={() => setShowLabelA6(true)}
-                        className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
-                        <Printer className="w-3.5 h-3.5" />
-                        In tem A6
-                      </button>
-                    </>
-                  )}
+                      <>
+                        <button
+                          onClick={handlePrintWarehouseExport}
+                          className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
+                          <Printer className="w-3.5 h-3.5" />
+                          In phiếu xuất kho
+                        </button>
+                        <button
+                          onClick={() => setShowLabelA6(true)}
+                          className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
+                          <Printer className="w-3.5 h-3.5" />
+                          In tem A6
+                        </button>
+                      </>
+                    )}
                   {hasPermPrint && (
                     <button
                       onClick={handlePrint}
@@ -1048,12 +1077,13 @@ export function InvoiceDetailRow({
                   )}
                   <MoreActionsMenu
                     actions={[
-                      canReportDelivered && hasPermReportDelivered && {
-                        label: "Đã Báo Đơn",
-                        icon: PackageCheck,
-                        onClick: handleMarkDelivered,
-                        disabled: isSaving,
-                      },
+                      canReportDelivered &&
+                        hasPermReportDelivered && {
+                          label: "Đã Báo Đơn",
+                          icon: PackageCheck,
+                          onClick: handleMarkDelivered,
+                          disabled: isSaving,
+                        },
                       !hideCompleteButton && {
                         label: "Kết thúc",
                         icon: CheckCircle2,
