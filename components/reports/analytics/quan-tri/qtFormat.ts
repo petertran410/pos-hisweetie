@@ -12,8 +12,8 @@ export const QT_METRIC_OPTIONS: { key: QtMetric; label: string }[] = [
   { key: "margin", label: "% Lợi Nhuận" },
 ];
 
-/** Tên chỉ số trong tiêu đề (tille_*): "Số Lượng Bán" / "Sản Lượng" (xu hướng). */
-export function qtMetricTitle(m: QtMetric, trend = false): string {
+/** Tên chỉ số trong tiêu đề (tille_*); Sản lượng = sản lượng thuần. */
+export function qtMetricTitle(m: QtMetric): string {
   switch (m) {
     case "amount":
       return "Doanh Số";
@@ -26,7 +26,7 @@ export function qtMetricTitle(m: QtMetric, trend = false): string {
     case "margin":
       return "% Lợi Nhuận";
     default:
-      return trend ? "Sản Lượng" : "Số Lượng Bán";
+      return "Sản Lượng Thuần";
   }
 }
 

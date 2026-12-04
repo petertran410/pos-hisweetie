@@ -247,7 +247,7 @@ export function OverviewSection({
               },
               {
                 key: "quantity",
-                label: "Sản Lượng",
+                label: "Sản Lượng Thuần",
                 align: "right",
                 format: (v) => full(Number(v)),
               },

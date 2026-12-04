@@ -91,7 +91,10 @@ export interface QtGrowthCards {
   revenue: QtCard;
   /** Doanh số − giảm giá trên hoá đơn − hàng trả. */
   netRevenue: QtCard;
+  /** Tổng Quan: sản lượng thuần (dòng có tiền − trả lại); trang khác: mọi dòng. */
   quantity: QtCard;
+  /** Chỉ trang Tổng Quan: hàng tặng / 0 đồng. */
+  freeQuantity?: QtCard;
   aov: QtCard;
   arpc: QtCard;
   /** gross_profit, % = growth_netProfit_samePeriod */

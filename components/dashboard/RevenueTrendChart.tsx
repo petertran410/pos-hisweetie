@@ -106,7 +106,7 @@ export function RevenueTrendChart({
               yAxisId="profit"
               type="monotone"
               dataKey="profit"
-              name="Lợi nhuận (tạm tính)"
+              name="Lợi nhuận"
               stroke={DT_COLORS.gold}
               strokeWidth={2.5}
               dot={false}

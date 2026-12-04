@@ -12,12 +12,12 @@ export const METRIC_OPTIONS: { key: AnalyticsMetric; label: string }[] = [
   { key: "customers", label: "Khách Hàng" },
 ];
 
-/** Tên chỉ số dùng trong tiêu đề biểu đồ. */
-export function metricTitle(m: AnalyticsMetric, trend = false): string {
+/** Tên chỉ số dùng trong tiêu đề biểu đồ (Sản lượng = sản lượng thuần). */
+export function metricTitle(m: AnalyticsMetric): string {
   if (m === "amount") return "Doanh Số";
   if (m === "orders") return "Hóa Đơn";
   if (m === "customers") return "Khách Hàng";
-  return trend ? "Sản Lượng" : "Số Lượng Bán";
+  return "Sản Lượng Thuần";
 }
 
 export function metricValue(

@@ -59,7 +59,7 @@ export function PeriodicDashboardView({ data }: { data: PeriodicDashboard }) {
       <MiniTable
         head={[
           { label: "Sản phẩm" },
-          { label: "Sản lượng", align: "right", width: "40%" },
+          { label: "Sản lượng thuần", align: "right", width: "40%" },
           { label: "DT", align: "right", width: "70px" },
         ]}
         rows={rows.map((r) => [
