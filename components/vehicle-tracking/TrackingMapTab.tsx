@@ -588,6 +588,20 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
     }
     return out;
   }, [routes.lines, selected, trail.data, focusId, trails]);
+  // Chọn xe (thẻ ở sidebar / marker) → bản đồ phóng vào chuyến của xe: xe, tuyến, điểm dừng, vệt đã đi
+  const fitTo = useMemo<LatLng[] | undefined>(() => {
+    if (!selected) return undefined;
+    const id = selected.vehicleId;
+    return [
+      [selected.lat, selected.lng],
+      ...lines
+        .filter((l) => l.vehicleId === id || l.id === "trail")
+        .flatMap((l) => l.points),
+      ...routes.stops
+        .filter((s) => routes.vehicleByStop.get(s.id) === id)
+        .map((s): LatLng => [s.lat, s.lng]),
+    ];
+  }, [selected, lines, routes]);
   const counts = useMemo(() => {
     const c: Record<VehicleMotion, number> = {
       moving: 0,
@@ -675,6 +689,7 @@ export function TrackingMapTab({ branchId }: { branchId: number | null }) {
             animateVehicles
             lines={lines}
             stops={mapStops}
+            fitTo={fitTo}
             fitKey={
               selected
                 ? `veh-${selected.vehicleId}-${trail.isSuccess}`

@@ -100,6 +100,8 @@ export interface TrackAsiaMapProps {
   lines?: MapLine[];
   /** Đổi giá trị → fitBounds lại theo toàn bộ nội dung */
   fitKey?: string | number;
+  /** Có → khi fitKey đổi chỉ fit theo các điểm này (vd chuyến của xe đang chọn) thay vì toàn bộ nội dung */
+  fitTo?: LatLng[];
   /** Chừa thêm đáy khi fit (px) — khi có thanh điều khiển phủ lên đáy bản đồ */
   fitPadBottom?: number;
   /** Cho kéo marker điểm dừng (sửa toạ độ); trả false → đặt marker về chỗ cũ */
@@ -326,6 +328,7 @@ export function TrackAsiaMap({
   stops,
   lines,
   fitKey,
+  fitTo,
   fitPadBottom = 0,
   draggableStops = false,
   onStopDrag,
@@ -567,11 +570,13 @@ export function TrackAsiaMap({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || fitKey === undefined) return;
-    const pts: LatLng[] = [
-      ...(lines ?? []).flatMap((l) => l.points),
-      ...(stops ?? []).map((s): LatLng => [s.lat, s.lng]),
-      ...(vehicles ?? []).map((v): LatLng => [v.lat, v.lng]),
-    ];
+    const pts: LatLng[] = fitTo?.length
+      ? fitTo
+      : [
+          ...(lines ?? []).flatMap((l) => l.points),
+          ...(stops ?? []).map((s): LatLng => [s.lat, s.lng]),
+          ...(vehicles ?? []).map((v): LatLng => [v.lat, v.lng]),
+        ];
     if (!pts.length) return;
     if (pts.length === 1) {
       const jump = () =>
