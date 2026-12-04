@@ -180,7 +180,7 @@ export interface TopBuyer {
   code: string;
   name: string;
   totalRevenue: number;
-  /** Doanh thu − giá vốn kho (như thẻ Lợi nhuận). */
+  /** Doanh thu thuần − giá vốn lúc bán (như thẻ Lợi nhuận). */
   totalProfit: number;
   invoiceCount: number;
 }

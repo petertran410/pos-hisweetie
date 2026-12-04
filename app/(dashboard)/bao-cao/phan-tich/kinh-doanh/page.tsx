@@ -116,7 +116,7 @@ export default function AnalyticsBusinessPage() {
       ) : isLoading || !data ? (
         <div className="space-y-3">
           <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(208px,1fr))]">
-            {[0, 1, 2, 3].map((i) => (
+            {[0, 1, 2, 3, 4].map((i) => (
               <div key={i} className="dt-sk h-[132px] rounded-xl" />
             ))}
           </div>
@@ -139,7 +139,7 @@ export default function AnalyticsBusinessPage() {
               />
             ) : (
               <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
-                {[0, 1, 2, 3, 4, 5].map((i) => (
+                {[0, 1, 2, 3, 4, 5, 6].map((i) => (
                   <div key={i} className="dt-sk h-[132px] rounded-xl" />
                 ))}
               </div>
@@ -169,8 +169,10 @@ export default function AnalyticsBusinessPage() {
           <div
             className="text-[11.5px] text-right"
             style={{ color: "var(--dt-text-muted)" }}>
+            Doanh thu thuần = doanh số − giảm giá trên hoá đơn − hàng trả (theo
+            ngày nhận hàng trả).{" "}
             {canProfit &&
-              "Lợi nhuận gộp = doanh thu thuần (đã trừ giảm giá hoá đơn, hàng trả) − giá vốn hàng bán (giá vốn lúc bán; thiếu thì giá vốn hiện tại). "}
+              "Lợi nhuận gộp = doanh thu thuần − giá vốn hàng bán (giá vốn lúc bán; thiếu thì giá vốn hiện tại). "}
             Dữ liệu cập nhật vào lúc {formatDate(data.updatedAt)}
           </div>
         </>

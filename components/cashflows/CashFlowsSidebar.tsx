@@ -40,6 +40,12 @@ const STATUS_OPTIONS = [
   { value: "2", label: "Đã hủy" },
 ];
 
+// Theo ô "Thông tin xuất hóa đơn" của người nộp/nhận (cột cùng tên trên bảng).
+const INVOICE_INFO_OPTIONS = [
+  { value: "has", label: "Có thông tin" },
+  { value: "none", label: "Không có thông tin" },
+];
+
 const METHOD_OPTIONS = [
   { value: "cash", label: "Tiền mặt" },
   { value: "transfer", label: "Chuyển khoản" },
@@ -80,6 +86,7 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
     useState<TimeRangeState>(DEFAULT_TIME_RANGE);
   const [selectedType, setSelectedType] = useState("");
   const [selectedStatus, setSelectedStatus] = useState("");
+  const [selectedInvoiceInfo, setSelectedInvoiceInfo] = useState("");
   const [selectedMethod, setSelectedMethod] = useState("");
   const [selectedBankAccountIds, setSelectedBankAccountIds] = useState<
     number[]
@@ -101,6 +108,7 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
       n++;
     if (selectedType) n++;
     if (selectedStatus) n++;
+    if (selectedInvoiceInfo) n++;
     if (selectedMethod) n++;
     if (selectedBankAccountIds.length > 0) n++;
     if (creatorIds.length > 0) n++;
@@ -111,6 +119,7 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
     timeRange,
     selectedType,
     selectedStatus,
+    selectedInvoiceInfo,
     selectedMethod,
     selectedBankAccountIds,
     creatorIds,
@@ -143,6 +152,7 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
       if (selectedType === "receipt") f.isReceipt = true;
       else if (selectedType === "payment") f.isReceipt = false;
       if (selectedStatus) f.status = parseInt(selectedStatus);
+      if (selectedInvoiceInfo) f.hasInvoiceInfo = selectedInvoiceInfo === "has";
       if (selectedMethod) f.method = [selectedMethod];
       if (selectedMethod === "transfer" && selectedBankAccountIds.length > 0)
         f.accountIds = selectedBankAccountIds;
@@ -163,6 +173,7 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
     timeRange,
     selectedType,
     selectedStatus,
+    selectedInvoiceInfo,
     selectedMethod,
     selectedBankAccountIds,
     creatorIds,
@@ -175,6 +186,7 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
     setTimeRange(DEFAULT_TIME_RANGE);
     setSelectedType("");
     setSelectedStatus("");
+    setSelectedInvoiceInfo("");
     setSelectedMethod("");
     setSelectedBankAccountIds([]);
     setCreatorIds([]);
@@ -247,6 +259,20 @@ export function CashFlowsSidebar({ onFiltersChange }: CashFlowsSidebarProps) {
             options={STATUS_OPTIONS}
             value={selectedStatus}
             onChange={setSelectedStatus}
+            placeholder="Tất cả"
+            searchable={false}
+          />
+        </div>
+
+        {/* ── Thông tin xuất hóa đơn của người nộp/nhận ── */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Thông tin xuất hóa đơn
+          </label>
+          <FilterSearchableSelect
+            options={INVOICE_INFO_OPTIONS}
+            value={selectedInvoiceInfo}
+            onChange={setSelectedInvoiceInfo}
             placeholder="Tất cả"
             searchable={false}
           />

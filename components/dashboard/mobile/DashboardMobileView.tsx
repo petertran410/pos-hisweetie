@@ -464,7 +464,7 @@ export function DashboardMobileView() {
         {/* Hero */}
         <div className="dt-m-hero">
           <div className="lab">
-            <i /> Doanh thu {rangeWord}
+            <i /> Doanh thu thuần {rangeWord}
           </div>
           <div className="big">{money(s?.currentRevenue ?? 0)}</div>
           <span className="delta">
@@ -520,7 +520,7 @@ export function DashboardMobileView() {
         <div className="dt-m-card" style={{ marginTop: 18 }}>
           <div className="ch">
             <div>
-              <h3>Doanh thu{canSeeProfit ? " / lợi nhuận" : ""}</h3>
+              <h3>Doanh thu thuần{canSeeProfit ? " / lợi nhuận" : ""}</h3>
               <div className="sub">
                 {range === "custom"
                   ? customLabel(rangeCustom)
@@ -542,7 +542,7 @@ export function DashboardMobileView() {
             <div>
               <h3>So sánh chi nhánh</h3>
               <div className="sub">
-                {branchMetric === "profit" ? "Lợi nhuận" : "Doanh thu"} ·{" "}
+                {branchMetric === "profit" ? "Lợi nhuận" : "Doanh thu thuần"} ·{" "}
                 <span className="dt-m-subsel">
                   {branchPeriod === "custom"
                     ? customLabel(branchCustom)

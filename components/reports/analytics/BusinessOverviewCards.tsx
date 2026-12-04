@@ -1,11 +1,17 @@
 "use client";
 
-import { Banknote, Package, ShoppingCart, UserRound } from "lucide-react";
+import {
+  Banknote,
+  Package,
+  ShoppingCart,
+  UserRound,
+  Wallet,
+} from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import type { BusinessOverview, CardValue } from "@/lib/api/analytics-reports";
 import { growthDelta, money, intText } from "./analyticsFormat";
 
-/** 4 thẻ của trang Tổng Quan: Doanh Số, Sản Lượng, AOV, ARPC (kèm % so kỳ trước). */
+/** 5 thẻ của trang Tổng Quan: Doanh Số, Doanh Thu Thuần, Sản Lượng, AOV, ARPC (kèm % so kỳ trước). */
 export function BusinessOverviewCards({ data }: { data: BusinessOverview }) {
   const cards = data.cards;
   if (!cards) return null;
@@ -46,6 +52,15 @@ export function BusinessOverviewCards({ data }: { data: BusinessOverview }) {
         "#E0F6F9",
         "#00A5B5",
         "#00B7CC",
+      )}
+      {item(
+        "Doanh Thu Thuần",
+        cards.netRevenue,
+        money,
+        <Wallet className="w-[18px] h-[18px]" />,
+        "#E0F6F9",
+        "#0D3B42",
+        "#0D3B42",
       )}
       {item(
         "Sản Lượng",

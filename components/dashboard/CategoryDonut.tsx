@@ -19,13 +19,17 @@ export function CategoryDonut({ data }: Props) {
     );
   }
 
+  // Doanh thu thuần của nhóm có thể âm (hàng trả trong kỳ nhiều hơn hàng bán) → không vẽ lát âm.
+  // Dữ liệu xếp giảm dần nên nhóm âm nằm cuối, màu các lát dương giữ đúng thứ tự như chú thích.
+  const slices = data.filter((c) => c.revenue > 0);
+
   return (
     <>
       <div className="h-[240px] [&_*:focus]:outline-none [&_.recharts-surface]:outline-none">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
             <Pie
-              data={data}
+              data={slices}
               dataKey="revenue"
               nameKey="name"
               innerRadius="62%"
@@ -34,7 +38,7 @@ export function CategoryDonut({ data }: Props) {
               stroke="#fff"
               strokeWidth={2.5}
               tabIndex={-1}>
-              {data.map((_, i) => (
+              {slices.map((_, i) => (
                 <Cell
                   key={i}
                   tabIndex={-1}

@@ -143,6 +143,8 @@ export interface CashFlowQueryParams {
   /** Khoảng số tiền (VND), tính cả 2 mốc. */
   minAmount?: number;
   maxAmount?: number;
+  /** Ô "Thông tin xuất hóa đơn" của người nộp/nhận: true = có, false = không có. */
+  hasInvoiceInfo?: boolean;
   status?: number;
   ids?: number[];
   pageSize?: number;

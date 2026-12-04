@@ -393,7 +393,7 @@ function HomeContent() {
               iconBg="rgba(0,183,204,.12)"
               iconColor="#00B7CC"
               accent="#00B7CC"
-              name="Doanh thu"
+              name="Doanh thu thuần"
               value={money(s?.currentRevenue ?? 0)}
               delta={s && !allTime ? deltaPct(s.revenueChange) : undefined}
               deltaDir={dir(s?.revenueChange ?? 0)}
@@ -413,7 +413,7 @@ function HomeContent() {
                     : undefined
                 }
                 deltaDir={dir(s?.profitChange ?? 0)}
-                vs="theo giá vốn kho"
+                vs="theo giá vốn lúc bán"
               />
             )}
             <KpiCard
@@ -496,7 +496,8 @@ function HomeContent() {
                 style={{ borderColor: "var(--dt-border)" }}>
                 <div>
                   <h3 className="text-[15.5px] font-bold">
-                    Doanh thu{canSeeProfit ? " / lợi nhuận" : ""} theo thời gian
+                    Doanh thu thuần{canSeeProfit ? " / lợi nhuận" : ""} theo thời
+                    gian
                   </h3>
                   <div
                     className="text-[12.5px] mt-0.5"
@@ -683,7 +684,7 @@ function HomeContent() {
                   <div
                     className="text-[12.5px] mt-0.5"
                     style={{ color: "var(--dt-text-muted)" }}>
-                    {branchMetric === "profit" ? "Lợi nhuận" : "Doanh thu"} ·{" "}
+                    {branchMetric === "profit" ? "Lợi nhuận" : "Doanh thu thuần"} ·{" "}
                     {branchRange === "custom"
                       ? customLabel(branchCustom)
                       : PERIOD_LABEL[branchRange].toLowerCase()}

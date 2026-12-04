@@ -85,6 +85,8 @@ export interface BusinessOverview {
   updatedAt: string;
   cards: {
     revenue: CardValue;
+    /** Doanh số − giảm giá trên hoá đơn − hàng trả. */
+    netRevenue: CardValue;
     quantity: CardValue;
     aov: CardValue;
     arpc: CardValue;

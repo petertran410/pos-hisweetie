@@ -89,6 +89,8 @@ export interface QtCard {
 
 export interface QtGrowthCards {
   revenue: QtCard;
+  /** Doanh số − giảm giá trên hoá đơn − hàng trả. */
+  netRevenue: QtCard;
   quantity: QtCard;
   aov: QtCard;
   arpc: QtCard;
