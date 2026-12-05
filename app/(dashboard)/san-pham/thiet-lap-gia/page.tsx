@@ -3,7 +3,10 @@
 import { useState, useCallback, useEffect } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { usePriceBooks } from "@/lib/hooks/usePriceBooks";
-import { PriceBookSidebar } from "@/components/price-books/PriceBookSidebar";
+import {
+  PriceBookSidebar,
+  type PriceBookFilters,
+} from "@/components/price-books/PriceBookSidebar";
 import { PriceBookTable } from "@/components/price-books/PriceBookTable";
 import { PriceBookForm } from "@/components/price-books/PriceBookForm";
 import { PriceBookProductSelector } from "@/components/price-books/PriceBookProductSelector";
@@ -30,16 +33,23 @@ export default function PriceBooksPage() {
     }
   );
 
-  const [filters, setFilters] = useState<any>(() => {
-    const f: any = {};
-    const parent = searchParams.get("parentName");
-    const middle = searchParams.get("middleName");
-    const child = searchParams.get("childName");
-    const stock = searchParams.get("stockStatus");
-    if (parent) f.parentName = parent;
-    if (middle) f.middleName = middle;
-    if (child) f.childName = child;
-    if (stock) f.stockStatus = stock;
+  // Bộ lọc chọn nhiều: URL lặp key (?parentName=A&parentName=B) nên link cũ
+  // chỉ có 1 giá trị vẫn đọc được.
+  const [filters, setFilters] = useState<PriceBookFilters>(() => {
+    const f: PriceBookFilters = {};
+    const parents = searchParams.getAll("parentName").filter(Boolean);
+    const middles = searchParams.getAll("middleName").filter(Boolean);
+    const children = searchParams.getAll("childName").filter(Boolean);
+    const brands = searchParams
+      .getAll("tradeMarkId")
+      .map((s) => parseInt(s, 10))
+      .filter((n) => !isNaN(n));
+    const stocks = searchParams.getAll("stockStatus").filter(Boolean);
+    if (parents.length) f.parentNames = parents;
+    if (middles.length) f.middleNames = middles;
+    if (children.length) f.childNames = children;
+    if (brands.length) f.tradeMarkIds = brands;
+    if (stocks.length) f.stockStatuses = stocks;
     return f;
   });
 
@@ -63,19 +73,20 @@ export default function PriceBooksPage() {
     if (selectedPriceBookIds.length === 0) {
       // Deselect tất cả → "none" để phân biệt với "lần đầu vào trang"
       params.set("priceBookIds", "none");
-    } else if (
-      !(
-        selectedPriceBookIds.length === 1 && selectedPriceBookIds[0] === 0
-      )
-    ) {
+    } else if (!(
+      selectedPriceBookIds.length === 1 && selectedPriceBookIds[0] === 0
+    )) {
       // Mặc định [0] (Bảng giá chung) → bỏ qua param cho URL gọn
       params.set("priceBookIds", selectedPriceBookIds.join(","));
     }
 
-    if (filters.parentName) params.set("parentName", filters.parentName);
-    if (filters.middleName) params.set("middleName", filters.middleName);
-    if (filters.childName) params.set("childName", filters.childName);
-    if (filters.stockStatus) params.set("stockStatus", filters.stockStatus);
+    filters.parentNames?.forEach((v) => params.append("parentName", v));
+    filters.middleNames?.forEach((v) => params.append("middleName", v));
+    filters.childNames?.forEach((v) => params.append("childName", v));
+    filters.tradeMarkIds?.forEach((v) =>
+      params.append("tradeMarkId", String(v))
+    );
+    filters.stockStatuses?.forEach((v) => params.append("stockStatus", v));
 
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
@@ -90,7 +101,7 @@ export default function PriceBooksPage() {
     selectedPriceBookIds.includes(pb.id)
   );
 
-  const handleFiltersChange = useCallback((newFilters: any) => {
+  const handleFiltersChange = useCallback((newFilters: PriceBookFilters) => {
     setFilters(newFilters);
   }, []);
 

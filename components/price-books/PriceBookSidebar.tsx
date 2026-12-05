@@ -4,16 +4,20 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { normalizeRectForFixed, getFixedViewport } from "@/lib/utils/zoom";
 import { useCategories } from "@/lib/hooks/useCategories";
-import {
-  ChevronDown,
-  ChevronRight,
-  Check,
-  Pencil,
-  X,
-  Search,
-} from "lucide-react";
+import { useTrademarks } from "@/lib/hooks/useTrademarks";
+import type { TradeMark } from "@/lib/api/trademarks";
+import { Check, ChevronRight, Pencil, X, Search } from "lucide-react";
 import type { PriceBook } from "@/lib/api/price-books";
-import { FilterSearchableSelect } from "@/components/ui/filters";
+import { FilterMultiSelect, type FilterOption } from "@/components/ui/filters";
+
+/** Bộ lọc sidebar Thiết lập giá — mọi ô đều chọn nhiều. */
+export interface PriceBookFilters {
+  parentNames?: string[];
+  middleNames?: string[];
+  childNames?: string[];
+  tradeMarkIds?: number[];
+  stockStatuses?: string[];
+}
 
 interface PriceBookSidebarProps {
   priceBooks?: PriceBook[];
@@ -21,134 +25,14 @@ interface PriceBookSidebarProps {
   onSelectedIdsChange: (ids: number[]) => void;
   onCreateNew: () => void;
   onEditPriceBook?: (priceBook: PriceBook) => void;
-  onFiltersChange: (filters: any) => void;
-  initialFilters?: {
-    parentName?: string;
-    middleName?: string;
-    childName?: string;
-    stockStatus?: string;
-  };
+  onFiltersChange: (filters: PriceBookFilters) => void;
+  initialFilters?: PriceBookFilters;
 }
 
-interface StockOption {
-  value: string;
-  label: string;
-  color: string;
-  dot: string;
-}
-
-const STOCK_OPTIONS: StockOption[] = [
-  {
-    value: "instock",
-    label: "Còn hàng",
-    color: "bg-green-100 text-green-700",
-    dot: "bg-green-500",
-  },
-  {
-    value: "outstock",
-    label: "Hết hàng",
-    color: "bg-red-100 text-red-700",
-    dot: "bg-red-400",
-  },
+const STOCK_OPTIONS: FilterOption[] = [
+  { value: "instock", label: "Còn hàng" },
+  { value: "outstock", label: "Hết hàng" },
 ];
-
-// ─── StockDropdown (status style với dot màu) ──────────────────────────────
-function StockDropdown({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node))
-        setOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, []);
-
-  const selected = STOCK_OPTIONS.find((o) => o.value === value);
-
-  return (
-    <div ref={ref} className="relative">
-      <div
-        role="button"
-        tabIndex={0}
-        onClick={() => setOpen((p) => !p)}
-        onKeyDown={(e) => e.key === "Enter" && setOpen((p) => !p)}
-        className={`w-full flex items-center justify-between gap-2 border rounded-lg px-2 py-1 text-sm cursor-pointer transition-colors select-none ${
-          open
-            ? "border-brand ring-2 ring-brand-soft"
-            : "hover:border-gray-400"
-        } bg-white`}>
-        <div className="flex items-center gap-2 min-w-0">
-          {selected ? (
-            <>
-              <span
-                className={`w-2 h-2 rounded-full flex-shrink-0 ${selected.dot}`}
-              />
-              <span
-                className={`text-xs font-medium px-2 py-0.5 rounded-full truncate ${selected.color}`}>
-                {selected.label}
-              </span>
-            </>
-          ) : (
-            <span className="text-gray-400 text-sm">Tất cả</span>
-          )}
-        </div>
-        <div className="flex items-center gap-1 flex-shrink-0">
-          {selected && (
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onChange("");
-              }}
-              className="text-gray-300 hover:text-gray-500 p-0.5 rounded">
-              <X className="w-3 h-3" />
-            </button>
-          )}
-          <ChevronDown
-            className={`w-4 h-4 text-gray-400 transition-transform ${open ? "rotate-180" : ""}`}
-          />
-        </div>
-      </div>
-
-      {open && (
-        <div className="absolute z-50 top-full left-0 right-0 mt-1 bg-white border border-gray-200 rounded-xl shadow-lg overflow-hidden">
-          {STOCK_OPTIONS.map((opt, idx) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => {
-                onChange(value === opt.value ? "" : opt.value);
-                setOpen(false);
-              }}
-              className={`w-full flex items-center gap-3 px-3 py-2.5 text-sm text-left transition-colors ${
-                value === opt.value ? "bg-brand-soft" : "hover:bg-gray-50"
-              } ${idx > 0 ? "border-t border-gray-50" : ""}`}>
-              <span
-                className={`w-2 h-2 rounded-full flex-shrink-0 ${opt.dot}`}
-              />
-              <span
-                className={`flex-1 text-xs font-medium px-2 py-0.5 rounded-full ${opt.color}`}>
-                {opt.label}
-              </span>
-              {value === opt.value && (
-                <Check className="w-3.5 h-3.5 text-brand flex-shrink-0" />
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-}
 
 // ─── PriceBookPanel (portal, mở về bên phải, giống PresetPanel) ────────────
 function PriceBookPanel({
@@ -213,9 +97,7 @@ function PriceBookPanel({
   const left = r.right + GAP;
   // Nếu tràn màn hình thì flip về bên trái sidebar
   const flipLeft = left + PANEL_WIDTH > vp.width - 8;
-  const finalLeft = flipLeft
-    ? Math.max(8, r.left - PANEL_WIDTH - GAP)
-    : left;
+  const finalLeft = flipLeft ? Math.max(8, r.left - PANEL_WIDTH - GAP) : left;
   const top = Math.min(
     r.top,
     vp.height - 480 // chừa chỗ cho panel cao tối đa
@@ -371,15 +253,20 @@ export function PriceBookSidebar({
   initialFilters,
 }: PriceBookSidebarProps) {
   // Filter states — seed từ URL qua initialFilters
-  const [parentName, setParentName] = useState(
-    initialFilters?.parentName ?? ""
+  const [parentNames, setParentNames] = useState<string[]>(
+    initialFilters?.parentNames ?? []
   );
-  const [middleName, setMiddleName] = useState(
-    initialFilters?.middleName ?? ""
+  const [middleNames, setMiddleNames] = useState<string[]>(
+    initialFilters?.middleNames ?? []
   );
-  const [childName, setChildName] = useState(initialFilters?.childName ?? "");
-  const [stockStatus, setStockStatus] = useState(
-    initialFilters?.stockStatus ?? ""
+  const [childNames, setChildNames] = useState<string[]>(
+    initialFilters?.childNames ?? []
+  );
+  const [tradeMarkIds, setTradeMarkIds] = useState<string[]>(
+    (initialFilters?.tradeMarkIds ?? []).map(String)
+  );
+  const [stockStatuses, setStockStatuses] = useState<string[]>(
+    initialFilters?.stockStatuses ?? []
   );
 
   // Price book panel
@@ -428,6 +315,16 @@ export function PriceBookSidebar({
     [childCategories]
   );
 
+  const { data: trademarks } = useTrademarks({ silentForbidden: true });
+  const trademarkOptions = useMemo(
+    () =>
+      (trademarks || []).map((t: TradeMark) => ({
+        value: String(t.id),
+        label: t.name,
+      })),
+    [trademarks]
+  );
+
   const allIds = useMemo(
     () => [0, ...(priceBooks?.map((pb) => pb.id) || [])],
     [priceBooks]
@@ -445,30 +342,40 @@ export function PriceBookSidebar({
   };
 
   const activeFilterCount = [
-    parentName,
-    middleName,
-    childName,
-    stockStatus,
-  ].filter(Boolean).length;
+    parentNames,
+    middleNames,
+    childNames,
+    tradeMarkIds,
+    stockStatuses,
+  ].filter((v) => v.length > 0).length;
 
   // Debounce emit filters
   useEffect(() => {
     const timer = setTimeout(() => {
-      const f: any = {};
-      if (parentName) f.parentName = parentName;
-      if (middleName) f.middleName = middleName;
-      if (childName) f.childName = childName;
-      if (stockStatus) f.stockStatus = stockStatus;
+      const f: PriceBookFilters = {};
+      if (parentNames.length > 0) f.parentNames = parentNames;
+      if (middleNames.length > 0) f.middleNames = middleNames;
+      if (childNames.length > 0) f.childNames = childNames;
+      if (tradeMarkIds.length > 0) f.tradeMarkIds = tradeMarkIds.map(Number);
+      if (stockStatuses.length > 0) f.stockStatuses = stockStatuses;
       onFiltersChange(f);
     }, 300);
     return () => clearTimeout(timer);
-  }, [parentName, middleName, childName, stockStatus]);
+  }, [
+    parentNames,
+    middleNames,
+    childNames,
+    tradeMarkIds,
+    stockStatuses,
+    onFiltersChange,
+  ]);
 
   const clearAll = () => {
-    setParentName("");
-    setMiddleName("");
-    setChildName("");
-    setStockStatus("");
+    setParentNames([]);
+    setMiddleNames([]);
+    setChildNames([]);
+    setTradeMarkIds([]);
+    setStockStatuses([]);
     onFiltersChange({});
   };
 
@@ -580,12 +487,12 @@ export function PriceBookSidebar({
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Loại Hàng
           </label>
-          <FilterSearchableSelect
+          <FilterMultiSelect
             options={parentOptions}
-            value={parentName}
+            values={parentNames}
             placeholder="Tất cả"
             searchPlaceholder="Tìm loại hàng..."
-            onChange={setParentName}
+            onChange={setParentNames}
           />
         </div>
 
@@ -594,12 +501,12 @@ export function PriceBookSidebar({
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Nguồn Gốc
           </label>
-          <FilterSearchableSelect
+          <FilterMultiSelect
             options={middleOptions}
-            value={middleName}
+            values={middleNames}
             placeholder="Tất cả"
             searchPlaceholder="Tìm nguồn gốc..."
-            onChange={setMiddleName}
+            onChange={setMiddleNames}
           />
         </div>
 
@@ -608,12 +515,26 @@ export function PriceBookSidebar({
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Danh Mục
           </label>
-          <FilterSearchableSelect
+          <FilterMultiSelect
             options={childOptions}
-            value={childName}
+            values={childNames}
             placeholder="Tất cả"
             searchPlaceholder="Tìm danh mục..."
-            onChange={setChildName}
+            onChange={setChildNames}
+          />
+        </div>
+
+        {/* ── Thương hiệu ── */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Thương hiệu
+          </label>
+          <FilterMultiSelect
+            options={trademarkOptions}
+            values={tradeMarkIds}
+            placeholder="Tất cả"
+            searchPlaceholder="Tìm thương hiệu..."
+            onChange={setTradeMarkIds}
           />
         </div>
 
@@ -624,7 +545,13 @@ export function PriceBookSidebar({
           <label className="block text-sm font-medium text-gray-700 mb-2">
             Tồn kho
           </label>
-          <StockDropdown value={stockStatus} onChange={setStockStatus} />
+          <FilterMultiSelect
+            options={STOCK_OPTIONS}
+            values={stockStatuses}
+            placeholder="Tất cả"
+            searchable={false}
+            onChange={setStockStatuses}
+          />
         </div>
       </div>
     </aside>

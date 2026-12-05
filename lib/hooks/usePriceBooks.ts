@@ -14,9 +14,10 @@ export function useExportPriceBooks() {
     search?: string;
     categoryIds?: string;
     branchId?: number;
-    parentName?: string;
-    middleName?: string;
-    childName?: string;
+    parentNames?: string[];
+    middleNames?: string[];
+    childNames?: string[];
+    tradeMarkIds?: number[];
     stockStatus?: string;
   }) => {
     setIsExporting(true);
@@ -25,7 +26,8 @@ export function useExportPriceBooks() {
       Object.entries(filters).forEach(([key, value]) => {
         if (value === undefined || value === null || value === "") return;
         if (Array.isArray(value)) {
-          if (value.length > 0) url.searchParams.append(key, value.join(","));
+          // Lặp key (giống apiClient.get) — tên danh mục có thể chứa dấu phẩy.
+          value.forEach((v) => url.searchParams.append(key, String(v)));
           return;
         }
         url.searchParams.append(key, String(value));
@@ -61,7 +63,9 @@ export function useExportPriceBooks() {
       URL.revokeObjectURL(objectUrl);
       toast.success("Xuất file thành công");
     } catch (error: unknown) {
-      toast.error(error instanceof Error ? error.message : "Lỗi khi xuất dữ liệu");
+      toast.error(
+        error instanceof Error ? error.message : "Lỗi khi xuất dữ liệu"
+      );
     } finally {
       setIsExporting(false);
     }
@@ -306,9 +310,10 @@ export function useProductsWithPrices(params: {
   branchId?: number;
   page?: number;
   limit?: number;
-  parentName?: string;
-  middleName?: string;
-  childName?: string;
+  parentNames?: string[];
+  middleNames?: string[];
+  childNames?: string[];
+  tradeMarkIds?: number[];
   stockStatus?: string;
 }) {
   return useQuery({

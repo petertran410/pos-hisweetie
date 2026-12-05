@@ -214,9 +214,10 @@ export const priceBooksApi = {
     branchId?: number;
     page?: number;
     limit?: number;
-    parentName?: string;
-    middleName?: string;
-    childName?: string;
+    parentNames?: string[];
+    middleNames?: string[];
+    childNames?: string[];
+    tradeMarkIds?: number[];
     stockStatus?: string;
   }): Promise<{
     data: ProductWithPrices[];
@@ -231,9 +232,10 @@ export const priceBooksApi = {
       branchId: params.branchId,
       page: params.page,
       limit: params.limit,
-      parentName: params.parentName,
-      middleName: params.middleName,
-      childName: params.childName,
+      parentNames: params.parentNames,
+      middleNames: params.middleNames,
+      childNames: params.childNames,
+      tradeMarkIds: params.tradeMarkIds,
       stockStatus: params.stockStatus,
     });
   },
