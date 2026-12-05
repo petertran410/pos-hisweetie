@@ -9,8 +9,8 @@ export interface ZaloContact {
   // Zalo cá nhân: số Zalo; kênh khác (Zalo OA, Facebook, Shopee…): tid hội thoại (fb…, zl…, sp…)
   zaloId: string;
   name: string | null;
-  // Kênh của hội thoại kênh khác (null = ID Zalo cá nhân, dùng với mọi kênh Zalo cá nhân).
-  // Nhóm Zalo: tài khoản Zalo thấy ID nhóm này (cùng 1 nhóm, mỗi tài khoản 1 ID; null = chưa rõ)
+  // Kênh của hội thoại kênh khác. Zalo cá nhân / nhóm Zalo: tài khoản Zalo thấy số này — cùng 1
+  // người / 1 nhóm, mỗi tài khoản Zalo 1 số khác, nên số chỉ dùng được trên kênh đó (null = ID cũ chưa rõ kênh)
   pagePid?: string | null;
 }
 
@@ -50,7 +50,9 @@ export interface ChatContext {
   myChannels: ChatChannel[];
   // sharedWith: khách khác cùng gắn nhóm này
   contacts: {
+    // Cũ: 1 ID cá nhân (backend cũ). Mới: `users` — mỗi kênh Zalo cá nhân 1 số, chọn bằng userOnChannel
     user: ZaloContact | null;
+    users?: (ZaloContact & { pageName?: string | null })[];
     // pageName: tên tài khoản Zalo (kênh) thấy ID nhóm
     groups: (ZaloContact & { sharedWith: LinkedCustomer[]; pageName?: string | null })[];
     // Hội thoại trên kênh khác Zalo cá nhân, mỗi cái gắn 1 kênh (pagePid)

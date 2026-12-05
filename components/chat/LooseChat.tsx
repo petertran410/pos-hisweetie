@@ -241,13 +241,13 @@ function LinkCustomerBar({
           { kind: "group", pagePid: thread.pagePid },
         );
       } else {
-        // Kênh khác Zalo cá nhân: lưu tid hội thoại kèm kênh (ID khách riêng theo từng trang)
+        // Lưu kèm kênh: số Zalo khác nhau theo tài khoản Zalo; kênh khác thì tid riêng theo từng trang
         const zaloweb = (thread.platform ?? "zaloweb") === "zaloweb";
         const contact = await smaxChatApi.createContact(picked[0].id, {
           kind: "user",
           zaloId: zaloweb ? thread.zaloId : thread.tid,
           name: zaloName || undefined,
-          ...(zaloweb ? {} : { pagePid: thread.pagePid }),
+          pagePid: thread.pagePid,
         });
         linked = [{ ...picked[0], contactId: contact.id }];
         if (contact.linkedLead) toast.success(`Đã gắn ${contact.linkedLead.code} vào khách ${picked[0].code ?? picked[0].name}`);

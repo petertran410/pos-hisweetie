@@ -10,6 +10,7 @@ import { ZaloAvatar } from "./ZaloAvatar";
 import { confirmAction } from "@/lib/chat/confirm";
 import { SharedGroupsScanner } from "./SharedGroupsScanner";
 import { platformLabel } from "@/lib/chat/platforms";
+import { userOnChannel } from "@/lib/chat/channels";
 
 /** Danh sách ID Zalo cá nhân + nhóm của khách (thêm/xóa). Dùng ở sidebar và chi tiết khách. */
 export function ZaloContactsManager({ customerId }: { customerId: number }) {
@@ -27,7 +28,14 @@ export function ZaloContactsManager({ customerId }: { customerId: number }) {
 
   const myZalo = ctx.myChannels.filter((c) => c.platform === "zaloweb" && !c.missing).map((c) => c.pagePid);
   const pagePid = myZalo[0];
-  const { user, groups, others } = ctx.contacts;
+  const { groups, others } = ctx.contacts;
+  // Mỗi tài khoản Zalo thấy khách dưới 1 số khác → mỗi kênh 1 số Zalo cá nhân
+  const users: (ZaloContact & { pageName?: string | null })[] =
+    ctx.contacts.users ?? (ctx.contacts.user ? [ctx.contacts.user] : []);
+  const channelName = (pid: string | null | undefined) =>
+    pid ? shortPageName(ctx.myChannels.find((c) => c.pagePid === pid)?.name ?? pid) : null;
+  // Kênh Zalo của tôi chưa có số của khách → thêm được
+  const addPage = myZalo.find((p) => !users.some((u) => u.pagePid === p));
 
   const askRemove = (c: ZaloContact, label: string) =>
     canManage
@@ -55,29 +63,35 @@ export function ZaloContactsManager({ customerId }: { customerId: number }) {
     <div className="flex flex-col gap-4 text-sm">
       <section>
         <h4 className="text-xs font-semibold uppercase text-gray-500 mb-1">Zalo cá nhân</h4>
-        {user ? (
-          <ul>{row(user, "Zalo cá nhân")}</ul>
-        ) : adding === "user" ? (
+        {users.length > 0 && (
+          <ul className="flex flex-col gap-1 mb-2">
+            {users.map((u) =>
+              // Tên/ảnh đọc qua đúng kênh của số đó (kênh của tôi); số chưa rõ kênh: kênh đầu tiên của tôi
+              row(
+                u,
+                `Zalo cá nhân · ${(u.pageName ? shortPageName(u.pageName) : channelName(u.pagePid)) ?? "chưa rõ kênh"}`,
+                u.pagePid ? (myZalo.includes(u.pagePid) ? u.pagePid : undefined) : pagePid,
+              ),
+            )}
+          </ul>
+        )}
+        {adding === "user" && addPage ? (
           <ZaloContactEditor
             customerId={customerId}
             kind="user"
-            pagePid={pagePid}
+            pagePid={addPage}
             defaultPhone={ctx.customer.phone}
             onDone={() => setAdding(null)}
           />
+        ) : canManage && addPage ? (
+          <button
+            onClick={() => setAdding("user")}
+            className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-2 text-sm font-medium text-gray-500 transition-colors hover:border-brand hover:text-brand">
+            <Plus className="h-4 w-4" aria-hidden />
+            Thêm ID Zalo cá nhân{users.length ? ` (kênh ${channelName(addPage)})` : ""}
+          </button>
         ) : (
-          <p className="text-gray-500">
-            {canManage ? (
-              <button
-                onClick={() => setAdding("user")}
-                className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-dashed px-3 py-2 text-sm font-medium text-gray-500 transition-colors hover:border-brand hover:text-brand">
-                <Plus className="h-4 w-4" aria-hidden />
-                Thêm ID Zalo cá nhân
-              </button>
-            ) : (
-              "Chưa có."
-            )}
-          </p>
+          users.length === 0 && <p className="text-gray-500">Chưa có.</p>
         )}
       </section>
 
@@ -113,7 +127,7 @@ export function ZaloContactsManager({ customerId }: { customerId: number }) {
           </p>
         )}
         <div className="mt-3">
-          <SharedGroupsScanner customerId={customerId} pagePid={pagePid} hasUserContact={!!user} />
+          <SharedGroupsScanner customerId={customerId} pagePid={pagePid} hasUserContact={!!userOnChannel(ctx.contacts, pagePid)} />
         </div>
       </section>
 
