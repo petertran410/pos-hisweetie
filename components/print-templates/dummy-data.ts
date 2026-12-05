@@ -1,6 +1,6 @@
-/** Giống generateVietQRUrl ở backend (print-templates.service.ts): mẫu VietQR "print" tự in chủ TK, số TK, ngân hàng. */
+/** Giống qrVars ở backend (print-templates.service.ts): mẫu VietQR "qr_only", chỉ mã QR. */
 const dummyPaymentQr = (amount: number, code: string) =>
-  `<img src="https://img.vietqr.io/image/MB-1234567890-print.png?amount=${amount}&addInfo=${code}&accountName=NGUYEN%20VAN%20A" alt="QR thanh toan" style="width:200px;height:auto;" />`;
+  `<img src="https://img.vietqr.io/image/MB-1234567890-qr_only.png?amount=${amount}&addInfo=${code}&accountName=NGUYEN%20VAN%20A" alt="QR thanh toan" style="width:180px;height:auto;" />`;
 
 export const DUMMY_DATA: Record<string, Record<string, any>> = {
   invoice: {
