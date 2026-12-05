@@ -16,14 +16,7 @@ import type { Product } from "@/lib/api/products";
 import { toast } from "sonner";
 import { useBranchStore } from "@/lib/store/branch";
 import { usePermission } from "@/lib/hooks/usePermissions";
-import {
-  Pencil,
-  Plus,
-  Upload,
-  Download,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { Pencil, Plus, Upload, Download, Search, Trash2 } from "lucide-react";
 import { formatNumber, formatNumberInput } from "@/lib/utils";
 import { TablePagination } from "../shared/TablePagination";
 import { usePageSize } from "@/lib/hooks/usePageSize";
@@ -113,6 +106,22 @@ export function PriceBookTable({
 
   const categoryIds = filters.categoryIds || undefined;
 
+  // Bộ lọc sidebar → params API. Tồn kho chỉ có 2 lựa chọn: chọn cả hai
+  // = không lọc, nên chỉ gửi stockStatus khi chọn đúng 1.
+  const filterParams = useMemo(
+    () => ({
+      parentNames: filters.parentNames,
+      middleNames: filters.middleNames,
+      childNames: filters.childNames,
+      tradeMarkIds: filters.tradeMarkIds,
+      stockStatus:
+        filters.stockStatuses?.length === 1
+          ? filters.stockStatuses[0]
+          : undefined,
+    }),
+    [filters]
+  );
+
   useEffect(() => {
     setPage(1);
   }, [filters, selectedPriceBooks]);
@@ -125,10 +134,7 @@ export function PriceBookTable({
     page,
     limit,
     branchId,
-    parentName: filters.parentName,
-    middleName: filters.middleName,
-    childName: filters.childName,
-    stockStatus: filters.stockStatus,
+    ...filterParams,
   });
 
   const { data: productsWithPricesData, isLoading: isLoadingPrices } =
@@ -139,10 +145,7 @@ export function PriceBookTable({
       branchId,
       page,
       limit,
-      parentName: filters.parentName,
-      middleName: filters.middleName,
-      childName: filters.childName,
-      stockStatus: filters.stockStatus,
+      ...filterParams,
     });
 
   const products = useMemo<TableProduct[] | undefined>(() => {
@@ -271,10 +274,7 @@ export function PriceBookTable({
       search: debouncedSearch || undefined,
       categoryIds,
       branchId,
-      parentName: filters.parentName,
-      middleName: filters.middleName,
-      childName: filters.childName,
-      stockStatus: filters.stockStatus,
+      ...filterParams,
     });
   };
 
