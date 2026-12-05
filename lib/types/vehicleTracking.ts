@@ -155,6 +155,8 @@ export type TripStepStop = Pick<
   | "name"
   | "status"
   | "flag"
+  | "actualLegDistanceM"
+  | "actualLegDurationS"
   | "plannedArriveAt"
   | "actualArriveAt"
   | "deliveredAt"
@@ -220,6 +222,9 @@ export interface DeliveryTripStop {
   packingSlips: StopPackingSlip[];
   legDistanceM: number | null;
   legDurationS: number | null;
+  /** Chặng thực tế đã đi tới điểm này (GPS); chưa tới → null */
+  actualLegDistanceM: number | null;
+  actualLegDurationS: number | null;
   plannedArriveAt: string | null;
   plannedDepartAt: string | null;
   actualArriveAt: string | null;

@@ -2,7 +2,7 @@
 
 import { Check } from "lucide-react";
 import { CustomTooltip } from "@/components/ui/CustomTooltip";
-import { fmtTime } from "@/lib/vehicle-tracking/format";
+import { fmtKm, fmtTime } from "@/lib/vehicle-tracking/format";
 import type { TripStatus, TripStepStop } from "@/lib/types/vehicleTracking";
 import { stopInfo } from "./tripMapData";
 
@@ -23,6 +23,17 @@ export type StepperTrip = {
   actualDepartAt: string | null;
   stops: TripStepStop[];
 };
+
+/** Quãng đường · thời gian thực tế của chặng đã đi tới điểm (trên line trước điểm): "3,2 km · 12'"; chưa tới → null */
+const legText = (s: TripStepStop) =>
+  s.actualLegDurationS == null
+    ? null
+    : [
+        s.actualLegDistanceM != null && fmtKm(s.actualLegDistanceM),
+        `${Math.round(s.actualLegDurationS / 60)}'`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
 
 /** Bước stepper: kho xuất → các điểm giao (thứ tự tối ưu) → kho về; bỏ điểm có cờ */
 export function tripSteps(trip: StepperTrip, now: number) {
@@ -59,12 +70,14 @@ export function tripSteps(trip: StepperTrip, now: number) {
       if (trip.status === "cancelled" && state === "current") state = "pending";
       const info = stopInfo(s, trip.status, now);
       const depot = s.kind === "depot_out" || s.kind === "depot_in";
+      const leg = legText(s);
       return {
         stop: s,
         label: depot ? "K" : String(s.seq),
         depot,
         state,
         late: state === "current" && !!info.late,
+        leg,
         tip:
           s.kind === "depot_out"
             ? `Xuất kho ${s.name} · ${trip.actualDepartAt ? `đi ${fmtTime(trip.actualDepartAt)}` : `dự kiến ${fmtTime(trip.plannedDepartAt)}`}`
@@ -73,6 +86,7 @@ export function tripSteps(trip: StepperTrip, now: number) {
                 info.note,
                 info.eta && `ETA ${info.eta}`,
                 info.ata && `ATA ${info.ata}`,
+                leg && `đi thực tế ${leg}`,
               ]
                 .filter(Boolean)
                 .join(" · "),
@@ -85,23 +99,29 @@ export type TripStep = ReturnType<typeof tripSteps>[number];
 /**
  * Stepper tiến độ chuyến: K → 1 → 2 … → K. Đã xong tô màu xe + ✓, đang tới viền màu xe nhấp nháy (đỏ nếu trễ),
  * chưa tới rỗng xám, bỏ qua gạch. Rê chuột từng bước: tên · ETA · ATA. Nhiều bước → chấm nhỏ không số.
+ * Trên line của chặng đã đi: km · phút thực tế (GPS); ẩn khi line quá hẹp.
  */
 export function TripStepper({
   steps,
   color,
   label,
   className = "",
+  showLegs = true,
 }: {
   steps: TripStep[];
   color: string;
   label: string;
   className?: string;
+  /** Hiện km · phút trên line (tắt ở chỗ hẹp như sidebar bản đồ — vẫn có trong tooltip) */
+  showLegs?: boolean;
 }) {
   const compact = steps.length > 12;
+  const legs = showLegs && !compact && steps.some((s) => s.leg);
   return (
     <ol
       className={`vt-stepper ${className}`}
       data-compact={compact}
+      data-legs={legs}
       style={{ ["--vt-step" as string]: color }}
       aria-label={label}
     >
@@ -118,7 +138,13 @@ export function TripStepper({
               className="vt-step-line"
               data-filled={s.state === "done" || s.state === "current"}
               aria-hidden
-            />
+            >
+              {legs && s.leg && (
+                <span className="vt-step-leg" title={s.leg}>
+                  {s.leg}
+                </span>
+              )}
+            </span>
           )}
           <CustomTooltip content={s.tip} delayMs={TOOLTIP_DELAY_MS}>
             <span

@@ -1205,6 +1205,7 @@ function TripProgressMini({
         steps={steps}
         color={color}
         className="mt-1.5"
+        showLegs={false}
         label={`Tiến độ chuyến ${trip.packingLoadingCode}: ${trip.doneCount}/${trip.stopCount} điểm`}
       />
       <div
