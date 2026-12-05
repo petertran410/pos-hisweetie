@@ -79,6 +79,7 @@ import { escapeHtml } from "@/lib/utils/html-safety";
 import {
   deliveryChoiceFromDoc,
   deliveryChoicePayload,
+  invoiceChoiceFromOrder,
   type DeliveryChoice,
 } from "@/lib/carriers/deliveryChoice";
 import {
@@ -2205,8 +2206,8 @@ export default function BanHangPage() {
           width: Number(existingOrder.delivery?.width) || 10,
           height: Number(existingOrder.delivery?.height) || 10,
           noteForDriver: existingOrder.delivery?.noteForDriver || "",
-          // Hoá đơn tạo từ đơn kế thừa lựa chọn giao hàng của đơn
-          choice: deliveryChoiceFromDoc(existingOrder),
+          // Hoá đơn tạo từ đơn kế thừa lựa chọn giao hàng của đơn (đơn cũ chưa có → tự tính mặc định)
+          choice: invoiceChoiceFromOrder(deliveryChoiceFromDoc(existingOrder)),
         },
         sourceOrderId: existingOrder.id,
         sourceOrder: existingOrder,
@@ -3162,6 +3163,11 @@ export default function BanHangPage() {
               label: "Tạo hóa đơn",
               sourceOrderId: tab.documentId,
               sourceOrder: order,
+              // Đơn cũ chưa có lựa chọn giao → hoá đơn tự tính mặc định (chành ★ cùng chi nhánh / giao trực tiếp)
+              deliveryInfo: {
+                ...tab.deliveryInfo,
+                choice: invoiceChoiceFromOrder(tab.deliveryInfo?.choice),
+              },
               documentId: undefined,
               selectedAddressId: null,
               cartItems: remainingCartItems,

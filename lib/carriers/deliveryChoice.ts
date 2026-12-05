@@ -78,6 +78,13 @@ export function deliveryChoiceFromDoc(doc: {
   };
 }
 
+/**
+ * Lựa chọn giao cho hoá đơn tạo từ đơn: kế thừa đơn; đơn cũ chưa có lựa chọn → để trống `forCustomerId` cho ô
+ * "Giao hàng" tự tính mặc định theo khách (chành ★ cùng chi nhánh / giao trực tiếp)
+ */
+export const invoiceChoiceFromOrder = (choice: DeliveryChoice | undefined): DeliveryChoice =>
+  choice?.mode ? choice : EMPTY_DELIVERY_CHOICE;
+
 /** Phần gửi API khi lưu đơn / hoá đơn */
 export const deliveryChoicePayload = (c: DeliveryChoice | undefined) =>
   c ? { deliveryMode: c.mode, deliveryCarrierId: c.mode === "carrier" ? c.carrierId : null } : {};

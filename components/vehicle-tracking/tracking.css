@@ -436,6 +436,33 @@
 .vt-step-line[data-filled="true"] {
   background: var(--vt-step);
 }
+/* Km · phút của chặng, nằm trên line; line hẹp → ẩn */
+.vt-stepper[data-legs="true"] {
+  padding-top: 15px;
+}
+.vt-stepper[data-legs="true"] .vt-step-line {
+  position: relative;
+  container-type: inline-size;
+}
+.vt-step-leg {
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  transform: translateX(-50%);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 1.2;
+  color: var(--dt-text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+@container (max-width: 72px) {
+  .vt-step-leg {
+    display: none;
+  }
+}
 .vt-step-dot {
   width: 17px;
   height: 17px;
