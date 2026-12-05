@@ -12,8 +12,6 @@ import {
   SlidersHorizontal,
   X,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
   Check,
   Package,
   Tag,
@@ -21,6 +19,7 @@ import {
 } from "lucide-react";
 import { ProductMobileDetailSheet } from "./ProductMobileDetailSheet";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -679,7 +678,6 @@ export function ProductsMobileView({
 
   const products = data?.data ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit);
 
   const activeFilterCount =
     [
@@ -788,28 +786,15 @@ export function ProductsMobileView({
               />
             ))}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-3 py-4">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  <ChevronLeft className="w-4 h-4" />
-                  Trước
-                </button>
-                <span className="text-sm text-gray-500 font-medium">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  Sau
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+            <TablePagination
+              page={page}
+              total={total}
+              limit={limit}
+              unit="sản phẩm"
+              onPageChange={setPage}
+              framed={false}
+              hideOnSinglePage
+            />
           </>
         )}
       </div>

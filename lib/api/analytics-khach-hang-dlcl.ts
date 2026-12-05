@@ -15,7 +15,6 @@ export type DlclPage =
   | "dlcl-boduo"
   | "dlcl-phuong-hoang"
   | "bien-thuong-mai"
-  | "chi-tiet"
   | "xuat-data";
 
 /** Bộ lọc chung (thay các slicer Power BI của các trang). */
@@ -35,7 +34,11 @@ export interface DlclFilters {
   brand?: string;
   productPhase?: string;
   productName?: string;
+  /** Người đại diện (đại lý ĐLCL Lermao); KD_NO_REP = khách chưa có người đại diện. */
+  representatives?: string[];
   distributorIds?: number[];
+  /** Hóa đơn của 1 hàng bảng theo khách (ROW_BLANK = hàng Trống). */
+  invoicesOf?: string;
   expand?: string;
   full?: boolean;
 }
@@ -51,6 +54,8 @@ export interface DlclOptions {
   brands: string[];
   productPhases: string[];
   productNames: string[];
+  /** Người đại diện (đại lý ĐLCL Lermao) — bộ lọc Người đại diện. */
+  representatives?: string[];
 }
 
 export interface DlclPeriod {
@@ -66,6 +71,10 @@ export type PivotMeasure =
   | "value"
   | "mom"
   | "amount"
+  /** Tiền hàng − tiền hàng trả (cùng sản phẩm, theo ngày nhận hàng trả). */
+  | "netAmount"
+  /** Số lượng hàng trả. */
+  | "retQuantity"
   | "orders"
   | "quantity"
   | "general"
@@ -108,6 +117,8 @@ export type DetailRow = [
   number | null, // amount
   boolean, // free (giảm 100% hoá đơn)
   string | null, // parentName
+  string | null, // representative (người đại diện, trang Mứt Lermao / Boduo)
+  number | null, // invoiceDiscount (giảm giá hóa đơn chia về dòng theo tiền hàng)
 ];
 
 export interface DetailTable {
@@ -117,6 +128,22 @@ export interface DetailTable {
   rows: DetailRow[];
 }
 
+/** Dòng phiếu trả hàng (chỉ có khi xuất file, full = true) — phiếu × khách × sản phẩm. */
+export interface ReturnRow {
+  date: string;
+  code: string;
+  customerCode: string | null;
+  customerName: string | null;
+  parentName: string | null;
+  representative: string | null;
+  productCode: string | null;
+  productName: string | null;
+  /** Giá trả. */
+  price: number;
+  quantity: number;
+  amount: number;
+}
+
 export interface StrategicProgram {
   id: number;
   code: string;
@@ -124,6 +151,8 @@ export interface StrategicProgram {
   customerGroupName: string | null;
   productType: string | null;
   brand: string | null;
+  /** Danh mục sản phẩm; rỗng = mọi danh mục. */
+  categories: string[];
   sortOrder: number;
 }
 
@@ -158,6 +187,7 @@ export interface MutLermaoReport extends PageBase {
   byProduct: Pivot | null;
   growth: MonthPoint[];
   detail: DetailTable | null;
+  returns?: ReturnRow[];
 }
 
 export interface BoduoReport extends PageBase {
@@ -171,6 +201,7 @@ export interface BoduoReport extends PageBase {
   trend: MonthPoint[];
   pie: { name: string | null; value: number }[];
   detail: DetailTable | null;
+  returns?: ReturnRow[];
 }
 
 export interface AxisPoint {
@@ -188,6 +219,7 @@ export interface PhuongHoangReport extends PageBase {
   byProduct: Pivot | null;
   byCustomer: Pivot | null;
   detail: DetailTable | null;
+  returns?: ReturnRow[];
 }
 
 export interface BienThuongMaiReport extends PageBase {
@@ -201,30 +233,33 @@ export interface BienThuongMaiReport extends PageBase {
   pivot: Pivot | null;
 }
 
-export interface CustomerTypeRow {
-  customerType: string | null;
-  quantity: number | null;
-  orders: number;
-  amount: number;
-  aov: number | null;
-  aoc: number | null;
-  arpc: number | null;
-  newCustomers: number;
-}
-
-export interface ChiTietReport extends PageBase {
-  axis: AnalyticsAxis;
-  mode: "month" | "week";
-  productFiltered?: boolean;
-  byType: { rows: CustomerTypeRow[]; total: CustomerTypeRow } | null;
-  trend: AxisPoint[];
-  pivot: Pivot | null;
-}
-
 export interface XuatDataReport extends PageBase {
   productFiltered?: boolean;
   pivot: Pivot | null;
 }
+
+/** Hóa đơn của 1 hàng (người đại diện / khách cha / khách) ở bảng theo khách. */
+export interface RowInvoice {
+  date: string;
+  code: string;
+  customerCode: string | null;
+  customerName: string | null;
+  representative: string | null;
+  quantity: number;
+  amount: number | null;
+}
+
+export interface RowInvoices {
+  period: DlclPeriod | null;
+  count?: number;
+  truncated?: boolean;
+  invoices?: RowInvoice[];
+  /** Phiếu trả của hàng (gom theo phiếu × khách), cùng bộ lọc với cột Số lượng trả hàng. */
+  returns?: RowInvoice[];
+}
+
+/** Giá trị invoicesOf cho hàng không có tên (Trống). */
+export const ROW_BLANK = "__blank__";
 
 // ── Cấu hình ────────────────────────────────────────────────────────────────
 export interface StrategicDistributor {
@@ -244,6 +279,7 @@ export interface StrategicProgramsConfig {
   customerGroups: string[];
   productTypes: string[];
   brands: string[];
+  categories: string[];
 }
 
 export type DistributorInput = Omit<
@@ -266,7 +302,7 @@ export const analyticsDlclApi = {
     data: Partial<
       Pick<
         StrategicProgram,
-        "name" | "customerGroupName" | "productType" | "brand"
+        "name" | "customerGroupName" | "productType" | "brand" | "categories"
       >
     >,
   ) => apiClient.patch(`${CFG}/programs/${encodeURIComponent(code)}`, data),

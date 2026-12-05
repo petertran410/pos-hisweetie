@@ -38,7 +38,7 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
         <div className="grid gap-3 xl:grid-cols-[3fr_1fr]">
           <Panel
             title="Danh Sách Khách Đã Lâu Chưa Mua Hàng"
-            subtitle={`${formatNumber(data.customerCount)} khách có mua trong kỳ${data.customerCount > data.customers.length ? ` · hiện ${formatNumber(data.customers.length)}` : ""}`}>
+            subtitle={`${formatNumber(data.customerCount)} khách (khách churn hiện đủ, kể cả khi không mua trong kỳ; nhóm khác: khách có mua trong kỳ)${data.customerCount > data.customers.length ? ` · hiện ${formatNumber(data.customers.length)}` : ""}`}>
             <div
               className="border rounded-lg overflow-auto max-h-[560px]"
               style={{ borderColor: "var(--dt-border)" }}>
@@ -50,6 +50,7 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                     <th className="px-2.5 py-2 text-left">
                       Tên Khách Hàng / Tên Sản Phẩm
                     </th>
+                    <th className="px-2.5 py-2 text-left">Người Đại Diện</th>
                     <th className="px-2.5 py-2 text-right">Giá Trị</th>
                     <th className="px-2.5 py-2 text-right">
                       Lần Cuối Đặt Hàng
@@ -82,6 +83,9 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                               {c.name ?? BLANK_LABEL}
                             </button>
                           </td>
+                          <td className="px-2.5 py-1">
+                            {c.representative ?? ""}
+                          </td>
                           <td className="px-2.5 py-1 text-right dt-mono">
                             {metricLabel(c.value, data.metric)}
                           </td>
@@ -101,6 +105,7 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                               <td className="px-2.5 py-1 pl-9">
                                 {p.name ?? BLANK_LABEL}
                               </td>
+                              <td />
                               <td className="px-2.5 py-1 text-right dt-mono">
                                 {metricLabel(p.value, data.metric)}
                               </td>

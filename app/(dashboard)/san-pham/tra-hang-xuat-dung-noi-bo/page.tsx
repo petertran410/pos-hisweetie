@@ -10,6 +10,7 @@ import { ConfirmInternalUseReturnModal } from "@/components/internal-use-returns
 import type { InternalUseReturn } from "@/lib/types/internal-use-return";
 import type { InternalUseReturnQuery } from "@/lib/api/internal-use-returns";
 import { useCan } from "@/lib/hooks/useCan";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 type Modal =
   | { type: "create"; returnId?: number; internalUseId?: number }
@@ -24,6 +25,7 @@ export default function InternalUseReturnsPage() {
   const [filters, setFilters] = useState<InternalUseReturnQuery>(() =>
     codeParam ? { search: codeParam } : {}
   );
+  const [limit, setLimit] = usePageSize("internalUseReturnsPageSize");
   const [modal, setModal] = useState<Modal>(() =>
     initialInternalUseId
       ? { type: "create", internalUseId: initialInternalUseId }
@@ -33,6 +35,11 @@ export default function InternalUseReturnsPage() {
   const handleFiltersChange = useCallback((nextFilters: InternalUseReturnQuery) => {
     setFilters(nextFilters);
   }, []);
+
+  const handleLimitChange = (next: number) => {
+    setLimit(next);
+    setFilters((prev) => ({ ...prev, page: 1 }));
+  };
 
   const close = () => setModal(null);
 
@@ -61,6 +68,8 @@ export default function InternalUseReturnsPage() {
         <InternalUseReturnsTable
           filters={filters}
           onFiltersChange={handleFiltersChange}
+          limit={limit}
+          onLimitChange={handleLimitChange}
           onCreateClick={() => setModal({ type: "create" })}
           onViewClick={handleRowClick}
         />

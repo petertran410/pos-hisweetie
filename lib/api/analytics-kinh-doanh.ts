@@ -10,15 +10,7 @@ import type {
 const BASE = "/reports/analytics/kinh-doanh";
 
 export type KdScope =
-  | "all"
-  | "keyLermao"
-  | "lermaoKey"
-  | "mutLermaoKey"
-  | "boduoKey"
-  | "phKey"
-  | "vip"
-  | "lermaoPh"
-  | "toppingLermao";
+  "all" | "keyLermao" | "vip" | "lermaoPh" | "toppingLermao";
 
 export interface KdFilters extends AnalyticsBusinessFilters {
   metric?: AnalyticsMetric;
@@ -28,8 +20,20 @@ export interface KdFilters extends AnalyticsBusinessFilters {
   brand?: string;
   category?: string;
   productCode?: string;
+  /** Chọn nhiều (Kinh Doanh › Khách Hàng): thương hiệu / danh mục / mã hàng. */
+  brands?: string[];
+  categories?: string[];
+  productCodes?: string[];
+  /** Người đại diện (đại lý ĐLCL Lermao); KD_NO_REP = khách chưa có người đại diện. */
+  representatives?: string[];
   specialGroup?: string;
+  /** Ngày mốc thay cho "hôm nay" (BC Định Kì): xem lại tuần / tháng cũ. */
+  refDate?: string;
 }
+
+/** Giá trị "(Chưa có người đại diện)" của bộ lọc Người đại diện (khớp backend). */
+export const KD_NO_REP = "__none__";
+export const KD_NO_REP_LABEL = "(Chưa có người đại diện)";
 
 export interface KdOptions {
   productTypes: string[];
@@ -38,8 +42,14 @@ export interface KdOptions {
   products: { code: string; name: string }[];
   parents: string[];
   customerTypes: string[];
+  /** Nhóm khách buôn / chuỗi / lẻ (customer_groups) — ô chọn nhóm của Theo Dõi Nhóm Khách. */
+  customerTypeGroups?: { id: number; name: string }[];
   specialGroups: string[];
   demandCustomers: { code: string; name: string }[];
+  /** Người đại diện (đại lý ĐLCL Lermao) — bộ lọc Người đại diện. */
+  representatives?: string[];
+  /** Khách cha → người đại diện (nhiều người nối dấu phẩy) — cột của các bảng theo khách cha. */
+  parentReps?: Record<string, string>;
 }
 
 export interface DateRange {
@@ -200,6 +210,7 @@ export type CustomerSection =
   | "repeat"
   | "churn"
   | "demand"
+  | "accounts"
   | "lermao"
   | "mutLermao"
   | "boduo"
@@ -214,22 +225,36 @@ export interface KeyValue {
   key: string | null;
   value: number;
 }
-export interface LineListing {
-  truncated: boolean;
-  rows: {
-    date: string;
-    invoiceCode: string;
-    customerCode: string | null;
-    customerName: string | null;
-    parentName: string | null;
-    productCode: string | null;
-    productName: string | null;
-    quantity: number;
-    price: number;
-    discount: number;
-    amount: number;
-    discount100: boolean;
-  }[];
+/**
+ * 1 tài khoản của mục Theo Dõi Nhóm Khách: khách trong nhóm đang chọn + tài khoản cùng mã gốc
+ * (KH005032 ↔ KH005032.1), các tài khoản cùng mã gốc nằm liền nhau.
+ */
+export interface AccountRow {
+  code: string;
+  name: string;
+  /** Người đại diện (đại lý ĐLCL Lermao có mẫu mã khớp mã khách); null = không có. */
+  representative: string | null;
+  /** Mã gốc (bỏ đuôi ".số" của tài khoản phụ). */
+  base: string;
+  /** false: tài khoản cùng mã gốc nằm ngoài nhóm khách. */
+  inGroup: boolean;
+  amount: number;
+  invoiceDiscount: number;
+  returnAmount: number;
+  /** Tiền hàng − giảm giá hóa đơn − tiền hàng trả. */
+  netRevenue: number;
+  /** Giá vốn hàng bán sau trả. */
+  cost: number;
+  profit: number;
+  margin: number | null;
+  /** Công nợ hiện tại của riêng tài khoản. */
+  debt: number;
+  /** Công nợ chung = cộng mọi tài khoản cùng mã gốc. */
+  familyDebt: number;
+  /** Doanh thu thuần chung: cộng mọi tài khoản cùng mã gốc. */
+  familyNetRevenue: number;
+  /** Tổng tiền hàng chung: cộng mọi tài khoản cùng mã gốc. */
+  familyAmount: number;
 }
 
 export interface CustomerSectionData {
@@ -289,6 +314,12 @@ export interface CustomerSectionData {
     aov: number | null;
     newCustomers: number;
   }[];
+  /** Loại khách × vùng (+ byProvince ở trên): 2 khối chuyển từ Quản Trị › Khách Hàng. */
+  byTypeRegion?: {
+    customerType: string | null;
+    region: string | null;
+    value: number;
+  }[];
   // detail (WoW)
   week?: (DateRange & { label: string; previous: DateRange }) | null;
   increase?: {
@@ -320,6 +351,8 @@ export interface CustomerSectionData {
   customers?: {
     code: string;
     name: string;
+    /** Người đại diện (đại lý ĐLCL Lermao); null = chưa có. */
+    representative?: string | null;
     parentName: string | null;
     group: string;
     province: string | null;
@@ -338,20 +371,13 @@ export interface CustomerSectionData {
     demand: Record<string, number>;
     actual: Record<string, number>;
   }[];
-  // lermao / boduo / phuong hoang
-  scope?: KdScope;
-  dlcl?: {
-    columns: string[];
-    rows: {
-      category: string;
-      values: Record<string, number>;
-      products: { name: string; values: Record<string, number> }[];
-    }[];
-    total: Record<string, number>;
-  } | null;
-  lines?: LineListing;
-  byMonth?: KeyValue[];
-  topProducts?: KeyValue[];
+  /** Dòng Tổng của bảng Demand (theo tháng). */
+  total?: {
+    demand: Record<string, number>;
+    actual: Record<string, number>;
+  };
+  // accounts (Theo Dõi Nhóm Khách) — null: chưa chọn nhóm khách
+  accounts?: AccountRow[] | null;
 }
 
 export interface RepeatCell {
@@ -382,6 +408,8 @@ export interface ChurnData {
   customers: {
     code: string | null;
     name: string | null;
+    /** Người đại diện (đại lý ĐLCL Lermao); null = chưa có. */
+    representative?: string | null;
     lastOrder: string | null;
     churnDays: number | null;
     value: number;
@@ -396,6 +424,10 @@ export interface ProductPageData {
   updatedAt: string;
   metric: AnalyticsMetric;
   lermaoPhTotal: number;
+  /** % kế hoạch: doanh số kỳ / tổng chỉ tiêu doanh số (KPI Sale) các tháng trong kỳ. */
+  target?: { revenue: number; plan: number | null; rate: number | null };
+  /** Top 10 bán chạy (hàng thương hiệu + thương mại) theo chỉ số đang chọn. */
+  top10?: { code: string | null; name: string | null; value: number }[];
   byBrand: SeriesSet;
   byCategory: SeriesSet;
   waterfall: {
@@ -481,18 +513,6 @@ export interface KdVisualTarget {
   month: number;
   kpiValue: number;
 }
-export interface KdCustomerKey {
-  id: number;
-  customerCode: string;
-  customerName: string | null;
-  isVip: boolean;
-}
-export interface KdDlclColumn {
-  id: number;
-  label: string;
-  customerCodes: string[];
-  sortOrder: number;
-}
 export interface KdJamFlavor {
   id: number;
   productCode: string;
@@ -512,22 +532,6 @@ export const analyticsKdConfigApi = {
     apiClient.patch(`${CFG}/visual-targets/${id}`, { kpiValue }),
   deleteVisualTarget: (id: number) =>
     apiClient.delete(`${CFG}/visual-targets/${id}`),
-  listCustomerKeys: (): Promise<KdCustomerKey[]> =>
-    apiClient.get(`${CFG}/customer-keys`),
-  createCustomerKey: (d: { customerCode: string; isVip?: boolean }) =>
-    apiClient.post(`${CFG}/customer-keys`, d),
-  updateCustomerKey: (id: number, isVip: boolean) =>
-    apiClient.patch(`${CFG}/customer-keys/${id}`, { isVip }),
-  deleteCustomerKey: (id: number) =>
-    apiClient.delete(`${CFG}/customer-keys/${id}`),
-  listDlclColumns: (): Promise<KdDlclColumn[]> =>
-    apiClient.get(`${CFG}/dlcl-columns`),
-  createDlclColumn: (d: Omit<KdDlclColumn, "id">) =>
-    apiClient.post(`${CFG}/dlcl-columns`, d),
-  updateDlclColumn: (id: number, d: Partial<Omit<KdDlclColumn, "id">>) =>
-    apiClient.patch(`${CFG}/dlcl-columns/${id}`, d),
-  deleteDlclColumn: (id: number) =>
-    apiClient.delete(`${CFG}/dlcl-columns/${id}`),
   listJamFlavors: (): Promise<KdJamFlavor[]> =>
     apiClient.get(`${CFG}/jam-flavors`),
   createJamFlavor: (d: {

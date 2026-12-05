@@ -190,7 +190,7 @@ function BrandCompare({ data }: { data: CompetitorData["brandCompare"] }) {
           </div>
         </div>
         <div>
-          <div style={{ color: C.muted }}>Sản lượng</div>
+          <div style={{ color: C.muted }}>Sản lượng thuần</div>
           <div className="text-[18px] font-semibold">{int(s.quantity)}</div>
         </div>
         <div>
@@ -215,7 +215,7 @@ function BrandCompare({ data }: { data: CompetitorData["brandCompare"] }) {
         head={[
           { label: "Sản phẩm" },
           { label: "Doanh thu", width: "40%" },
-          { label: "Sản lượng", align: "right" },
+          { label: "Sản lượng thuần", align: "right" },
         ]}
         rows={rows.map((r) => [
           <span key="n" className="line-clamp-1" title={r.name ?? ""}>

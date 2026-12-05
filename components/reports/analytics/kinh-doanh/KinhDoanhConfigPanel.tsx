@@ -3,15 +3,12 @@
 import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
-import {
-  analyticsKdConfigApi as api,
-  type KdDlclColumn,
-} from "@/lib/api/analytics-kinh-doanh";
+import { analyticsKdConfigApi as api } from "@/lib/api/analytics-kinh-doanh";
 import { useAnalyticsConfigMutation } from "@/lib/hooks/useAnalyticsReports";
 import { VISUAL_GROUPS } from "./kdConstants";
 import { ViewTabs } from "./KdUi";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
-import { formatNumber, formatNumberInput, parseNumberInput } from "@/lib/utils";
+import { formatNumberInput, parseNumberInput } from "@/lib/utils";
 
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
   value: i + 1,
@@ -25,11 +22,10 @@ const JAM_BRAND_OPTIONS = [
 // Cấu hình cho Phân tích › Kinh Doanh (thay các bảng "Enter data" / Excel của Power BI):
 //  - Chỉ tiêu tháng theo nhóm hàng hiển thị (kpi_product_group_2025)
 //  - Khách KEY PerSale / VIP (dim_customer_key)
-//  - Cột khách ĐLCL Lermao (field parameter KHCL Lermao)
 //  - Vị mứt Lermao / Boduo (dim_boduo_lermao)
 // Tự gọi API; phần khung gắn vào trang Cấu hình.
 
-type Tab = "targets" | "keys" | "dlcl" | "jam";
+type Tab = "targets" | "jam";
 const KEY = ["reports", "analytics", "kinh-doanh", "config"] as const;
 const inputCls = "border rounded-md px-2 py-1 text-[12.5px]";
 const btnCls =
@@ -45,14 +41,10 @@ export function KinhDoanhConfigPanel() {
         onChange={setTab}
         options={[
           { key: "targets", label: "Chỉ tiêu nhóm hàng" },
-          { key: "keys", label: "Khách KEY / VIP" },
-          { key: "dlcl", label: "Cột khách ĐLCL Lermao" },
           { key: "jam", label: "Vị mứt Lermao / Boduo" },
         ]}
       />
       {tab === "targets" && <TargetsTab />}
-      {tab === "keys" && <KeysTab />}
-      {tab === "dlcl" && <DlclTab />}
       {tab === "jam" && <JamTab />}
     </div>
   );
@@ -191,186 +183,6 @@ function TargetsTab() {
             </td>
             <td className="px-2.5 py-1 text-right">
               <DelBtn onClick={() => del.mutate(t.id)} />
-            </td>
-          </tr>
-        ))}
-      </Table>
-    </div>
-  );
-}
-
-function KeysTab() {
-  const { data = [] } = useQuery({
-    queryKey: [...KEY, "keys"],
-    queryFn: api.listCustomerKeys,
-  });
-  const add = useAnalyticsConfigMutation(
-    api.createCustomerKey,
-    "Đã thêm khách",
-  );
-  const upd = useAnalyticsConfigMutation(
-    (a: { id: number; v: boolean }) => api.updateCustomerKey(a.id, a.v),
-    "Đã cập nhật",
-  );
-  const del = useAnalyticsConfigMutation(api.deleteCustomerKey, "Đã xoá");
-  const [code, setCode] = useState("");
-  const [vip, setVip] = useState(false);
-  return (
-    <div className="space-y-2">
-      <div className="text-[12px] text-gray-500">
-        Khách KEY PerSale (DS Key PerSale, nhóm KEY Sale 1–5); đánh dấu VIP để
-        tính “Doanh Số VIP”. Mã có hậu tố “.1” tự khớp mã gốc.
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          className={`${inputCls} w-40`}
-          placeholder="Mã khách"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-        />
-        <label className="text-[12.5px] inline-flex items-center gap-1">
-          <input
-            type="checkbox"
-            checked={vip}
-            onChange={(e) => setVip(e.target.checked)}
-          />{" "}
-          VIP
-        </label>
-        <button
-          type="button"
-          className={btnCls}
-          style={{ background: "var(--dt-primary)" }}
-          disabled={!code.trim()}
-          onClick={() => add.mutate({ customerCode: code.trim(), isVip: vip })}>
-          <Plus className="w-3.5 h-3.5" /> Thêm
-        </button>
-        <span className="text-[12px] text-gray-500">
-          {formatNumber(data.length)} khách
-        </span>
-      </div>
-      <Table head={["Mã khách", "Tên khách", "VIP", ""]}>
-        {data.map((k) => (
-          <tr key={k.id} className="border-t">
-            <td className="px-2.5 py-1 dt-mono">{k.customerCode}</td>
-            <td className="px-2.5 py-1">
-              {k.customerName ?? (
-                <i className="text-gray-400">không tìm thấy</i>
-              )}
-            </td>
-            <td className="px-2.5 py-1">
-              <input
-                type="checkbox"
-                checked={k.isVip}
-                onChange={(e) => upd.mutate({ id: k.id, v: e.target.checked })}
-              />
-            </td>
-            <td className="px-2.5 py-1 text-right">
-              <DelBtn onClick={() => del.mutate(k.id)} />
-            </td>
-          </tr>
-        ))}
-      </Table>
-    </div>
-  );
-}
-
-function DlclTab() {
-  const { data = [] } = useQuery({
-    queryKey: [...KEY, "dlcl"],
-    queryFn: api.listDlclColumns,
-  });
-  const add = useAnalyticsConfigMutation(api.createDlclColumn, "Đã thêm cột");
-  const upd = useAnalyticsConfigMutation(
-    (a: { id: number; d: Partial<Omit<KdDlclColumn, "id">> }) =>
-      api.updateDlclColumn(a.id, a.d),
-    "Đã cập nhật",
-  );
-  const del = useAnalyticsConfigMutation(api.deleteDlclColumn, "Đã xoá");
-  const [f, setF] = useState({ label: "", codes: "" });
-  const codes = (s: string) =>
-    s
-      .split(/[,\s]+/)
-      .map((x) => x.trim())
-      .filter(Boolean);
-  return (
-    <div className="space-y-2">
-      <div className="text-[12px] text-gray-500">
-        Mỗi cột của bảng “Tình Hình Mua Hàng Của ĐLCL” = 1 khách (hoặc nhiều
-        mã). Khớp khi mã khách CHỨA mã nhập (giống Power BI).
-      </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          className={`${inputCls} w-44`}
-          placeholder="Tên cột"
-          value={f.label}
-          onChange={(e) => setF({ ...f, label: e.target.value })}
-        />
-        <input
-          className={`${inputCls} w-72`}
-          placeholder="Mã khách (cách nhau dấu phẩy)"
-          value={f.codes}
-          onChange={(e) => setF({ ...f, codes: e.target.value })}
-        />
-        <button
-          type="button"
-          className={btnCls}
-          style={{ background: "var(--dt-primary)" }}
-          disabled={!f.label.trim() || !codes(f.codes).length}
-          onClick={() =>
-            add.mutate({
-              label: f.label.trim(),
-              customerCodes: codes(f.codes),
-              sortOrder: data.length,
-            })
-          }>
-          <Plus className="w-3.5 h-3.5" /> Thêm
-        </button>
-      </div>
-      <Table head={["Thứ tự", "Tên cột", "Mã khách", ""]}>
-        {data.map((c) => (
-          <tr key={c.id} className="border-t">
-            <td className="px-2.5 py-1">
-              <input
-                type="text"
-                inputMode="numeric"
-                className={`${inputCls} w-16`}
-                defaultValue={formatNumberInput(String(c.sortOrder))}
-                onChange={(e) => {
-                  e.target.value = formatNumberInput(e.target.value);
-                }}
-                onBlur={(e) =>
-                  parseNumberInput(e.target.value) !== c.sortOrder &&
-                  upd.mutate({
-                    id: c.id,
-                    d: { sortOrder: parseNumberInput(e.target.value) },
-                  })
-                }
-              />
-            </td>
-            <td className="px-2.5 py-1">
-              <input
-                className={`${inputCls} w-44`}
-                defaultValue={c.label}
-                onBlur={(e) =>
-                  e.target.value.trim() &&
-                  e.target.value !== c.label &&
-                  upd.mutate({ id: c.id, d: { label: e.target.value.trim() } })
-                }
-              />
-            </td>
-            <td className="px-2.5 py-1">
-              <input
-                className={`${inputCls} w-72`}
-                defaultValue={c.customerCodes.join(", ")}
-                onBlur={(e) => {
-                  const v = codes(e.target.value);
-                  if (v.length && v.join(",") !== c.customerCodes.join(","))
-                    upd.mutate({ id: c.id, d: { customerCodes: v } });
-                }}
-              />
-            </td>
-            <td className="px-2.5 py-1 text-right">
-              <DelBtn onClick={() => del.mutate(c.id)} />
             </td>
           </tr>
         ))}

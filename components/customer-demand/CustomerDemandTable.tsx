@@ -5,10 +5,6 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   CloudDownload,
   FileUp,
   Plus,
@@ -19,6 +15,7 @@ import type {
   CustomerDemandFilters,
   CustomerDemandSortBy,
 } from "@/lib/types/customer-demand";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { CustomerDemandDetailRow } from "./CustomerDemandDetailRow";
 import { CustomerDemandCustomerSearch } from "./CustomerDemandCustomerSearch";
 import { CustomerDemandExportMenu } from "./CustomerDemandExportMenu";
@@ -71,8 +68,7 @@ export function CustomerDemandTable({
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
   const page = filters.page ?? 1;
-  const limit = filters.limit ?? 20;
-  const totalPages = data?.totalPages ?? 1;
+  const limit = filters.limit ?? 15;
   // Số cột hiển thị của bảng Demand sau khi bỏ cột thao tác.
   const colSpan = 8;
 
@@ -321,81 +317,15 @@ export function CustomerDemandTable({
         </table>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t bg-white px-4 py-2.5">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Hiển thị</span>
-          <select
-            value={limit}
-            onChange={(event) =>
-              patchFilters({ limit: Number(event.target.value), page: 1 })
-            }
-            className="rounded border bg-white px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand">
-            {[10, 20, 50].map((value) => (
-              <option key={value} value={value}>
-                {value}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-gray-500">/ trang</span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <PagerButton
-            disabled={page <= 1}
-            onClick={() => patchFilters({ page: 1 })}
-            label="Trang đầu">
-            <ChevronsLeft className="h-4 w-4" />
-          </PagerButton>
-          <PagerButton
-            disabled={page <= 1}
-            onClick={() => patchFilters({ page: Math.max(1, page - 1) })}
-            label="Trang trước">
-            <ChevronLeft className="h-4 w-4" />
-          </PagerButton>
-          {Array.from({ length: Math.min(5, totalPages) }, (_, index) => {
-            const pageNumber = Math.min(
-              Math.max(page - 2 + index, index + 1),
-              totalPages - (Math.min(5, totalPages) - 1 - index)
-            );
-            return (
-              <button
-                key={pageNumber}
-                type="button"
-                onClick={() => patchFilters({ page: pageNumber })}
-                className={`h-7 w-7 rounded border text-xs font-medium transition-colors ${
-                  pageNumber === page
-                    ? "border-brand bg-brand text-white"
-                    : "border-gray-200 text-gray-600 hover:bg-gray-50"
-                }`}>
-                {pageNumber}
-              </button>
-            );
-          })}
-          <PagerButton
-            disabled={page >= totalPages}
-            onClick={() =>
-              patchFilters({ page: Math.min(totalPages, page + 1) })
-            }
-            label="Trang sau">
-            <ChevronRight className="h-4 w-4" />
-          </PagerButton>
-          <PagerButton
-            disabled={page >= totalPages}
-            onClick={() => patchFilters({ page: totalPages })}
-            label="Trang cuối">
-            <ChevronsRight className="h-4 w-4" />
-          </PagerButton>
-        </div>
-
-        <span className="text-xs text-gray-400">
-          {total > 0
-            ? `${Math.min((page - 1) * limit + 1, total)}-${Math.min(
-                page * limit,
-                total
-              )} / ${total.toLocaleString("vi-VN")} phiếu`
-            : "0 phiếu"}
-        </span>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        totalPages={data?.totalPages}
+        unit="phiếu"
+        onPageChange={(next) => patchFilters({ page: next })}
+        onLimitChange={(next) => patchFilters({ limit: next, page: 1 })}
+      />
     </div>
   );
 }
@@ -469,26 +399,3 @@ function RowStatus({ row }: { row: CustomerDemand }) {
   );
 }
 
-function PagerButton({
-  disabled,
-  onClick,
-  label,
-  children,
-}: {
-  disabled: boolean;
-  onClick: () => void;
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      title={label}
-      aria-label={label}
-      className="rounded border p-1 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-40">
-      {children}
-    </button>
-  );
-}

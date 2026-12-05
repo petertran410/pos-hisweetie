@@ -1,11 +1,17 @@
 "use client";
 
 import { useState } from "react";
+import { Percent, Target, TrendingUp } from "lucide-react";
 import type {
   KdFilters,
   ProductPageData,
   SeriesSet,
 } from "@/lib/api/analytics-kinh-doanh";
+import type { QtProducts } from "@/lib/api/analytics-quan-tri";
+import { QtKpi, TONES } from "../quan-tri/QtOverview";
+import { QtHBar } from "../quan-tri/QtCharts";
+import { pct2 } from "../quan-tri/qtFormat";
+import { money } from "../analyticsFormat";
 import { useKdInventory } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { metricLabel, metricTitle } from "../analyticsFormat";
 import { Panel } from "../shared/AnalyticsCharts";
@@ -35,9 +41,12 @@ const toLines = (set: SeriesSet, months: number[]) => {
 export function ProductPageView({
   data,
   filters,
+  profit,
 }: {
   data: ProductPageData;
   filters: KdFilters;
+  /** Số lợi nhuận (API Quản Trị, cùng bộ lọc) — chỉ có khi người xem có quyền Quản trị. */
+  profit?: QtProducts;
 }) {
   const [view, setView] = useState<"trend" | "detail" | "inventory" | "region">(
     "trend",
@@ -64,6 +73,44 @@ export function ProductPageView({
 
       {view === "trend" && (
         <>
+          <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(210px,1fr))]">
+            <QtKpi
+              name="% Kế Hoạch Doanh Số"
+              card={{ current: null, previous: null, growth: null }}
+              value={data.target?.rate ?? null}
+              fmt={(n) => pct2(n)}
+              compareLabel={null}
+              icon={<Target className="w-[18px] h-[18px]" />}
+              tone={TONES.revenue}
+              note={
+                data.target?.plan
+                  ? `${money(data.target.revenue)} / ${money(data.target.plan)} chỉ tiêu KPI Sale`
+                  : "Chưa có chỉ tiêu cho kỳ này"
+              }
+            />
+            {profit?.cards && (
+              <>
+                <QtKpi
+                  name="Lợi Nhuận Gộp"
+                  card={profit.cards.grossProfit}
+                  fmt={money}
+                  compareLabel={profit.compareLabel}
+                  icon={<TrendingUp className="w-[18px] h-[18px]" />}
+                  tone={TONES.profit}
+                />
+                <QtKpi
+                  name="Biên Lợi Nhuận"
+                  card={profit.cards.margin}
+                  value={profit.cards.netMargin}
+                  fmt={(n) => pct2(n)}
+                  compareLabel={profit.compareLabel}
+                  icon={<Percent className="w-[18px] h-[18px]" />}
+                  tone={TONES.margin}
+                  note="Đã trừ hàng trả"
+                />
+              </>
+            )}
+          </div>
           <div className="grid gap-3 xl:grid-cols-[1fr_2fr]">
             <div className="dt-panel p-4 flex flex-col justify-center">
               <div className="text-[13px] font-semibold">Tổng giá trị</div>
@@ -87,6 +134,19 @@ export function ProductPageView({
               />
             </Panel>
           </div>
+          <Panel
+            title="Top 10 Bán Chạy"
+            subtitle={`Hàng thương hiệu + thương mại · ${m}`}>
+            <QtHBar
+              rows={(data.top10 ?? []).map((p) => ({
+                name: p.name ?? p.code ?? "(Trống)",
+                value: p.value,
+              }))}
+              fmt={(v) => metricLabel(v, metric)}
+              valueName={m}
+              maxHeight={320}
+            />
+          </Panel>
           <div className="grid gap-3 xl:grid-cols-2">
             <Panel
               title="Xu Hướng Thương Hiệu Chính"

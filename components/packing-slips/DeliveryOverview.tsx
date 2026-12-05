@@ -11,8 +11,6 @@ import {
   X,
   Loader2,
   Package,
-  ChevronLeft,
-  ChevronRight,
   Truck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -20,6 +18,7 @@ import { KpiCard } from "@/components/dashboard/KpiCard";
 import { useDeliveryOverview } from "@/lib/hooks/useInvoices";
 import { useCreatePackingSlip } from "@/lib/hooks/usePackingSlips";
 import { PackingSlipForm } from "@/components/packing-slips/PackingSlipForm";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { useBranchStore } from "@/lib/store/branch";
 import { formatCurrency } from "@/lib/utils";
 
@@ -138,7 +137,6 @@ export function DeliveryOverview() {
   const stats = data?.stats ?? { total: 0, delivered: 0, pending: 0 };
   const rows = data?.data ?? [];
   const total = data?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   // ── Chọn hóa đơn để báo giao hàng ──
   type Row = (typeof rows)[number];
@@ -415,28 +413,14 @@ export function DeliveryOverview() {
               })}
             </div>
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-3 py-3 border-t border-gray-100">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  <ChevronLeft className="w-4 h-4" />
-                  Trước
-                </button>
-                <span className="text-sm text-gray-500 font-medium">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="flex items-center gap-1 px-3 py-1.5 text-sm rounded-lg bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all">
-                  Sau
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+            <TablePagination
+              size="sm"
+              page={page}
+              total={total}
+              limit={pageSize}
+              unit="hóa đơn"
+              onPageChange={setPage}
+            />
           </>
         )}
       </div>

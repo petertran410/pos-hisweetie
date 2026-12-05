@@ -16,6 +16,7 @@ import {
 import { ManufacturersTable } from "@/components/manufacturers/ManufacturersTable";
 import { ManufacturerForm } from "@/components/manufacturers/ManufacturerForm";
 import { ProductionCostHistoryPanel } from "@/components/manufacturers/ProductionCostHistoryPanel";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 export default function ManufacturersPage() {
   return (
@@ -30,7 +31,7 @@ function ManufacturersView() {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("manufacturersPageSize");
   const [status, setStatus] = useState<ManufacturerStatus>("active");
   const [inProgress, setInProgress] =
     useState<ManufacturerBooleanFilter>("all");

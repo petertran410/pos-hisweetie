@@ -4,8 +4,6 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ChevronLeft,
-  ChevronRight,
   History,
   LineChart,
   Loader2,
@@ -28,6 +26,7 @@ import { Factory, factoriesApi } from "@/lib/api/factories";
 import { formatNumber, limitDecimals } from "@/lib/utils";
 import { AttachProductsModal } from "./AttachProductsModal";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { paginate, TablePagination } from "@/components/shared/TablePagination";
 import {
   MOQ_UNITS,
   MOQ_UNIT_LABEL,
@@ -92,13 +91,12 @@ export function FactoryDetailRow({ factory, colSpan }: FactoryDetailRowProps) {
   );
   const rows = role === "primary" ? primaryRows : backupRows;
 
-  const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const pagedRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  // Đổi tab hoặc dữ liệu co lại → kéo page về vùng hợp lệ.
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
+  // Dữ liệu co lại (xóa dòng) → paginate() tự kéo về trang cuối hợp lệ.
+  const { pageItems: pagedRows, page: currentPage } = paginate(
+    rows,
+    page,
+    PAGE_SIZE
+  );
 
   const linkedProductIds = useMemo(
     () => new Set((mappings ?? []).map((item) => item.productId)),
@@ -562,34 +560,14 @@ export function FactoryDetailRow({ factory, colSpan }: FactoryDetailRowProps) {
                 </table>
               </div>
 
-              {rows.length > PAGE_SIZE && (
-                <div className="flex items-center justify-between px-4 py-2 border-t bg-white">
-                  <span className="text-xs text-gray-500">
-                    {rows.length} sản phẩm
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setPage((value) => Math.max(1, value - 1))}
-                      disabled={page === 1}
-                      className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40">
-                      <ChevronLeft className="w-4 h-4" />
-                    </button>
-                    <span className="px-2 text-xs text-gray-500">
-                      Trang {page}/{totalPages}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setPage((value) => Math.min(totalPages, value + 1))
-                      }
-                      disabled={page >= totalPages}
-                      className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40">
-                      <ChevronRight className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              )}
+              <TablePagination
+                hideOnSinglePage
+                page={currentPage}
+                total={rows.length}
+                limit={PAGE_SIZE}
+                unit="sản phẩm"
+                onPageChange={setPage}
+              />
             </div>
           </div>
         </td>

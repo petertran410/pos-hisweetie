@@ -7,8 +7,6 @@ import {
 } from "@/lib/hooks/useProductions";
 import {
   Plus,
-  ChevronLeft,
-  ChevronRight,
   Search,
   Download,
   ChevronDown,
@@ -23,6 +21,8 @@ import { ExternalProductionForm } from "../manufacturers/ExternalProductionForm"
 import { PermissionGate } from "../permissions/PermissionGate";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -179,7 +179,7 @@ export function ProductionTable({ filters }: ProductionTableProps) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("productionsPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
 
   const [showBranchModal, setShowBranchModal] = useState(false);
@@ -260,7 +260,6 @@ export function ProductionTable({ filters }: ProductionTableProps) {
 
   const productions = data?.data || [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const colSpan = visibleColumns.length + 1;
 
@@ -506,45 +505,17 @@ export function ProductionTable({ filters }: ProductionTableProps) {
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="border-t px-4 py-3 flex items-center justify-between bg-white flex-shrink-0">
-          <div className="flex items-center gap-2 text-sm text-gray-600">
-            <span>Hiển thị</span>
-            <select
-              className="border border-gray-200 rounded px-2 py-1 text-sm"
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}>
-              {[15, 20, 30, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span>
-              trên tổng <strong>{total}</strong> phiếu
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              className="p-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50 transition-colors"
-              disabled={page === 1}
-              onClick={() => setPage((p) => p - 1)}>
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-3 text-sm text-gray-700">
-              {page} / {totalPages || 1}
-            </span>
-            <button
-              className="p-1.5 border border-gray-200 rounded-lg disabled:opacity-40 hover:bg-gray-50 transition-colors"
-              disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}>
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="phiếu"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
 
       {showBranchModal && (

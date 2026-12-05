@@ -8,6 +8,7 @@ import { Filter, X, Calendar, Search } from "lucide-react";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
 import { MiniCalendar } from "@/components/ui/MiniCalendar";
 import { FilterSearchableSelect } from "@/components/ui/filters";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 // "Tất cả" là placeholder/dòng bỏ chọn của FilterSearchableSelect.
 const CATEGORY_OPTIONS = [
@@ -38,7 +39,7 @@ const SEVERITY_OPTIONS = [
 
 export default function AuditLogsPage() {
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(50);
+  const [limit, setLimit] = usePageSize("auditLogsPageSize");
   const [showFilters, setShowFilters] = useState(false);
   const [filters, setFilters] = useState({
     category: "",
@@ -301,7 +302,10 @@ export default function AuditLogsPage() {
             page={page}
             limit={limit}
             onPageChange={setPage}
-            onLimitChange={setLimit}
+            onLimitChange={(next) => {
+              setLimit(next);
+              setPage(1);
+            }}
           />
         </div>
       </div>

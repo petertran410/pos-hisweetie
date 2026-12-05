@@ -119,6 +119,9 @@ export interface InvoiceDetail {
   discount: number;
   discountRatio: number;
   totalPrice: number;
+  // Giá vốn 1 đơn vị gốc lúc bán (BE gắn ở GET /invoices/:id). Chỉ hiển thị
+  // khi có quyền invoices:view_cost_price.
+  costPrice?: number;
   note?: string;
   serialNumbers?: string;
   product?: any;

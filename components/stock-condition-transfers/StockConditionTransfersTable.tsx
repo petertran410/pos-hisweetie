@@ -9,8 +9,6 @@ import { useBranchStore } from "@/lib/store/branch";
 import {
   Plus,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Search,
   Download,
   Loader2,
@@ -19,6 +17,8 @@ import { StockConditionTransferDetailRow } from "./StockConditionTransferDetailR
 import { StockConditionTransferForm } from "./StockConditionTransferForm";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { TablePagination } from "@/components/shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { BUCKET_LABELS } from "@/lib/api/stock-condition-transfers";
 
 const formatDateTime = (d?: string) =>
@@ -46,7 +46,7 @@ export function StockConditionTransfersTable({ filters }: { filters?: any }) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("stockConditionTransfersPageSize");
 
   const canCreate = usePermission("stock_condition_transfers", "create");
   const canExport = usePermission("stock_condition_transfers", "export");
@@ -60,9 +60,10 @@ export function StockConditionTransfersTable({ filters }: { filters?: any }) {
     return () => clearTimeout(t);
   }, [search]);
 
+  // Về trang 1 khi đổi ô tìm hoặc bộ lọc sidebar
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch]);
+  }, [debouncedSearch, filters]);
 
   useEffect(() => {
     if (!showExportMenu) return;
@@ -100,7 +101,6 @@ export function StockConditionTransfersTable({ filters }: { filters?: any }) {
 
   const transfers = data?.data || [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const toggleExpand = (id: number) =>
     setExpandedId((prev) => (prev === id ? null : id));
@@ -267,64 +267,17 @@ export function StockConditionTransfersTable({ filters }: { filters?: any }) {
         </table>
       </div>
 
-      {/* Pagination */}
-      <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Hiển thị</span>
-          <select
-            value={limit}
-            onChange={(e) => {
-              setLimit(Number(e.target.value));
-              setPage(1);
-            }}
-            className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-            {[10, 15, 20, 50].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-gray-500">/ trang</span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setPage(Math.max(1, page - 1))}
-            disabled={page === 1}
-            className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-            const p = Math.min(
-              Math.max(page - 2 + i, i + 1),
-              totalPages - (Math.min(5, totalPages) - 1 - i)
-            );
-            return (
-              <button
-                key={p}
-                onClick={() => setPage(p)}
-                className={`w-7 h-7 text-xs rounded border font-medium transition-colors ${
-                  p === page
-                    ? "bg-brand text-white border-brand"
-                    : "hover:bg-gray-50 text-gray-600 border-gray-200"
-                }`}>
-                {p}
-              </button>
-            );
-          })}
-          <button
-            onClick={() => setPage(Math.min(totalPages, page + 1))}
-            disabled={page >= totalPages}
-            className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <span className="text-xs text-gray-400">
-          Trang {page}/{totalPages}
-          {total > 0 ? ` · ${total} phiếu` : ""}
-        </span>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="phiếu"
+        onPageChange={setPage}
+        onLimitChange={(next) => {
+          setLimit(next);
+          setPage(1);
+        }}
+      />
     </div>
   );
 }

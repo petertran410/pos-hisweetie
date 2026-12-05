@@ -10,10 +10,6 @@ import { useBranchStore } from "@/lib/store/branch";
 import {
   Plus,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Download,
   Loader2,
 } from "lucide-react";
@@ -21,11 +17,13 @@ import type {
   CashFlow,
   CashFlowQueryParams,
 } from "@/lib/types/cashflow";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatNumber } from "@/lib/utils";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -60,10 +58,7 @@ const METHOD_TEXT: Record<string, string> = {
 };
 
 // Format số CNY (làm tròn 2 chữ số thập phân, dấu phẩy phân cách hàng nghìn)
-const formatCNY = (value: number) =>
-  new Intl.NumberFormat("vi-VN", {
-    maximumFractionDigits: 2,
-  }).format(value) + " CNY";
+const formatCNY = (value: number) => `${formatNumber(value, "en-US")} CNY`;
 
 // Cell hiển thị 2-dòng cho cột tiền tệ khi NCC nước ngoài:
 //   Dòng 1 (chính): X CNY
@@ -95,6 +90,51 @@ function CashFlowAmountCell({ cf }: { cf: CashFlow }) {
       <span className="text-xs text-gray-400">
         (~{formatCurrency(Math.abs(Number(cf.amount)))})
       </span>
+    </div>
+  );
+}
+
+// Thông tin xuất hóa đơn của người nộp/nhận — cùng trường với thẻ "Thông tin
+// xuất hóa đơn" của khách (CustomerInfoPanel) và của NCC (SupplierForm).
+// Chỉ hiện trường có dữ liệu; đối tượng khác (nhân viên, khác) → "-".
+function InvoiceInfoCell({ cf }: { cf: CashFlow }) {
+  let name: string | null | undefined;
+  let details: { label: string; value?: string | null }[] = [];
+
+  if (cf.partnerType === "C" && cf.customer) {
+    const c = cf.customer;
+    const isOrg = Number(c.type) === 1;
+    name = isOrg ? c.organization : c.invoiceBuyerName;
+    details = isOrg
+      ? [
+          { label: "Người mua", value: c.invoiceBuyerName },
+          { label: "MST", value: c.taxCode },
+          { label: "Địa chỉ", value: c.invoiceAddress },
+          { label: "Email", value: c.invoiceEmail },
+        ]
+      : [
+          { label: "MST", value: c.taxCode },
+          { label: "CCCD", value: c.invoiceCccdCmnd },
+          { label: "Địa chỉ", value: c.invoiceAddress },
+          { label: "Email", value: c.invoiceEmail },
+        ];
+  } else if (cf.partnerType === "S" && cf.supplier) {
+    name = cf.supplier.organization;
+    details = [{ label: "MST", value: cf.supplier.taxCode }];
+  }
+
+  const title = name?.trim();
+  const shown = details.filter((d) => d.value?.trim());
+  if (!title && shown.length === 0) return <>-</>;
+
+  return (
+    <div className="flex flex-col gap-0.5 leading-snug">
+      {title && <span className="font-medium">{title}</span>}
+      {shown.map((d) => (
+        <span key={d.label} className="text-xs text-gray-500">
+          {d.label}: {d.value}
+        </span>
+      ))}
     </div>
   );
 }
@@ -198,6 +238,13 @@ const DEFAULT_COLUMNS: ColumnConfig<CashFlow>[] = [
     },
   },
   {
+    key: "invoiceInfo",
+    label: "Thông tin xuất hóa đơn",
+    visible: true,
+    width: "260px",
+    render: (cf) => <InvoiceInfoCell cf={cf} />,
+  },
+  {
     key: "cashFlowGroup",
     label: "Loại thu/chi",
     visible: true,
@@ -274,7 +321,7 @@ export function CashFlowsTable({
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("cashFlowsPageSize");
 
   // Create modal state
   const [createModalType, setCreateModalType] = useState<
@@ -364,10 +411,6 @@ export function CashFlowsTable({
 
   const cashFlows = useMemo(() => data?.data ?? [], [data?.data]);
   const total = data?.total ?? 0;
-  const totalPages = useMemo(
-    () => Math.ceil(total / limit) || 1,
-    [total, limit]
-  );
 
   const handleExportOverview = async () => {
     setShowExportDropdown(false);
@@ -422,28 +465,24 @@ export function CashFlowsTable({
 
   return (
     <PermissionGate resource="cash_flows" action="view">
-      <div className="dt-panel !rounded-xl flex-1 flex flex-col overflow-hidden mt-4 mr-4 mb-4 min-w-0">
-        {/* Toolbar */}
-        <div
-          className="border-b px-4 py-2.5 flex items-center justify-between gap-4 shrink-0"
-          style={{ borderColor: "var(--dt-border)" }}>
+      <div className="flex-1 flex flex-col overflow-hidden bg-white mt-4 mr-4 mb-4 border rounded-xl min-w-0">
+        {/* Toolbar — bố cục và class theo InvoicesTable */}
+        <div className="border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <h2
-              className="text-base font-semibold whitespace-nowrap"
-              style={{ color: "var(--dt-text)" }}>
+            <h2 className="text-base font-semibold text-gray-900 whitespace-nowrap">
               Sổ quỹ
             </h2>
             <input
               type="text"
-              placeholder="Tìm mã phiếu, mã tham chiếu, người nộp..."
+              placeholder="Tìm mã phiếu, người nộp/nhận, thông tin xuất HĐ..."
+              title="Tìm theo mã phiếu, mã tham chiếu, người nộp/nhận, thông tin xuất hóa đơn (tên công ty, người mua, MST, CCCD, địa chỉ, email)"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="dt-input !rounded-lg w-64"
+              className="w-96 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
             />
             {isFetching && !isLoading && (
               <Loader2
-                className="w-4 h-4 animate-spin shrink-0"
-                style={{ color: "var(--dt-primary)" }}
+                className="w-4 h-4 animate-spin shrink-0 text-brand"
                 aria-label="Đang cập nhật danh sách"
               />
             )}
@@ -465,28 +504,22 @@ export function CashFlowsTable({
                   />
                 </button>
                 {showReceiptDropdown && (
-                  <div
-                    className="absolute left-0 top-full mt-1 bg-white border rounded-xl shadow-lg z-20 w-44 overflow-hidden"
-                    style={{ borderColor: "var(--dt-border)" }}>
-                    <div className="py-1">
-                      <button
-                        onClick={() => openCreateModal("cash", true)}
-                        className="dt-menu-item w-full text-left px-3 py-2 text-sm">
-                        Thu tiền mặt
-                      </button>
-                      <button
-                        onClick={() => openCreateModal("bank", true)}
-                        className="dt-menu-item w-full text-left px-3 py-2 text-sm border-t"
-                        style={{ borderColor: "var(--dt-border)" }}>
-                        Thu chuyển khoản
-                      </button>
-                      {/* <button
-                        onClick={() => openCreateModal("ewallet", true)}
-                        className="dt-menu-item w-full text-left px-3 py-2 text-sm border-t"
-                        style={{ borderColor: "var(--dt-border)" }}>
-                        Thu ví điện tử
-                      </button> */}
-                    </div>
+                  <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 w-44 overflow-hidden">
+                    <button
+                      onClick={() => openCreateModal("cash", true)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50">
+                      Thu tiền mặt
+                    </button>
+                    <button
+                      onClick={() => openCreateModal("bank", true)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 border-t border-gray-50">
+                      Thu chuyển khoản
+                    </button>
+                    {/* <button
+                      onClick={() => openCreateModal("ewallet", true)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 border-t border-gray-50">
+                      Thu ví điện tử
+                    </button> */}
                   </div>
                 )}
               </div>
@@ -506,55 +539,47 @@ export function CashFlowsTable({
                   />
                 </button>
                 {showPaymentDropdown && (
-                  <div
-                    className="absolute left-0 top-full mt-1 bg-white border rounded-xl shadow-lg z-20 w-44 overflow-hidden"
-                    style={{ borderColor: "var(--dt-border)" }}>
-                    <div className="py-1">
-                      <button
-                        onClick={() => openCreateModal("cash", false)}
-                        className="dt-menu-item w-full text-left px-3 py-2 text-sm">
-                        Chi tiền mặt
-                      </button>
-                      <button
-                        onClick={() => openCreateModal("bank", false)}
-                        className="dt-menu-item w-full text-left px-3 py-2 text-sm border-t"
-                        style={{ borderColor: "var(--dt-border)" }}>
-                        Chi chuyển khoản
-                      </button>
-                      {/* <button
-                        onClick={() => openCreateModal("ewallet", false)}
-                        className="dt-menu-item w-full text-left px-3 py-2 text-sm border-t"
-                        style={{ borderColor: "var(--dt-border)" }}>
-                        Chi ví điện tử
-                      </button> */}
-                    </div>
+                  <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 w-44 overflow-hidden">
+                    <button
+                      onClick={() => openCreateModal("cash", false)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50">
+                      Chi tiền mặt
+                    </button>
+                    <button
+                      onClick={() => openCreateModal("bank", false)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 border-t border-gray-50">
+                      Chi chuyển khoản
+                    </button>
+                    {/* <button
+                      onClick={() => openCreateModal("ewallet", false)}
+                      className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 border-t border-gray-50">
+                      Chi ví điện tử
+                    </button> */}
                   </div>
                 )}
               </div>
             </PermissionGate>
+
             <div ref={exportRef} className="relative">
               <button
                 onClick={() => setShowExportDropdown((p) => !p)}
                 disabled={isExportingOverview}
-                className="px-3 py-1.5 border rounded-lg text-sm font-medium flex items-center gap-1.5 disabled:opacity-50 transition-colors"
-                style={{
-                  borderColor: "var(--dt-border)",
-                  color: "var(--dt-text-secondary)",
-                }}>
+                className="px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-sm font-medium flex items-center gap-1.5 disabled:opacity-50">
                 {isExportingOverview ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 ) : (
                   <Download className="w-4 h-4" />
                 )}
                 Xuất file
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${showExportDropdown ? "rotate-180" : ""}`}
+                />
               </button>
               {showExportDropdown && (
-                <div
-                  className="absolute right-0 top-full mt-1 bg-white border rounded-xl shadow-lg z-20 w-44 overflow-hidden"
-                  style={{ borderColor: "var(--dt-border)" }}>
+                <div className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 w-44 overflow-hidden">
                   <button
                     onClick={handleExportOverview}
-                    className="dt-menu-item w-full text-left px-3 py-2 text-sm">
+                    className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50">
                     Tổng quan
                   </button>
                 </div>
@@ -564,40 +589,30 @@ export function CashFlowsTable({
           </div>
         </div>
 
+        {/* Tồn đầu kỳ / tổng thu / tổng chi / tồn cuối kỳ của toàn bộ tập đã lọc */}
         {canViewBalance && (
-          <div
-            className="px-4 py-2 border-b flex items-center gap-6 text-sm shrink-0"
-            style={{
-              background: "var(--dt-cyan-bg)",
-              borderColor: "var(--dt-border)",
-            }}>
+          <div className="border-b px-4 py-2 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm shrink-0 bg-gray-50/60">
             <div className="flex items-center gap-2">
-              <span style={{ color: "var(--dt-text-muted)" }}>Tồn đầu kỳ:</span>
-              <span
-                className="font-semibold dt-mono"
-                style={{ color: "var(--dt-text)" }}>
+              <span className="text-gray-500">Tồn đầu kỳ:</span>
+              <span className="font-semibold text-gray-900 tabular-nums">
                 {formatCurrency(Number(openingBalance || 0))}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span style={{ color: "var(--dt-text-muted)" }}>Tổng thu:</span>
-              <span className="font-semibold dt-mono text-green-600">
+              <span className="text-gray-500">Tổng thu:</span>
+              <span className="font-semibold text-green-600 tabular-nums">
                 +{formatCurrency(totalReceipt)}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span style={{ color: "var(--dt-text-muted)" }}>Tổng chi:</span>
-              <span className="font-semibold dt-mono text-red-600">
+              <span className="text-gray-500">Tổng chi:</span>
+              <span className="font-semibold text-red-600 tabular-nums">
                 -{formatCurrency(totalPayment)}
               </span>
             </div>
             <div className="flex items-center gap-2">
-              <span style={{ color: "var(--dt-text-muted)" }}>
-                Tồn cuối kỳ:
-              </span>
-              <span
-                className="font-semibold dt-mono"
-                style={{ color: "var(--dt-primary)" }}>
+              <span className="text-gray-500">Tồn cuối kỳ:</span>
+              <span className="font-semibold text-brand tabular-nums">
                 {formatCurrency(closingBalance)}
               </span>
             </div>
@@ -605,15 +620,11 @@ export function CashFlowsTable({
         )}
 
         {/* Table */}
-        <div className="flex-1 overflow-auto">
+        <div className="flex-1 overflow-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent">
           <table className="w-full text-sm">
-            <thead
-              className="sticky top-0 z-10"
-              style={{ background: "var(--dt-bg-soft)" }}>
+            <thead className="bg-gray-50 sticky top-0 z-10">
               <tr>
-                <th
-                  className="px-4 py-2.5 text-left w-10 sticky left-0"
-                  style={{ background: "var(--dt-bg-soft)" }}>
+                <th className="px-4 py-2.5 text-left w-10 sticky left-0 bg-gray-50">
                   <input
                     type="checkbox"
                     checked={
@@ -627,12 +638,8 @@ export function CashFlowsTable({
                 {visibleColumns.map((col) => (
                   <th
                     key={col.key}
-                    className="px-4 py-2.5 text-left font-medium whitespace-nowrap text-xs uppercase tracking-wide"
-                    style={{
-                      width: col.width,
-                      minWidth: col.width,
-                      color: "var(--dt-text-muted)",
-                    }}>
+                    className="px-4 py-2.5 text-left font-medium text-gray-500 whitespace-nowrap text-xs uppercase tracking-wide"
+                    style={{ width: col.width, minWidth: col.width }}>
                     {col.label}
                   </th>
                 ))}
@@ -643,16 +650,8 @@ export function CashFlowsTable({
               {isLoading ? (
                 <tr>
                   <td colSpan={colSpan} className="py-16 text-center">
-                    <div
-                      className="flex flex-col items-center gap-2"
-                      style={{ color: "var(--dt-text-muted)" }}>
-                      <div
-                        className="animate-spin rounded-full h-6 w-6 border-2 border-t-transparent"
-                        style={{
-                          borderColor: "var(--dt-primary)",
-                          borderTopColor: "transparent",
-                        }}
-                      />
+                    <div className="flex flex-col items-center gap-2 text-gray-400">
+                      <div className="animate-spin rounded-full h-6 w-6 border-2 border-brand border-t-transparent" />
                       <span className="text-xs">Đang tải...</span>
                     </div>
                   </td>
@@ -661,118 +660,90 @@ export function CashFlowsTable({
                 <tr>
                   <td
                     colSpan={colSpan}
-                    className="py-20 text-center"
-                    style={{ color: "var(--dt-text-muted)" }}>
+                    className="py-20 text-center text-gray-400">
                     <div className="text-sm">Không có phiếu thu/chi nào</div>
                   </td>
                 </tr>
               ) : (
-                cashFlows.map((cf) => (
-                  <Fragment key={cf.id}>
-                    <tr
-                      className="border-b cursor-pointer transition-colors dt-row"
-                      data-expanded={expandedCashFlowId === cf.id}
-                      style={{ borderColor: "var(--dt-border)" }}
-                      onClick={() => toggleExpand(cf.id)}>
-                      <td
-                        className="px-4 py-2.5 sticky left-0 z-10 dt-row-sticky"
-                        data-expanded={expandedCashFlowId === cf.id}
-                        onClick={(e) => e.stopPropagation()}>
-                        <input
-                          type="checkbox"
-                          checked={selectedIds.includes(cf.id)}
-                          onChange={() => toggleSelect(cf.id)}
-                          className="cursor-pointer"
-                        />
-                      </td>
-                      {visibleColumns.map((col) => (
+                cashFlows.map((cf) => {
+                  const isExpanded = expandedCashFlowId === cf.id;
+                  return (
+                    <Fragment key={cf.id}>
+                      <tr
+                        className={`cursor-pointer transition-colors ${
+                          isExpanded
+                            ? "bg-brand-soft"
+                            : "border-b hover:bg-gray-50"
+                        }`}
+                        onClick={() => toggleExpand(cf.id)}>
                         <td
-                          key={col.key}
-                          className="px-4 py-2.5"
-                          style={{
-                            width: col.width,
-                            minWidth: col.width,
-                            maxWidth: col.width,
-                            wordWrap: "break-word",
-                            whiteSpace: "normal",
-                          }}>
-                          {col.render(cf)}
-                        </td>
-                      ))}
-                      <td className="px-4 py-2.5">
-                        <ChevronDown
-                          className={`w-4 h-4 transition-transform ${
-                            expandedCashFlowId === cf.id ? "rotate-180" : ""
+                          className={`px-4 py-2.5 sticky left-0 z-10 ${
+                            isExpanded
+                              ? "bg-brand-soft border-t-2 border-l-2 border-brand"
+                              : "bg-white"
                           }`}
-                          style={{ color: "var(--dt-text-muted)" }}
+                          onClick={(e) => e.stopPropagation()}>
+                          <input
+                            type="checkbox"
+                            checked={selectedIds.includes(cf.id)}
+                            onChange={() => toggleSelect(cf.id)}
+                            className="cursor-pointer"
+                          />
+                        </td>
+                        {visibleColumns.map((col) => (
+                          <td
+                            key={col.key}
+                            className={`px-4 py-2.5 ${
+                              isExpanded ? "border-t-2 border-brand" : ""
+                            }`}
+                            style={{
+                              width: col.width,
+                              minWidth: col.width,
+                              maxWidth: col.width,
+                              wordWrap: "break-word",
+                              whiteSpace: "normal",
+                            }}>
+                            {col.render(cf)}
+                          </td>
+                        ))}
+                        <td
+                          className={`px-4 py-2.5 ${
+                            isExpanded
+                              ? "border-t-2 border-r-2 border-brand"
+                              : ""
+                          }`}>
+                          <ChevronDown
+                            className={`w-4 h-4 text-gray-400 transition-transform ${
+                              isExpanded ? "rotate-180" : ""
+                            }`}
+                          />
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <CashFlowDetailRow
+                          cashFlowId={cf.id}
+                          colSpan={colSpan}
                         />
-                      </td>
-                    </tr>
-                    {expandedCashFlowId === cf.id && (
-                      <CashFlowDetailRow cashFlowId={cf.id} colSpan={colSpan} />
-                    )}
-                  </Fragment>
-                ))
+                      )}
+                    </Fragment>
+                  );
+                })
               )}
             </tbody>
           </table>
         </div>
 
-        {/* Pagination — giống InvoicesTable */}
-        <div
-          className="border-t px-4 py-2 flex items-center justify-between text-sm shrink-0"
-          style={{ borderColor: "var(--dt-border)" }}>
-          <div
-            className="flex items-center gap-2"
-            style={{ color: "var(--dt-text-secondary)" }}>
-            <span>Hiển thị</span>
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="dt-select dt-select-sm !rounded-lg">
-              {[15, 25, 50, 100].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span>{total > 0 ? ` • ${total.toLocaleString()} phiếu` : ""}</span>
-          </div>
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage(1)}
-              disabled={page <= 1}
-              className="dt-icon-btn p-1 rounded disabled:opacity-40">
-              <ChevronsLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="dt-icon-btn p-1 rounded disabled:opacity-40">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span
-              className="text-sm px-2 dt-mono"
-              style={{ color: "var(--dt-text-secondary)" }}>
-              {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="dt-icon-btn p-1 rounded disabled:opacity-40">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(totalPages)}
-              disabled={page >= totalPages}
-              className="dt-icon-btn p-1 rounded disabled:opacity-40">
-              <ChevronsRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="phiếu"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
 
         {/* Create Modal */}
         {createModalType && (

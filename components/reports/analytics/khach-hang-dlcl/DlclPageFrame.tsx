@@ -2,7 +2,10 @@
 
 import type { ReactNode } from "react";
 import { Info, Loader2 } from "lucide-react";
-import type { DlclPeriod } from "@/lib/api/analytics-khach-hang-dlcl";
+import type {
+  DlclPeriod,
+  StrategicProgram,
+} from "@/lib/api/analytics-khach-hang-dlcl";
 import { periodText } from "./dlclFormat";
 import { formatDate } from "@/lib/utils";
 
@@ -87,6 +90,40 @@ export function DlclNote({ children }: { children: ReactNode }) {
       <Info className="w-4 h-4 shrink-0 mt-px" />
       <div>{children}</div>
     </div>
+  );
+}
+
+/** Danh mục đã cấu hình cho chương trình (nối sau thương hiệu trong DlclNote). */
+export function DlclCategories({ program }: { program: StrategicProgram }) {
+  if (!program.categories.length) return null;
+  return (
+    <>
+      {" "}
+      · danh mục <b>{program.categories.join(", ")}</b>
+    </>
+  );
+}
+
+/** Câu giải thích gộp khách theo người đại diện (trang Mứt Lermao / Boduo). */
+export function DlclRepNote({ fallback }: { fallback: string }) {
+  return (
+    <>
+      {" "}
+      Khách có mã trong danh sách đại lý (Cấu hình › ĐLCL › ĐLCL Lermao) được
+      gộp số về <b>người đại diện</b>; khách khác giữ {fallback}.
+    </>
+  );
+}
+
+/** Câu giải thích 2 cột hàng trả (Tổng tiền hàng sau trả hàng / Số lượng trả hàng). */
+export function DlclReturnNote() {
+  return (
+    <>
+      {" "}
+      <b>Tổng tiền hàng sau trả hàng</b> = tổng tiền hàng − hàng trả của đúng
+      các sản phẩm đó (phiếu trả đã nhận hàng, tính vào tháng nhận hàng trả; dữ
+      liệu trả hàng có từ 16/06/2025).
+    </>
   );
 }
 

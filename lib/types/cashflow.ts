@@ -64,6 +64,13 @@ export interface CashFlow {
     invoiceAddress: string | "";
     invoiceCityName: string | "";
     invoiceWardName: string | "";
+    // Thông tin xuất hóa đơn (danh sách sổ quỹ trả kèm). type 1 = tổ chức.
+    type?: number;
+    organization?: string | null;
+    invoiceBuyerName?: string | null;
+    taxCode?: string | null;
+    invoiceCccdCmnd?: string | null;
+    invoiceEmail?: string | null;
   };
   supplier?: {
     id: number;
@@ -72,6 +79,9 @@ export interface CashFlow {
     contactNumber: string | null;
     address: string | null;
     totalDebt: string;
+    // Thông tin xuất hóa đơn (danh sách sổ quỹ trả kèm).
+    organization?: string | null;
+    taxCode?: string | null;
   };
   /** Mã chứng từ liên quan — chỉ có khi list gọi kèm `includeRelatedCodes`. */
   relatedCodes?: CashFlowRelatedCode[];
@@ -130,6 +140,11 @@ export interface CashFlowQueryParams {
   isReceipt?: boolean;
   startDate?: string;
   endDate?: string;
+  /** Khoảng số tiền (VND), tính cả 2 mốc. */
+  minAmount?: number;
+  maxAmount?: number;
+  /** Ô "Thông tin xuất hóa đơn" của người nộp/nhận: true = có, false = không có. */
+  hasInvoiceInfo?: boolean;
   status?: number;
   ids?: number[];
   pageSize?: number;

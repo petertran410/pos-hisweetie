@@ -45,16 +45,20 @@ const RANGES: { key: RangeKey; label: string; word: string }[] = [
   { key: "today", label: "Hôm nay", word: "hôm nay" },
   { key: "yesterday", label: "Hôm qua", word: "hôm qua" },
   { key: "week", label: "7 ngày", word: "7 ngày qua" },
+  { key: "d30", label: "30 ngày qua", word: "30 ngày qua" },
   { key: "month", label: "Tháng này", word: "tháng này" },
   { key: "lastMonth", label: "Tháng trước", word: "tháng trước" },
+  { key: "all", label: "Tất cả", word: "từ trước tới nay" },
 ];
 
 const RANGE_SUB: Record<RangeKey, string> = {
   today: "Theo giờ · hôm nay",
   yesterday: "Theo giờ · hôm qua",
   week: "Theo ngày · 7 ngày qua",
+  d30: "Theo ngày · 30 ngày qua",
   month: "Theo ngày · tháng này",
   lastMonth: "Theo ngày · tháng trước",
+  all: "Theo tháng · tất cả",
   custom: "",
 };
 
@@ -64,8 +68,10 @@ const RANGE_TO_PERIOD: Record<RangeKey, PeriodKey> = {
   today: "today",
   yesterday: "yesterday",
   week: "d7",
+  d30: "d30",
   month: "thisMonth",
   lastMonth: "lastMonth",
+  all: "all",
   custom: "custom",
 };
 
@@ -345,7 +351,7 @@ export function DashboardMobileView() {
         icon: <Receipt className="w-[18px] h-[18px]" />,
         name: "Số hóa đơn",
         value: vi(s?.invoiceCount ?? 0),
-        delta: s ? deltaPct(s.invoiceChange) : undefined,
+        delta: s && range !== "all" ? deltaPct(s.invoiceChange) : undefined,
         dir: (s?.invoiceChange ?? 0) >= 0 ? "up" : "down",
       },
       {
@@ -354,7 +360,7 @@ export function DashboardMobileView() {
         icon: <AlignJustify className="w-[18px] h-[18px]" />,
         name: "TB/đơn",
         value: money(s?.aov ?? 0),
-        delta: s ? deltaPct(s.aovChange) : undefined,
+        delta: s && range !== "all" ? deltaPct(s.aovChange) : undefined,
         dir: (s?.aovChange ?? 0) >= 0 ? "up" : "down",
       },
       {
@@ -450,7 +456,7 @@ export function DashboardMobileView() {
           data-on={range === "custom"}
           onClick={() => setDateSheet("range")}>
           <Calendar className="w-[14px] h-[14px]" />
-          {range === "custom" ? customLabel(rangeCustom) : "Tùy chọn"}
+          {range === "custom" ? customLabel(rangeCustom) : "Chọn ngày cụ thể"}
         </button>
       </div>
 
@@ -458,7 +464,7 @@ export function DashboardMobileView() {
         {/* Hero */}
         <div className="dt-m-hero">
           <div className="lab">
-            <i /> Doanh thu {rangeWord}
+            <i /> Doanh thu thuần {rangeWord}
           </div>
           <div className="big">{money(s?.currentRevenue ?? 0)}</div>
           <span className="delta">
@@ -467,7 +473,11 @@ export function DashboardMobileView() {
             ) : (
               <TrendingDown className="w-[13px] h-[13px]" />
             )}
-            {s ? `${deltaPct(s.revenueChange)} so kỳ trước` : "—"}
+            {range === "all"
+              ? "không có kỳ trước để so"
+              : s
+                ? `${deltaPct(s.revenueChange)} so kỳ trước`
+                : "—"}
           </span>
           <MobileSparkline data={trend.data ?? []} />
           {canSeeProfit && (
@@ -510,7 +520,7 @@ export function DashboardMobileView() {
         <div className="dt-m-card" style={{ marginTop: 18 }}>
           <div className="ch">
             <div>
-              <h3>Doanh thu{canSeeProfit ? " / lợi nhuận" : ""}</h3>
+              <h3>Doanh thu thuần{canSeeProfit ? " / lợi nhuận" : ""}</h3>
               <div className="sub">
                 {range === "custom"
                   ? customLabel(rangeCustom)
@@ -532,7 +542,7 @@ export function DashboardMobileView() {
             <div>
               <h3>So sánh chi nhánh</h3>
               <div className="sub">
-                {branchMetric === "profit" ? "Lợi nhuận" : "Doanh thu"} ·{" "}
+                {branchMetric === "profit" ? "Lợi nhuận" : "Doanh thu thuần"} ·{" "}
                 <span className="dt-m-subsel">
                   {branchPeriod === "custom"
                     ? customLabel(branchCustom)
@@ -543,7 +553,7 @@ export function DashboardMobileView() {
                     value={branchPeriod}
                     onChange={(e) => {
                       const v = e.target.value as PeriodKey;
-                      // "Tùy chọn ngày" → mở sheet chọn ngày, chỉ áp dụng khi bấm Áp dụng.
+                      // "Chọn ngày cụ thể" → mở sheet chọn ngày, chỉ áp dụng khi bấm Áp dụng.
                       if (v === "custom") setDateSheet("branch");
                       else setBranchPeriod(v);
                     }}>
@@ -555,7 +565,7 @@ export function DashboardMobileView() {
                     <option value="custom">
                       {branchPeriod === "custom"
                         ? customLabel(branchCustom)
-                        : "Tùy chọn ngày…"}
+                        : "Chọn ngày cụ thể…"}
                     </option>
                   </select>
                 </span>

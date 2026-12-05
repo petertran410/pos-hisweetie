@@ -11,7 +11,13 @@ import {
 } from "@/components/reports/analytics/kinh-doanh/KdUi";
 import { ProductPageView } from "@/components/reports/analytics/kinh-doanh/ProductPageView";
 import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
+import { qtFiltersFromKd } from "@/lib/api/analytics-quan-tri";
 import { useKdProduct } from "@/lib/hooks/useAnalyticsKinhDoanh";
+import { useQtProducts } from "@/lib/hooks/useAnalyticsQuanTri";
+import { useReportAccess } from "@/lib/permissions/reportPermissions";
+
+/** Thẻ lợi nhuận lấy từ API Quản Trị → cần quyền xem báo cáo đó. */
+const PROFIT_PERM = "reports:analytics_management";
 
 // Phân tích › Kinh Doanh › Sản Phẩm (thay trang Power BI cùng tên).
 export default function Page() {
@@ -20,6 +26,12 @@ export default function Page() {
     metric: "amount",
   });
   const { data, isLoading, isFetching, error } = useKdProduct(filters);
+  const { has } = useReportAccess();
+  const canProfit = has(PROFIT_PERM);
+  const profit = useQtProducts(
+    qtFiltersFromKd(filters, filters.metric ?? "amount"),
+    canProfit,
+  );
 
   return (
     <AnalyticsReportShell
@@ -38,7 +50,9 @@ export default function Page() {
         show={[
           "months",
           "metric",
+          "scope",
           "saleTeam",
+          "channel",
           "customerType",
           "customerGroup",
           "parent",
@@ -62,7 +76,11 @@ export default function Page() {
         </div>
       ) : (
         <>
-          <ProductPageView data={data} filters={filters} />
+          <ProductPageView
+            data={data}
+            filters={filters}
+            profit={canProfit ? profit.data : undefined}
+          />
           <UpdatedAt at={data.updatedAt} />
         </>
       )}

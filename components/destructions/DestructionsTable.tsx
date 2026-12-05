@@ -7,12 +7,10 @@ import type {
   Destruction,
   DestructionQueryParams,
 } from "@/lib/api/destructions";
-import { formatCurrency, formatNumber } from "../../lib/utils";
+import { formatCurrency } from "../../lib/utils";
 import {
   Plus,
   Search,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   Download,
   Loader2,
@@ -21,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { DestructionDetailRow } from "./DestructionDetailRow";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { useExportDestructions } from "@/lib/hooks/useDestructions";
 import {
@@ -252,7 +251,6 @@ export function DestructionsTable({
     );
   };
 
-  const totalPages = Math.ceil(total / limit) || 1;
   const colSpan = visibleColumns.length + 2; // checkbox + chevron
 
   return (
@@ -431,63 +429,14 @@ export function DestructionsTable({
         </table>
       </div>
 
-      {/* ── Pagination ── */}
-      <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Hiển thị</span>
-          <select
-            value={limit}
-            onChange={(e) => onLimitChange(Number(e.target.value))}
-            className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-            {[15, 30, 50, 100].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-gray-500">/ trang</span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => onPageChange(Math.max(1, page - 1))}
-            disabled={page === 1}
-            className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-            const p = Math.min(
-              Math.max(page - 2 + i, i + 1),
-              totalPages - (Math.min(5, totalPages) - 1 - i)
-            );
-            return (
-              <button
-                key={p}
-                onClick={() => onPageChange(p)}
-                className={`w-7 h-7 text-xs rounded border font-medium transition-colors ${
-                  p === page
-                    ? "bg-brand text-white border-brand"
-                    : "hover:bg-gray-50 text-gray-600 border-gray-200"
-                }`}>
-                {p}
-              </button>
-            );
-          })}
-
-          <button
-            onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-            disabled={page >= totalPages}
-            className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <span className="text-xs text-gray-400">
-          Trang {page}/{totalPages}
-          {total > 0 ? ` · ${formatNumber(total)} phiếu` : ""}
-        </span>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="phiếu"
+        onPageChange={onPageChange}
+        onLimitChange={onLimitChange}
+      />
     </div>
   );
 }

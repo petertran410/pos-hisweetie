@@ -15,10 +15,6 @@ import { useBranchStore } from "@/lib/store/branch";
 import {
   Plus,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   X,
   SlidersHorizontal,
   Upload,
@@ -40,6 +36,8 @@ import { formatCurrency } from "@/lib/utils";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { InvoicePickupSummaryModal } from "./InvoicePickupSummaryModal";
 import { MergeInvoicesModal } from "./MergeInvoicesModal";
 import { DeliveryBookingModal } from "./DeliveryBookingModal";
@@ -470,18 +468,15 @@ const EXPORT_DETAIL_COLUMNS = [
   { key: "grandTotal", label: "Khách cần trả" },
   { key: "paidAmount", label: "Khách đã trả" },
   { key: "cashPayment", label: "Tiền mặt" },
-  { key: "cardPayment", label: "Thẻ" },
-  { key: "walletPayment", label: "Ví" },
   { key: "bankTransferPayment", label: "Chuyển khoản" },
-  { key: "rewardPoint", label: "Điểm" },
-  { key: "voucherAmount", label: "Voucher" },
-  { key: "voucherCode", label: "Mã voucher" },
   { key: "codAmount", label: "Còn cần thu (COD)" },
   { key: "statusValue", label: "Trạng thái" },
   { key: "productCode", label: "Mã hàng" },
   { key: "productName", label: "Tên hàng" },
   { key: "productNote", label: "Ghi chú hàng hóa" },
   { key: "quantity", label: "Số lượng" },
+  // Chỉ hiện khi có quyền invoices:view_cost_price (BE cũng tự bỏ cột này).
+  { key: "costPrice", label: "Giá vốn" },
   { key: "unitPrice", label: "Đơn giá" },
   { key: "detailDiscountRatio", label: "Giảm giá %" },
   { key: "detailDiscount", label: "Giảm giá (chi tiết)" },
@@ -491,6 +486,11 @@ const EXPORT_DETAIL_COLUMNS = [
 
 // Ghi nhớ các cột user đã tick ở modal "Xuất file chi tiết" giữa các phiên.
 const EXPORT_DETAIL_COLS_KEY = "invoices-export-detail-cols";
+// Danh mục cột lúc lưu lựa chọn → cột thêm sau đó được tick sẵn, còn cột
+// user đã bỏ tick thì vẫn giữ bỏ.
+const EXPORT_DETAIL_KNOWN_KEY = "invoices-export-detail-known-cols";
+// Lựa chọn lưu trước khi có EXPORT_DETAIL_KNOWN_KEY: các cột thêm sau mốc đó.
+const EXPORT_DETAIL_ADDED_LATER = ["costPrice"];
 
 export function InvoicesTable({
   filters,
@@ -512,7 +512,7 @@ export function InvoicesTable({
   const [search, setSearch] = useState(() => filters?.search ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("invoicesPageSize", 15);
   const [activeStatusTab, setActiveStatusTab] = useState("all");
   const [showBaoDonDropdown, setShowBaoDonDropdown] = useState(false);
   const baoDonRef = useRef<HTMLDivElement>(null);
@@ -528,8 +528,16 @@ export function InvoicesTable({
       if (!raw) return EXPORT_DETAIL_COLUMNS.map((c) => c.key);
       const saved = JSON.parse(raw);
       if (!Array.isArray(saved)) return EXPORT_DETAIL_COLUMNS.map((c) => c.key);
-      const valid = EXPORT_DETAIL_COLUMNS.map((c) => c.key).filter((k) =>
-        saved.includes(k)
+      const allKeys = EXPORT_DETAIL_COLUMNS.map((c) => c.key);
+      const savedKnown = JSON.parse(
+        localStorage.getItem(EXPORT_DETAIL_KNOWN_KEY) ?? "null"
+      );
+      const known: string[] = Array.isArray(savedKnown)
+        ? savedKnown
+        : allKeys.filter((k) => !EXPORT_DETAIL_ADDED_LATER.includes(k));
+      // Giữ cột đã tick + tick sẵn cột mới (chưa có trong danh mục lúc lưu).
+      const valid = allKeys.filter(
+        (k) => saved.includes(k) || !known.includes(k)
       );
       // Nếu state cũ không còn cột hợp lệ nào → quay về mặc định (chọn tất cả)
       // để tránh modal mở ra trống và nút xuất bị disable.
@@ -546,10 +554,28 @@ export function InvoicesTable({
         EXPORT_DETAIL_COLS_KEY,
         JSON.stringify(exportDetailCols)
       );
+      localStorage.setItem(
+        EXPORT_DETAIL_KNOWN_KEY,
+        JSON.stringify(EXPORT_DETAIL_COLUMNS.map((c) => c.key))
+      );
     } catch {
       // localStorage đầy hoặc bị chặn → bỏ qua, không ảnh hưởng chức năng xuất
     }
   }, [exportDetailCols]);
+
+  // Ô "Giá vốn" chỉ hiện (và chỉ được gửi lên) khi có invoices:view_cost_price.
+  // Lựa chọn đã lưu vẫn giữ nguyên, chỉ lọc lúc hiển thị / xuất.
+  const canExportCostPrice = useCan("invoices", "view_cost_price");
+  const exportDetailCatalog = useMemo(
+    () =>
+      canExportCostPrice
+        ? EXPORT_DETAIL_COLUMNS
+        : EXPORT_DETAIL_COLUMNS.filter((c) => c.key !== "costPrice"),
+    [canExportCostPrice]
+  );
+  const exportDetailSelected = exportDetailCatalog
+    .map((c) => c.key)
+    .filter((k) => exportDetailCols.includes(k));
   const exportRef = useRef<HTMLDivElement>(null);
 
   const {
@@ -861,7 +887,6 @@ export function InvoicesTable({
     selectedInvoicesMap.has(invoice.id)
   ).length;
   const total = (data as any)?.total ?? 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   // Tự mở rộng chi tiết HĐ khớp autoExpandCode (deep-link ?Code=), chỉ 1 lần.
   useEffect(() => {
@@ -975,7 +1000,7 @@ export function InvoicesTable({
       ...advancedSearch,
       ...(selectedCustomer && { customerIds: [selectedCustomer.id] }),
     };
-    await exportDetail(currentFilters, exportDetailCols);
+    await exportDetail(currentFilters, exportDetailSelected);
   };
 
   const toggleExportCol = (key: string) =>
@@ -985,9 +1010,9 @@ export function InvoicesTable({
 
   const toggleAllExportCols = () =>
     setExportDetailCols(
-      exportDetailCols.length === EXPORT_DETAIL_COLUMNS.length
+      exportDetailSelected.length === exportDetailCatalog.length
         ? []
-        : EXPORT_DETAIL_COLUMNS.map((c) => c.key)
+        : exportDetailCatalog.map((c) => c.key)
     );
 
   // +1 checkbox, +1 cột cảnh báo (ngầm), +1 cột chevron mở rộng
@@ -1640,76 +1665,17 @@ export function InvoicesTable({
           </table>
         </div>
 
-        {/* Pagination */}
-        <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Hiển thị</span>
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-              {[10, 15, 20, 50].map((n) => (
-                <option key={n} value={n}>
-                  {n}
-                </option>
-              ))}
-            </select>
-            <span className="text-xs text-gray-500">/ trang</span>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage(1)}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronsLeft className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(Math.max(1, page - 1))}
-              disabled={page === 1}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-              const p = Math.min(
-                Math.max(page - 2 + i, i + 1),
-                totalPages - (Math.min(5, totalPages) - 1 - i)
-              );
-              return (
-                <button
-                  key={p}
-                  onClick={() => setPage(p)}
-                  className={`w-7 h-7 text-xs rounded border font-medium transition-colors ${
-                    p === page
-                      ? "bg-brand text-white border-brand"
-                      : "hover:bg-gray-50 text-gray-600 border-gray-200"
-                  }`}>
-                  {p}
-                </button>
-              );
-            })}
-            <button
-              onClick={() => setPage(Math.min(totalPages, page + 1))}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => setPage(totalPages)}
-              disabled={page >= totalPages}
-              className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-              <ChevronsRight className="w-4 h-4" />
-            </button>
-          </div>
-
-          <span className="text-xs text-gray-400">
-            Trang {page}/{totalPages}
-            {total > 0 ? ` • ${total.toLocaleString()} HĐ` : ""}
-          </span>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="hóa đơn"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
 
       {showExportDetailModal && (
@@ -1731,18 +1697,18 @@ export function InvoicesTable({
               <button
                 onClick={toggleAllExportCols}
                 className="text-sm text-brand hover:text-brand-dark font-medium">
-                {exportDetailCols.length === EXPORT_DETAIL_COLUMNS.length
+                {exportDetailSelected.length === exportDetailCatalog.length
                   ? "Bỏ tất cả"
                   : "Chọn tất cả"}
               </button>
               <span className="text-xs text-gray-400">
-                ({exportDetailCols.length}/{EXPORT_DETAIL_COLUMNS.length} cột)
+                ({exportDetailSelected.length}/{exportDetailCatalog.length} cột)
               </span>
             </div>
 
             {/* Danh sách cột */}
             <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 gap-1">
-              {EXPORT_DETAIL_COLUMNS.map((col) => (
+              {exportDetailCatalog.map((col) => (
                 <label
                   key={col.key}
                   className="flex items-center gap-2 px-3 py-1.5 rounded-lg hover:bg-gray-50 cursor-pointer">
@@ -1766,12 +1732,12 @@ export function InvoicesTable({
               </button>
               <button
                 onClick={handleExportDetailConfirm}
-                disabled={exportDetailCols.length === 0 || isExportingDetail}
+                disabled={exportDetailSelected.length === 0 || isExportingDetail}
                 className="px-4 py-1.5 text-sm bg-brand text-white rounded-lg hover:bg-brand-dark disabled:opacity-50 flex items-center gap-1.5">
                 {isExportingDetail && (
                   <Loader2 className="w-4 h-4 animate-spin" />
                 )}
-                Xuất {exportDetailCols.length} cột
+                Xuất {exportDetailSelected.length} cột
               </button>
             </div>
           </div>

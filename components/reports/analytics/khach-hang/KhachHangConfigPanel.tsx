@@ -33,16 +33,6 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
     hint: "Các dòng dim_customer_key có cột is_customer_vip. Khách có mã trong danh sách (hoặc mã bỏ đuôi “.1”) được tính vào Doanh Số VIP.",
   },
   {
-    key: "demand_maycha",
-    label: "Khách theo dõi Demand",
-    hint: "Khách hiển thị ở trang Demand (dim_customers[is_customer_maycha]). So khớp đúng mã khách.",
-  },
-  {
-    key: "internal_customers",
-    label: "Khách nội bộ",
-    hint: "Bỏ qua khi tính ngày bán đầu tiên của sản phẩm (bộ lọc Giai đoạn SP mới).",
-  },
-  {
     key: "sale_pics",
     label: "Sale phụ trách",
     hint: "Nhóm khách POS dùng làm “sale phụ trách” (sale_pic) và team tương ứng (bảng Retention theo nhóm sale). Khách thuộc nhiều nhóm sẽ ghép tên, không gán team.",
@@ -50,7 +40,7 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
   {
     key: "sale_reps",
     label: "Sale đại diện",
-    hint: "Quy tắc sale đại diện của khách (cột Sale Phụ Trách ở trang Repeat): xét theo thứ tự nhỏ trước, khớp sale phụ trách + loại khách + vùng (để trống = mọi giá trị); không khớp → “noname”.",
+    hint: "Quy tắc sale đại diện của khách (Kinh Doanh › Khách Hàng › Repeat: cột Sale Phụ Trách và bảng theo sale admin): xét theo thứ tự nhỏ trước, khớp sale phụ trách + loại khách + vùng (để trống = mọi giá trị); không khớp → “noname”.",
   },
 ];
 

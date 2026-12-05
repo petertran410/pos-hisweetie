@@ -6,8 +6,6 @@ import Swal from "sweetalert2";
 import {
   Loader2,
   Settings2,
-  ChevronLeft,
-  ChevronRight,
   Inbox,
   Repeat,
   Ticket,
@@ -41,6 +39,7 @@ import { useNotifySaleDebt, useCloseDebtCycle } from "@/lib/hooks/useDebtTrackin
 import { formatCurrency } from "@/lib/utils";
 import CodeLink from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -877,51 +876,15 @@ export function DebtTrackingTable({
       )}
 
       {pg && (
-        <div className="flex items-center justify-between px-4 py-2.5 border-t bg-white text-sm">
-          <div className="flex items-center gap-3 text-gray-500">
-            <span>
-              {(pg.page - 1) * pg.pageSize + 1}–
-              {Math.min(pg.page * pg.pageSize, pg.total)} / {pg.total}
-              {isFetching && (
-                <Loader2 className="w-3 h-3 animate-spin inline ml-2" />
-              )}
-            </span>
-            <label className="flex items-center gap-1.5 whitespace-nowrap">
-              Hiển thị
-              <select
-                value={pageSize}
-                onChange={(e) => onPageSizeChange(Number(e.target.value))}
-                className="border rounded px-2 py-1 text-sm text-gray-700 bg-white">
-                {[20, 30, 50, 100, 200].map((size) => (
-                  <option key={size} value={size}>
-                    {size} dòng/trang
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-          <div className="flex items-center gap-1">
-            {pg.totalPages > 1 && (
-              <>
-                <button
-                  disabled={pg.page <= 1}
-                  onClick={() => onPageChange(pg.page - 1)}
-                  className="p-1.5 border rounded disabled:opacity-40 hover:bg-gray-50">
-                  <ChevronLeft className="w-4 h-4" />
-                </button>
-                <span className="px-2">
-                  {pg.page} / {pg.totalPages}
-                </span>
-                <button
-                  disabled={pg.page >= pg.totalPages}
-                  onClick={() => onPageChange(pg.page + 1)}
-                  className="p-1.5 border rounded disabled:opacity-40 hover:bg-gray-50">
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-              </>
-            )}
-          </div>
-        </div>
+        <TablePagination
+          page={params.page ?? pg.page}
+          total={pg.total}
+          limit={pageSize}
+          unit="khách hàng"
+          onPageChange={onPageChange}
+          onLimitChange={onPageSizeChange}
+          loading={isFetching}
+        />
       )}
 
       {policyTarget && (

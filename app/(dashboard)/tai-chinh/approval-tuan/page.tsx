@@ -203,10 +203,7 @@ export default function ApprovalTuanPage() {
   }, [branchId, can, fromDate, status, toDate, week, year]);
 
   const [page, setPage] = useState(1);
-  const [limit, setLimit, limitOptions] = usePageSize(
-    "approvalWeekPageSize",
-    20,
-  );
+  const [limit, setLimit, limitOptions] = usePageSize("approvalWeekPageSize");
   // Đổi bộ lọc thì về trang 1.
   const filterKey = JSON.stringify(filters);
   const [seenFilterKey, setSeenFilterKey] = useState(filterKey);

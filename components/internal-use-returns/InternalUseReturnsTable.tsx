@@ -9,6 +9,7 @@ import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { ColumnToggle } from "@/components/shared/ColumnToggle";
+import { TablePagination } from "@/components/shared/TablePagination";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -23,6 +24,8 @@ import {
 interface Props {
   filters: InternalUseReturnQuery;
   onFiltersChange: (filters: InternalUseReturnQuery) => void;
+  limit: number;
+  onLimitChange: (limit: number) => void;
   onCreateClick: () => void;
   onViewClick: (item: InternalUseReturn) => void;
   initialSearch?: string;
@@ -122,6 +125,8 @@ const DEFAULT_COLUMNS: ColumnConfig<InternalUseReturn>[] = [
 export function InternalUseReturnsTable({
   filters,
   onFiltersChange,
+  limit,
+  onLimitChange,
   onCreateClick,
   onViewClick,
   initialSearch,
@@ -157,7 +162,6 @@ export function InternalUseReturnsTable({
   }, [showExportMenu]);
 
   const page = filters.page || 1;
-  const limit = filters.limit || 15;
 
   const query = {
     ...filters,
@@ -169,10 +173,9 @@ export function InternalUseReturnsTable({
   const { data, isLoading } = useInternalUseReturns(query);
   const items = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
 
   const updateQuery = (patch: Partial<InternalUseReturnQuery>) => {
-    const next = { ...filters, ...patch, page: 1, limit };
+    const next = { ...filters, ...patch, page: 1 };
     onFiltersChange(next);
   };
 
@@ -333,45 +336,16 @@ export function InternalUseReturnsTable({
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t bg-white px-4 py-3">
-          <div className="text-sm text-gray-600">
-            Tổng: {total} phiếu trả hàng
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={limit}
-              onChange={(event) => {
-                const nextLimit = Number(event.target.value);
-                updateQuery({ limit: nextLimit });
-              }}
-              className="rounded border px-2 py-1 text-sm">
-              <option value={15}>15</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-            </select>
-            <button
-              onClick={() => {
-                const nextPage = Math.max(1, page - 1);
-                onFiltersChange({ ...filters, page: nextPage, limit });
-              }}
-              disabled={page === 1}
-              className="rounded border px-3 py-1 text-sm disabled:opacity-50">
-              Trước
-            </button>
-            <span className="text-sm">
-              {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => {
-                const nextPage = Math.min(totalPages, page + 1);
-                onFiltersChange({ ...filters, page: nextPage, limit });
-              }}
-              disabled={page >= totalPages}
-              className="rounded border px-3 py-1 text-sm disabled:opacity-50">
-              Sau
-            </button>
-          </div>
-        </div>
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="phiếu trả hàng"
+          onPageChange={(nextPage) =>
+            onFiltersChange({ ...filters, page: nextPage })
+          }
+          onLimitChange={onLimitChange}
+        />
       </div>
     </PermissionGate>
   );

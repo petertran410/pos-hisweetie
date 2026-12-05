@@ -3,8 +3,6 @@
 import { Fragment, useRef, useEffect, useState } from "react";
 import {
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   History,
   Plus,
@@ -18,6 +16,7 @@ import {
 } from "@/lib/hooks/useColumnVisibility";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { ColumnToggle } from "@/components/shared/ColumnToggle";
+import { TablePagination } from "@/components/shared/TablePagination";
 import { ManufacturerDetailRow } from "./ManufacturerDetailRow";
 import type { ManufacturerView } from "./ManufacturerSidebar";
 
@@ -141,12 +140,6 @@ export function ManufacturersTable({
       headerCheckbox.current.indeterminate = selectedCount > 0 && !allSelected;
   }, [selectedCount, allSelected]);
   const colSpan = visibleColumns.length + 2;
-  const totalPages = Math.max(1, Math.ceil(total / limit));
-  const pages = Array.from(
-    { length: Math.min(5, totalPages) },
-    (_, index) =>
-      Math.min(Math.max(page - 1, 1), Math.max(1, totalPages - 4)) + index,
-  );
   const toggle = (id: number) => onSelect(selected === id ? null : id);
 
   return (
@@ -170,6 +163,11 @@ export function ManufacturersTable({
               className="w-full rounded-lg border border-gray-200 py-1.5 pl-8 pr-3 text-sm outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
             />
           </div>
+          {selection.length > 0 && (
+            <span className="shrink-0 whitespace-nowrap text-sm text-brand-dark">
+              Đã chọn {selection.length}
+            </span>
+          )}
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           <button
@@ -376,66 +374,16 @@ export function ManufacturersTable({
           </tbody>
         </table>
       </div>
-      <footer className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-white px-4 py-2.5">
-        <div className="flex items-center gap-2 text-xs text-gray-500">
-          <label htmlFor="manufacturer-page-size">Hiển thị</label>
-          <select
-            id="manufacturer-page-size"
-            value={limit}
-            onChange={(event) => onLimitChange(Number(event.target.value))}
-            className="rounded border bg-white px-2 py-1 outline-none focus:ring-1 focus:ring-brand"
-          >
-            {[10, 15, 20, 50, 100].map((size) => (
-              <option key={size} value={size}>
-                {size}
-              </option>
-            ))}
-          </select>
-          <span>/ trang</span>
-          {selection.length > 0 && (
-            <span className="text-brand-dark">Đã chọn {selection.length}</span>
-          )}
-        </div>
-        <nav
-          aria-label="Phân trang nhà sản xuất"
-          className="flex items-center gap-1"
-        >
-          <button
-            type="button"
-            title="Trang trước"
-            disabled={page === 0 || loading}
-            onClick={() => onPageChange(Math.max(0, page - 1))}
-            className="rounded border p-1 hover:bg-gray-50 disabled:opacity-40"
-          >
-            <ChevronLeft size={16} />
-          </button>
-          {pages.map((number) => (
-            <button
-              type="button"
-              key={number}
-              aria-label={`Trang ${number}`}
-              aria-current={number === page + 1 ? "page" : undefined}
-              onClick={() => onPageChange(number - 1)}
-              className={`h-7 w-7 rounded border text-xs font-medium ${number === page + 1 ? "border-brand bg-brand text-white" : "border-gray-200 text-gray-600 hover:bg-gray-50"}`}
-            >
-              {number}
-            </button>
-          ))}
-          <button
-            type="button"
-            title="Trang sau"
-            disabled={page + 1 >= totalPages || loading}
-            onClick={() => onPageChange(Math.min(totalPages - 1, page + 1))}
-            className="rounded border p-1 hover:bg-gray-50 disabled:opacity-40"
-          >
-            <ChevronRight size={16} />
-          </button>
-        </nav>
-        <span className="text-xs text-gray-400">
-          Trang {page + 1}/{totalPages}
-          {total > 0 ? ` · ${total} nhà sản xuất` : ""}
-        </span>
-      </footer>
+      {/* page ở đây đếm từ 0 (offset currentItem = page * limit). */}
+      <TablePagination
+        page={page + 1}
+        total={total}
+        limit={limit}
+        unit="nhà sản xuất"
+        loading={loading}
+        onPageChange={(next) => onPageChange(next - 1)}
+        onLimitChange={onLimitChange}
+      />
     </>
   );
 }

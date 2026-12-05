@@ -6,6 +6,7 @@ import { useCustomers } from "@/lib/hooks/useCustomers";
 import { useCustomerGroups } from "@/lib/hooks/useCustomers";
 import { formatCurrency } from "@/lib/utils";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { TablePagination } from "@/components/shared/TablePagination";
 import type { Customer, CustomerFilters } from "@/lib/types/customer";
 import { useCan } from "@/lib/hooks/useCan";
 import { PermissionGate } from "../permissions/PermissionGate";
@@ -15,10 +16,6 @@ import {
   SlidersHorizontal,
   X,
   Loader2,
-  ChevronLeft,
-  ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
   Check,
   Phone,
   User,
@@ -550,7 +547,6 @@ export function CustomersMobileView({
 
   const customers: Customer[] = data?.data || [];
   const total = (data as any)?.total ?? 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -665,44 +661,15 @@ export function CustomersMobileView({
               />
             ))}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="flex items-center justify-center gap-3 py-4">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage(1)}
-                  className="flex items-center gap-1 px-3 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all"
-                >
-                  <ChevronsLeft className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => p - 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                  Trước
-                </button>
-                <span className="text-sm text-gray-500 font-medium">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="flex items-center gap-1 px-4 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all"
-                >
-                  Sau
-                  <ChevronRight className="w-4 h-4" />
-                </button>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage(totalPages)}
-                  className="flex items-center gap-1 px-3 py-2 text-sm rounded-xl bg-white border border-gray-200 disabled:opacity-40 active:scale-95 transition-all"
-                >
-                  <ChevronsRight className="w-4 h-4" />
-                </button>
-              </div>
-            )}
+            <TablePagination
+              page={page}
+              total={total}
+              limit={limit}
+              unit="khách hàng"
+              onPageChange={setPage}
+              framed={false}
+              hideOnSinglePage
+            />
           </>
         )}
       </div>

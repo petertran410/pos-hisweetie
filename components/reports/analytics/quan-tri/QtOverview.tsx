@@ -3,11 +3,13 @@
 import type { ReactNode } from "react";
 import {
   Banknote,
+  Gift,
   Package,
   Percent,
   ShoppingCart,
   TrendingUp,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
 import type { AnalyticsAxis } from "@/lib/api/analytics-reports";
@@ -107,7 +109,9 @@ export function QtKpi({
 
 export const TONES: Record<string, [string, string, string]> = {
   revenue: ["#E0F6F9", "#00A5B5", "#00B7CC"],
+  netRevenue: ["#E0F6F9", "#0D3B42", "#0D3B42"],
   quantity: ["#E6F2F2", "#2E8B8F", "#2E8B8F"],
+  freeQuantity: ["#FBF3DF", "#9A7A2A", "#9A7A2A"],
   profit: ["#E8F5EC", "#27AE60", "#27AE60"],
   margin: ["#EEF3FA", "#608BC1", "#608BC1"],
   aov: ["#FBF3DF", "#9A7A2A", "#C9A84C"],
@@ -116,7 +120,7 @@ export const TONES: Record<string, [string, string, string]> = {
 
 const ico = (C: typeof Banknote) => <C className="w-[18px] h-[18px]" />;
 
-/** 6 thẻ trang Tổng Quan. */
+/** 8 thẻ trang Tổng Quan. */
 export function QtOverviewCards({
   cards,
   compareLabel,
@@ -135,13 +139,31 @@ export function QtOverviewCards({
         tone={TONES.revenue}
       />
       <QtKpi
-        name="Sản Lượng"
+        name="Doanh Thu Thuần"
+        card={cards.netRevenue}
+        fmt={money}
+        compareLabel={compareLabel}
+        icon={ico(Wallet)}
+        tone={TONES.netRevenue}
+      />
+      <QtKpi
+        name="Sản Lượng Thuần"
         card={cards.quantity}
         fmt={intText}
         compareLabel={compareLabel}
         icon={ico(Package)}
         tone={TONES.quantity}
       />
+      {cards.freeQuantity && (
+        <QtKpi
+          name="Hàng Tặng / 0 Đồng"
+          card={cards.freeQuantity}
+          fmt={intText}
+          compareLabel={compareLabel}
+          icon={ico(Gift)}
+          tone={TONES.freeQuantity}
+        />
+      )}
       <QtKpi
         name="Lợi Nhuận Gộp"
         card={cards.grossProfit}
@@ -208,7 +230,7 @@ export function QtOverviewCharts({
     <div className="space-y-3">
       <div className="grid gap-3 xl:grid-cols-[2fr_1fr]">
         <Panel
-          title={`Xu Hướng ${qtMetricTitle(metric, true)} So Với Cùng Kì`}
+          title={`Xu Hướng ${qtMetricTitle(metric)} So Với Cùng Kì`}
           subtitle={`Năm ${year} so với năm ${year - 1}, theo ${axisName.toLowerCase()}`}
           right={seg}>
           <QtLine

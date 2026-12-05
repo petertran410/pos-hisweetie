@@ -11,6 +11,7 @@ import {
   Info,
   Paperclip,
 } from "lucide-react";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 interface AuditLogsTableProps {
   logs: any[];
@@ -788,7 +789,6 @@ export function AuditLogsTable({
   onLimitChange,
 }: AuditLogsTableProps) {
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  const totalPages = Math.ceil(total / limit);
 
   if (isLoading) {
     return (
@@ -930,38 +930,14 @@ export function AuditLogsTable({
         </div>
       )}
 
-      <div className="p-4 border-t flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-600">Hiển thị</span>
-          <select
-            value={limit}
-            onChange={(e) => onLimitChange(Number(e.target.value))}
-            className="px-3 py-1 border rounded">
-            <option value={20}>20</option>
-            <option value={50}>50</option>
-            <option value={100}>100</option>
-          </select>
-          <span className="text-sm text-gray-600">trên tổng số {total}</span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => onPageChange(page - 1)}
-            disabled={page === 1}
-            className="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-50">
-            Trước
-          </button>
-          <span className="text-sm">
-            Trang {page} / {totalPages || 1}
-          </span>
-          <button
-            onClick={() => onPageChange(page + 1)}
-            disabled={page === totalPages || totalPages === 0}
-            className="px-3 py-1 border rounded hover:bg-gray-50 disabled:opacity-50">
-            Sau
-          </button>
-        </div>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="bản ghi"
+        onPageChange={onPageChange}
+        onLimitChange={onLimitChange}
+      />
     </div>
   );
 }

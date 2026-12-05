@@ -15,6 +15,7 @@ import {
   useNotifySaleDebt,
 } from "@/lib/hooks/useDebtTracking";
 import { usePermission } from "@/lib/hooks/usePermissions";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   DebtStatus,
   DebtForm,
@@ -47,7 +48,7 @@ export default function TheoDoiCongNoPage() {
   const [overLimitOnly, setOverLimitOnly] = useState(false);
   const [withoutOpenTicket, setWithoutOpenTicket] = useState(false);
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(30);
+  const [pageSize, setPageSize] = usePageSize("debtTrackingPageSize");
   const [sort, setSort] = useState<DebtTrackingSort>({});
   const canExport = usePermission("debt_tracking", "export");
   const [selectedCustomerIds, setSelectedCustomerIds] = useState<number[]>([]);

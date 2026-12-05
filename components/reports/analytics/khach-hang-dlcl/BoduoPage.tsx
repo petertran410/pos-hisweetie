@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { DonutChart, Panel } from "../shared/AnalyticsCharts";
-import { BLANK_LABEL } from "../analyticsFormat";
+import { BLANK_LABEL, metricTitle } from "../analyticsFormat";
+import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
   BoduoReport,
   DlclFilters,
@@ -16,9 +17,112 @@ import { DlclFilterBar } from "./DlclFilterBar";
 import { DlclPivotTable } from "./DlclPivotTable";
 import { DlclDetailTable } from "./DlclDetailTable";
 import { TrendLineChart } from "./DlclCharts";
-import { DlclBody, DlclNote, DlclPeriodBadge } from "./DlclPageFrame";
+import { DlclExportButton } from "./DlclExportButton";
+import { DlclRowInvoicesModal } from "./DlclRowInvoicesModal";
+import {
+  detailSheet,
+  invoiceGroupSheet,
+  listSheet,
+  pivotSheet,
+  type DlclSheet,
+} from "./dlclExcel";
+import type { DetailField } from "./dlclDetailFields";
+import {
+  DlclBody,
+  DlclCategories,
+  DlclNote,
+  DlclPeriodBadge,
+  DlclRepNote,
+  DlclReturnNote,
+} from "./DlclPageFrame";
 
 const TITLE = "Doanh số sản phẩm BODUO của các khách hàng KEY được chiết khấu";
+
+const CUSTOMER_HEADER = "Người đại diện";
+const CUSTOMER_LABELS = {
+  value: "Giá trị",
+  netAmount: "Tổng tiền hàng sau trả hàng",
+  retQuantity: "Số lượng trả hàng",
+  mom: "Tăng trưởng (%)",
+};
+const CATEGORY_LABELS = { value: "Giá trị", mom: "Tăng Trưởng (%)" };
+const DETAIL_FIELDS: DetailField[] = [
+  "date",
+  "invoiceCode",
+  "customerCode",
+  "customerName",
+  "representative",
+  "productCode",
+  "productName",
+  "quantity",
+  "amount",
+];
+
+// "Danh Mục Hàng Boduo": hàng = tháng, cột = danh mục (Top 5 sản phẩm).
+const toCategoryPivot = (c: NonNullable<BoduoReport["byCategory"]>): Pivot => ({
+  columns: c.columns,
+  measures: ["value", "mom"],
+  rows: c.rows.map((r) => ({
+    label: r.label,
+    cells: r.cells.map((x) => [x[0], x[1]]),
+  })),
+  total: c.total,
+});
+
+const toSheets = (
+  d: BoduoReport,
+  metric: AnalyticsMetric,
+  detailed = false,
+): DlclSheet[] => [
+  ...(d.byCustomer
+    ? [
+        pivotSheet(
+          "Theo khách hàng",
+          d.byCustomer,
+          CUSTOMER_HEADER,
+          metric,
+          CUSTOMER_LABELS,
+        ),
+      ]
+    : []),
+  listSheet(
+    "Theo tháng",
+    [
+      { label: "Tháng", format: "text" },
+      { label: metricTitle(metric), format: "int" },
+    ],
+    d.trend.map((p) => [p.label, p.value]),
+  ),
+  listSheet(
+    "Theo danh mục (VIP Cty)",
+    [
+      { label: "Danh mục hàng", format: "text" },
+      { label: metricTitle(metric), format: "int" },
+    ],
+    d.pie.map((p) => [p.name ?? BLANK_LABEL, p.value]),
+  ),
+  ...(d.byCategory
+    ? [
+        pivotSheet(
+          "Danh mục hàng Boduo",
+          toCategoryPivot(d.byCategory),
+          "Tháng",
+          metric,
+          CATEGORY_LABELS,
+        ),
+      ]
+    : []),
+  ...(d.detail
+    ? [
+        detailSheet(
+          "Chi tiết",
+          d.detail,
+          DETAIL_FIELDS,
+          detailed ? (d.returns ?? []) : undefined,
+        ),
+      ]
+    : []),
+];
 
 /** Phân tích › Khách Hàng › ĐLCL Boduo — khách nhóm "KH ĐL BODUO", hàng thương mại Boduo. */
 export function BoduoPage() {
@@ -33,21 +137,14 @@ export function BoduoPage() {
   );
   const metric = filters.metric ?? "amount";
   const tableKey = JSON.stringify(filters);
-
-  // "Danh Mục Hàng Boduo": hàng = tháng, cột = danh mục (Top 5 sản phẩm).
-  const byCategory = useMemo<Pivot | null>(() => {
-    const c = data?.byCategory;
-    if (!c) return null;
-    return {
-      columns: c.columns,
-      measures: ["value", "mom"],
-      rows: c.rows.map((r) => ({
-        label: r.label,
-        cells: r.cells.map((x) => [x[0], x[1]]),
-      })),
-      total: c.total,
-    };
-  }, [data]);
+  // Hóa đơn của 1 hàng bảng theo khách (undefined = đóng).
+  const [invoiceRow, setInvoiceRow] = useState<string | null | undefined>();
+  const excelSheets = (d: BoduoReport, detailed: boolean) =>
+    toSheets(d, metric, detailed);
+  const byCategory = useMemo(
+    () => (data?.byCategory ? toCategoryPivot(data.byCategory) : null),
+    [data],
+  );
 
   return (
     <>
@@ -55,7 +152,38 @@ export function BoduoPage() {
         filters={filters}
         onChange={setFilters}
         options={options}
-        status={<DlclPeriodBadge period={data?.period} fetching={isFetching} />}
+        withRep
+        status={
+          <>
+            <DlclPeriodBadge period={data?.period} fetching={isFetching} />
+            <DlclExportButton
+              page="dlcl-boduo"
+              title="ĐLCL Boduo"
+              filters={filters}
+              options={options}
+              data={data}
+              disabled={isFetching || !!error}
+              sheets={excelSheets}
+              detailSheets={(d) =>
+                d.detail && d.byCustomer
+                  ? [
+                      invoiceGroupSheet(
+                        "Hóa đơn & trả hàng theo khách",
+                        "Người đại diện / Khách",
+                        d.byCustomer.rows.map((r) => r.label),
+                        d.detail,
+                        (r) => r[12] ?? r[2],
+                        {
+                          rows: d.returns ?? [],
+                          labelOf: (r) => r.representative ?? r.customerName,
+                        },
+                      ),
+                    ]
+                  : []
+              }
+            />
+          </>
+        }
       />
       <DlclBody
         data={data}
@@ -67,18 +195,21 @@ export function BoduoPage() {
             <DlclNote>
               Khách thuộc nhóm{" "}
               <b>{d.program.customerGroupName ?? "(chưa cấu hình)"}</b>, hàng{" "}
-              <b>{d.program.productType}</b> · <b>{d.program.brand}</b>. Biểu đồ
-              tròn giữ đúng Power BI: lọc khách <b>VIP Cty</b> (không phải nhóm
-              Boduo).
+              <b>{d.program.productType}</b> · <b>{d.program.brand}</b>
+              <DlclCategories program={d.program} />. Biểu đồ tròn giữ đúng
+              Power BI: lọc khách <b>VIP Cty</b> (không phải nhóm Boduo).
+              <DlclRepNote fallback="tên khách" />
+              <DlclReturnNote />
             </DlclNote>
             <Panel title="Tình hình kinh doanh sản phẩm BODUO của các khách hàng KEY được chiết khấu">
               {d.byCustomer && (
                 <DlclPivotTable
                   key={`c-${tableKey}`}
                   pivot={d.byCustomer}
-                  rowHeader="Tên khách"
+                  onRowInvoices={setInvoiceRow}
+                  rowHeader={CUSTOMER_HEADER}
                   metric={metric}
-                  labels={{ value: "Giá trị", mom: "Tăng trưởng (%)" }}
+                  labels={CUSTOMER_LABELS}
                 />
               )}
             </Panel>
@@ -114,7 +245,7 @@ export function BoduoPage() {
                   pivot={byCategory}
                   rowHeader="Tháng"
                   metric={metric}
-                  labels={{ value: "Giá trị", mom: "Tăng Trưởng (%)" }}
+                  labels={CATEGORY_LABELS}
                 />
               )}
             </Panel>
@@ -123,22 +254,21 @@ export function BoduoPage() {
                 <DlclDetailTable
                   detail={d.detail}
                   filename={`dlcl-boduo-${filters.year}.csv`}
-                  fields={[
-                    "date",
-                    "invoiceCode",
-                    "customerCode",
-                    "customerName",
-                    "productCode",
-                    "productName",
-                    "quantity",
-                    "amount",
-                  ]}
+                  fields={DETAIL_FIELDS}
                 />
               )}
             </Panel>
           </>
         )}
       </DlclBody>
+      {invoiceRow !== undefined && (
+        <DlclRowInvoicesModal
+          page="dlcl-boduo"
+          filters={filters}
+          label={invoiceRow}
+          onClose={() => setInvoiceRow(undefined)}
+        />
+      )}
     </>
   );
 }

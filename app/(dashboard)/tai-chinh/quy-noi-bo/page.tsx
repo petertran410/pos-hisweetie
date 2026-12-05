@@ -21,8 +21,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Ban,
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   Plus,
   SquarePen,
@@ -173,11 +171,7 @@ function FundScreen() {
   const toDate = dates.toDate || "";
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<SortState<LedgerSortKey>>(null);
-  const [limit, setLimit, limitOptions] = usePageSize(
-    "internalFundLedgerPageSize",
-    30,
-    [10, 15, 20, 30, 50, 100],
-  );
+  const [limit, setLimit] = usePageSize("internalFundLedgerPageSize");
   const [closingPage, setClosingPage] = useState(1);
   const resetPages = () => {
     setPage(1);
@@ -754,7 +748,6 @@ function FundScreen() {
                   totalPages={totalPages}
                   total={transactions.data?.total || 0}
                   limit={limit}
-                  limitOptions={limitOptions}
                   unit="giao dịch"
                   onPageChange={setPage}
                   onLimitChange={(next) => {
@@ -773,27 +766,14 @@ function FundScreen() {
                   creating={creatingClosing}
                   onCreateClose={() => setCreatingClosing(false)}
                 />
-                <div className="flex shrink-0 items-center justify-between border-t px-4 py-2.5 text-sm text-gray-500">
-                  <span>
-                    Trang {closingPage}/{closingTotalPages}
-                  </span>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      title="Trang trước"
-                      disabled={closingPage === 1}
-                      onClick={() => setClosingPage((value) => value - 1)}>
-                      <ChevronLeft className="h-5 w-5" />
-                    </button>
-                    <button
-                      type="button"
-                      title="Trang sau"
-                      disabled={closingPage >= closingTotalPages}
-                      onClick={() => setClosingPage((value) => value + 1)}>
-                      <ChevronRight className="h-5 w-5" />
-                    </button>
-                  </div>
-                </div>
+                <TablePagination
+                  page={closingPage}
+                  totalPages={closingTotalPages}
+                  total={closings.data?.total || 0}
+                  limit={30}
+                  unit="chốt sổ"
+                  onPageChange={setClosingPage}
+                />
               </div>
             )}
           </main>

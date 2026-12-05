@@ -14,8 +14,6 @@ import {
   CheckCircle2,
   SlidersHorizontal,
   RefreshCw,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import {
   useProductQualityTickets,
@@ -26,6 +24,8 @@ import { useBranches } from "@/lib/hooks/useBranches";
 import { useBranchStore } from "@/lib/store/branch";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { TablePagination } from "@/components/shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { ProductQualityImportModal } from "./ProductQualityImportModal";
 import {
   type ProductQualityTicket,
@@ -56,7 +56,7 @@ export function ProductQualityTable() {
   const [severity, setSeverity] = useState<string>("");
   const [department, setDepartment] = useState<string>("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(20);
+  const [limit, setLimit] = usePageSize("productQualityPageSize");
   const [showExportMenu, setShowExportMenu] = useState(false);
   const exportMenuRef = useRef<HTMLDivElement>(null);
 
@@ -105,7 +105,6 @@ export function ProductQualityTable() {
 
   const tickets = data?.data || [];
   const total = data?.total || 0;
-  const totalPages = data?.totalPages || 1;
   const nowTime = useMemo(() => Date.now(), []);
 
   const tabs = [
@@ -585,44 +584,18 @@ export function ProductQualityTable() {
         </table>
       </div>
 
-      {/* Pagination Footer */}
-      <div className="bg-white border-t px-6 py-3 flex items-center justify-between gap-4 text-xs text-gray-600 shrink-0">
-        <div>
-          Tổng cộng: <strong className="text-gray-900">{total}</strong> phiếu sự cố
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1">
-            <span>Số dòng:</span>
-            <select
-              value={limit}
-              onChange={(e) => setLimit(Number(e.target.value))}
-              className="border rounded px-2 py-1 bg-white">
-              <option value={15}>15</option>
-              <option value={20}>20</option>
-              <option value={50}>50</option>
-              <option value={100}>100</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page <= 1}
-              className="p-1.5 border rounded hover:bg-gray-50 disabled:opacity-40">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="px-2">
-              Trang {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="p-1.5 border rounded hover:bg-gray-50 disabled:opacity-40">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        totalPages={data?.totalPages}
+        unit="phiếu sự cố"
+        onPageChange={setPage}
+        onLimitChange={(next) => {
+          setLimit(next);
+          setPage(1);
+        }}
+      />
 
       {showImportModal && (
         <ProductQualityImportModal onClose={() => setShowImportModal(false)} />

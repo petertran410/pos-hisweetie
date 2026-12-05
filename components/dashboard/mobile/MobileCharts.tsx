@@ -113,7 +113,7 @@ export function MobileTrendChart({
             yAxisId="rev"
             type="monotone"
             dataKey="revenue"
-            name="Doanh thu"
+            name="Doanh thu thuần"
             stroke={DT_COLORS.primary}
             strokeWidth={2.5}
             fill="url(#dtMRev)"

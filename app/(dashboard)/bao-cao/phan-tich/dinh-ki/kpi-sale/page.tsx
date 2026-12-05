@@ -1,13 +1,6 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { AnalyticsReportShell } from "@/components/reports/analytics/AnalyticsReportShell";
-import { KpiSaleNotice } from "@/components/reports/analytics/dinh-ki/KpiSaleNotice";
-
-// Phân tích › Định Kì › KPI Sale (thay trang Power BI cùng tên — trang trống).
+// Đã gộp vào Phân tích › Kinh Doanh: giữ route cũ để link / bookmark cũ vẫn mở đúng trang.
 export default function Page() {
-  return (
-    <AnalyticsReportShell report="dinh-ki">
-      <KpiSaleNotice />
-    </AnalyticsReportShell>
-  );
+  redirect("/bao-cao/phan-tich/kpi-sale");
 }

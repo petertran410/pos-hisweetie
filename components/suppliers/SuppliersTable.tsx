@@ -10,8 +10,6 @@ import {
   Download,
   Loader2,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
 } from "lucide-react";
 import { SupplierDetailRow } from "./SupplierDetailRow";
 import { SupplierForm } from "./SupplierForm";
@@ -19,6 +17,8 @@ import { SupplierImportBalanceModal } from "./SupplierImportBalanceModal";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -103,7 +103,7 @@ export function SuppliersTable({ filters }: SuppliersTableProps) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("suppliersPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
 
   // Debounce search 300ms
@@ -142,7 +142,6 @@ export function SuppliersTable({ filters }: SuppliersTableProps) {
 
   const suppliers: Supplier[] = data?.data || [];
   const total: number = data?.total || 0;
-  const totalPages = Math.ceil(total / limit) || 1;
   const colSpan = visibleColumns.length + 2; // checkbox + chevron
 
   const toggleSelectAll = () =>
@@ -326,66 +325,17 @@ export function SuppliersTable({ filters }: SuppliersTableProps) {
         </table>
       </div>
 
-      {/* ── Pagination ── */}
-      <div className="border-t px-4 py-2.5 flex items-center justify-between bg-white shrink-0">
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-gray-500">Hiển thị</span>
-          <select
-            value={limit}
-            onChange={(e) => {
-              setLimit(Number(e.target.value));
-              setPage(1);
-            }}
-            className="border rounded px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand bg-white">
-            {[10, 15, 20, 50, 100].map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-gray-500">/ trang</span>
-        </div>
-
-        <div className="flex items-center gap-1">
-          <button
-            onClick={() => setPage(Math.max(1, page - 1))}
-            disabled={page === 1}
-            className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            <ChevronLeft className="w-4 h-4" />
-          </button>
-
-          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-            const p = Math.min(
-              Math.max(page - 2 + i, i + 1),
-              totalPages - (Math.min(5, totalPages) - 1 - i)
-            );
-            return (
-              <button
-                key={p}
-                onClick={() => setPage(p)}
-                className={`w-7 h-7 text-xs rounded border font-medium transition-colors ${
-                  p === page
-                    ? "bg-brand text-white border-brand"
-                    : "hover:bg-gray-50 text-gray-600 border-gray-200"
-                }`}>
-                {p}
-              </button>
-            );
-          })}
-
-          <button
-            onClick={() => setPage(Math.min(totalPages, page + 1))}
-            disabled={page >= totalPages}
-            className="p-1 border rounded hover:bg-gray-50 disabled:opacity-40 disabled:cursor-not-allowed">
-            <ChevronRight className="w-4 h-4" />
-          </button>
-        </div>
-
-        <span className="text-xs text-gray-400">
-          Trang {page}/{totalPages}
-          {total > 0 ? ` · ${total} nhà cung cấp` : ""}
-        </span>
-      </div>
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="nhà cung cấp"
+        onPageChange={setPage}
+        onLimitChange={(next) => {
+          setLimit(next);
+          setPage(1);
+        }}
+      />
 
       {/* ── Modals ── */}
       {showCreateModal && (

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatNumberInput } from "@/lib/utils";
 
 interface Props {
   from?: number;
@@ -14,6 +15,13 @@ interface Props {
   step?: number;
   /** Thời gian chờ trước khi báo thay đổi ra ngoài (ms) */
   debounceMs?: number;
+  /**
+   * Số nguyên có dấu phẩy ngăn cách hàng nghìn khi gõ (1,000,000) — dùng cho
+   * số tiền VND. Ô nhập là text nên bỏ qua `min`/`step`.
+   */
+  thousandSeparator?: boolean;
+  /** Xếp 2 ô thành 2 dòng: "Từ" ở trên, "Đến" ở dưới (sidebar hẹp). */
+  stacked?: boolean;
 }
 
 /**
@@ -30,6 +38,8 @@ export function FilterNumberRange({
   min,
   step,
   debounceMs = 400,
+  thousandSeparator = false,
+  stacked = false,
 }: Props) {
   const [localFrom, setLocalFrom] = useState<string>(from?.toString() ?? "");
   const [localTo, setLocalTo] = useState<string>(to?.toString() ?? "");
@@ -63,28 +73,45 @@ export function FilterNumberRange({
   const inputClass =
     "w-full rounded border px-2 py-1.5 text-sm outline-none focus:ring-1 focus:ring-blue-400";
 
+  // localFrom/localTo luôn là chuỗi số thô; dấu phẩy chỉ để hiển thị.
+  const inputProps = (
+    value: string,
+    setValue: (v: string) => void,
+    placeholder: string
+  ) =>
+    thousandSeparator
+      ? {
+          type: "text",
+          value: formatNumberInput(value),
+          onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+            setValue(e.target.value.replace(/\D/g, "")),
+          placeholder,
+        }
+      : {
+          type: "number",
+          value,
+          min,
+          step,
+          onChange: (e: React.ChangeEvent<HTMLInputElement>) =>
+            setValue(e.target.value),
+          placeholder,
+        };
+
   return (
-    <div className="flex items-center gap-1.5">
+    <div
+      className={
+        stacked ? "flex flex-col gap-1.5" : "flex items-center gap-1.5"
+      }>
       <input
-        type="number"
         inputMode="numeric"
-        value={localFrom}
-        min={min}
-        step={step}
-        onChange={(e) => setLocalFrom(e.target.value)}
-        placeholder={placeholderFrom}
+        {...inputProps(localFrom, setLocalFrom, placeholderFrom)}
         className={inputClass}
         style={{ borderColor: "var(--dt-border)" }}
       />
-      <span className="shrink-0 text-xs text-gray-400">–</span>
+      {!stacked && <span className="shrink-0 text-xs text-gray-400">–</span>}
       <input
-        type="number"
         inputMode="numeric"
-        value={localTo}
-        min={min}
-        step={step}
-        onChange={(e) => setLocalTo(e.target.value)}
-        placeholder={placeholderTo}
+        {...inputProps(localTo, setLocalTo, placeholderTo)}
         className={inputClass}
         style={{ borderColor: "var(--dt-border)" }}
       />

@@ -1,7 +1,14 @@
 import { apiClient } from "@/lib/config/api";
 
 export type RangeKey =
-  "today" | "yesterday" | "week" | "month" | "lastMonth" | "custom";
+  | "today"
+  | "yesterday"
+  | "week"
+  | "d30"
+  | "month"
+  | "lastMonth"
+  | "all"
+  | "custom";
 export type TopMetric = "rev" | "qty" | "profit";
 export type CategoryDimension = "parent" | "middle" | "child";
 
@@ -40,15 +47,15 @@ export const PERIOD_LABEL: Record<PeriodKey, string> = {
   today: "Hôm nay",
   yesterday: "Hôm qua",
   d7: "7 ngày",
-  d30: "30 ngày",
+  d30: "30 ngày qua",
   thisWeek: "Tuần này",
   thisMonth: "Tháng này",
   lastMonth: "Tháng trước",
-  custom: "Tùy chọn ngày",
+  custom: "Chọn ngày cụ thể",
   all: "Tất cả",
 };
 
-// Danh sách mốc cho dropdown So sánh chi nhánh (không có 'Tất cả').
+// Danh sách mốc cho dropdown So sánh chi nhánh và Công nợ & COD (có 'Tất cả').
 export const BRANCH_PERIODS: PeriodKey[] = [
   "today",
   "yesterday",
@@ -57,10 +64,11 @@ export const BRANCH_PERIODS: PeriodKey[] = [
   "thisWeek",
   "thisMonth",
   "lastMonth",
+  "all",
 ];
 
-// Danh sách mốc cho dropdown Công nợ & COD (có 'Tất cả').
-export const FINANCE_PERIODS: PeriodKey[] = [...BRANCH_PERIODS, "all"];
+// Danh sách mốc cho dropdown Công nợ & COD (cùng danh sách với So sánh chi nhánh).
+export const FINANCE_PERIODS: PeriodKey[] = BRANCH_PERIODS;
 
 export interface DashboardStats {
   range: RangeKey;
@@ -172,8 +180,13 @@ export interface TopBuyer {
   code: string;
   name: string;
   totalRevenue: number;
+  /** Doanh thu thuần − giá vốn lúc bán (như thẻ Lợi nhuận). */
+  totalProfit: number;
   invoiceCount: number;
 }
+
+/** Tiêu chí xếp hạng Top khách. */
+export type BuyerMetric = "rev" | "profit";
 
 export interface TopProduct {
   productId: number;
@@ -337,12 +350,14 @@ export const dashboardApi = {
     range?: RangeKey;
     branchId?: number;
     custom?: CustomDates;
+    metric?: BuyerMetric;
   }): Promise<TopBuyer[]> => {
     const range = params?.range ?? "month";
     return apiClient.get("/dashboard/top-buyers", {
       limit: params?.limit ?? 10,
       range,
       branchId: params?.branchId,
+      metric: params?.metric,
       ...customParams(range, params?.custom),
     });
   },

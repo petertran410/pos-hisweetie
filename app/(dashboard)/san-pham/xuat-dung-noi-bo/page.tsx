@@ -7,6 +7,7 @@ import { useInternalUses } from "@/lib/hooks/useInternalUses";
 import { useSearchParams, useRouter } from "next/navigation";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
 import { InternalUsesMobileView } from "@/components/internal-uses/InternalUsesMobileView";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 
 export default function InternalUsesPage() {
   const router = useRouter();
@@ -17,7 +18,7 @@ export default function InternalUsesPage() {
     codeParam ? { search: codeParam } : {}
   );
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("internalUsesPageSize");
   const [search, setSearch] = useState(codeParam ?? "");
   const [debouncedSearch, setDebouncedSearch] = useState(codeParam ?? "");
 
@@ -41,6 +42,12 @@ export default function InternalUsesPage() {
   const handleFiltersChange = (newFilters: any) => {
     if (codeParam) return;
     setFilters(newFilters);
+    setPage(1);
+  };
+
+  const handleLimitChange = (next: number) => {
+    setLimit(next);
+    setPage(1);
   };
 
   return (
@@ -58,7 +65,7 @@ export default function InternalUsesPage() {
           page={page}
           limit={limit}
           onPageChange={setPage}
-          onLimitChange={setLimit}
+          onLimitChange={handleLimitChange}
           searchValue={search}
           onSearchChange={setSearch}
           exportParams={{

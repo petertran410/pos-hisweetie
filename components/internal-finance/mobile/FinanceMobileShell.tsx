@@ -2,14 +2,13 @@
 
 import type { ReactNode } from "react";
 import {
-  ChevronLeft,
-  ChevronRight,
   Loader2,
   Plus,
   Search,
   SlidersHorizontal,
   X,
 } from "lucide-react";
+import { TablePagination } from "@/components/shared/TablePagination";
 
 /**
  * Khung trang tài chính trên điện thoại (theo kiểu Hóa đơn): ô tìm kiếm + nút
@@ -31,6 +30,9 @@ export function FinanceMobileShell({
   page,
   totalPages,
   onPageChange,
+  total,
+  limit,
+  unit,
   onCreate,
   children,
 }: {
@@ -51,9 +53,15 @@ export function FinanceMobileShell({
   page?: number;
   totalPages?: number;
   onPageChange?: (page: number) => void;
+  /** Tổng số dòng và số dòng/trang. Không truyền thì phân trang đếm theo trang. */
+  total?: number;
+  limit?: number;
+  /** Đơn vị sau tổng, ví dụ "phiếu". */
+  unit?: string;
   onCreate?: () => void;
   children: ReactNode;
 }) {
+  const hasCounts = total !== undefined && limit !== undefined && limit > 0;
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col bg-gray-50">
       <div className="shrink-0 bg-white px-4 pb-3 pt-3 shadow-sm">
@@ -129,28 +137,17 @@ export function FinanceMobileShell({
         ) : (
           <>
             {children}
-            {onPageChange && totalPages && totalPages > 1 && page ? (
-              <div className="flex items-center justify-center gap-3 py-3">
-                <button
-                  type="button"
-                  disabled={page <= 1}
-                  onClick={() => onPageChange(page - 1)}
-                  className="flex items-center gap-1 rounded-xl border bg-white px-4 py-2 text-sm disabled:opacity-40">
-                  <ChevronLeft className="h-4 w-4" />
-                  Trước
-                </button>
-                <span className="text-sm font-medium text-gray-500">
-                  {page} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  disabled={page >= totalPages}
-                  onClick={() => onPageChange(page + 1)}
-                  className="flex items-center gap-1 rounded-xl border bg-white px-4 py-2 text-sm disabled:opacity-40">
-                  Sau
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+            {onPageChange && totalPages && page ? (
+              <TablePagination
+                page={page}
+                totalPages={totalPages}
+                total={hasCounts ? total : totalPages}
+                limit={hasCounts ? limit : 1}
+                unit={hasCounts ? unit : "trang"}
+                onPageChange={onPageChange}
+                framed={false}
+                hideOnSinglePage
+              />
             ) : null}
           </>
         )}

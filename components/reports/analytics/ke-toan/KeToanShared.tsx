@@ -4,8 +4,6 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   ArrowDown,
   ArrowUp,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Loader2,
   RotateCcw,
@@ -16,6 +14,10 @@ import {
   type AnalyticsColumn,
 } from "@/components/reports/analytics/shared/AnalyticsTable";
 import { DatePickerInput } from "@/components/ui/DatePickerInput";
+import {
+  TablePagination,
+  paginate,
+} from "@/components/shared/TablePagination";
 import { BLANK_LABEL } from "@/components/reports/analytics/analyticsFormat";
 import { formatDate, formatNumber } from "@/lib/utils";
 
@@ -90,7 +92,11 @@ export function PagedTable<T>({
   maxHeight?: number;
   empty?: string;
 }) {
-  const [page, setPage] = useState(0);
+  // Trang gắn với mảng rows đang hiển thị: rows mới (đổi bộ lọc, tải lại) thì
+  // tự về trang 1, không cần effect.
+  const [pageState, setPageState] = useState({ rows, page: 1 });
+  const page = pageState.rows === rows ? pageState.page : 1;
+  const setPage = (next: number) => setPageState({ rows, page: next });
   const [sort, setSort] = useState<SortState>(null);
 
   const sorted = useMemo(() => {
@@ -103,9 +109,11 @@ export function PagedTable<T>({
     );
   }, [rows, sort, columns]);
 
-  const pages = Math.max(1, Math.ceil(sorted.length / pageSize));
-  const cur = Math.min(page, pages - 1);
-  const slice = sorted.slice(cur * pageSize, (cur + 1) * pageSize);
+  const {
+    pageItems: slice,
+    total,
+    page: current,
+  } = paginate(sorted, page, pageSize);
 
   const cols: AnalyticsColumn<T>[] = columns.map((c) => {
     if (!c.sortable) return c;
@@ -117,7 +125,7 @@ export function PagedTable<T>({
           type="button"
           className="inline-flex items-center gap-1 hover:text-[var(--dt-primary)]"
           onClick={() => {
-            setPage(0);
+            setPage(1);
             setSort((s) =>
               s?.key !== c.key
                 ? { key: c.key, dir: c.align === "right" ? "desc" : "asc" }
@@ -144,42 +152,20 @@ export function PagedTable<T>({
         columns={cols}
         rows={slice}
         totals={totals}
-        rowKey={rowKey ? (r, i) => rowKey(r, cur * pageSize + i) : undefined}
+        rowKey={
+          rowKey ? (r, i) => rowKey(r, (current - 1) * pageSize + i) : undefined
+        }
         maxHeight={maxHeight}
         empty={empty}
       />
-      {sorted.length > pageSize && (
-        <div
-          className="flex items-center justify-end gap-2 text-[12px]"
-          style={{ color: "var(--dt-text-muted)" }}>
-          <span>
-            Dòng {formatNumber(cur * pageSize + 1)}–
-            {formatNumber(Math.min((cur + 1) * pageSize, sorted.length))} /{" "}
-            {formatNumber(sorted.length)}
-          </span>
-          <button
-            type="button"
-            aria-label="Trang trước"
-            disabled={cur === 0}
-            onClick={() => setPage(cur - 1)}
-            className="p-1.5 rounded-md border disabled:opacity-40 hover:bg-gray-50"
-            style={{ borderColor: "var(--dt-border)" }}>
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </button>
-          <span>
-            Trang {formatNumber(cur + 1)}/{formatNumber(pages)}
-          </span>
-          <button
-            type="button"
-            aria-label="Trang sau"
-            disabled={cur >= pages - 1}
-            onClick={() => setPage(cur + 1)}
-            className="p-1.5 rounded-md border disabled:opacity-40 hover:bg-gray-50"
-            style={{ borderColor: "var(--dt-border)" }}>
-            <ChevronRight className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
+      <TablePagination
+        size="sm"
+        page={current}
+        total={total}
+        limit={pageSize}
+        onPageChange={setPage}
+        framed={false}
+      />
     </div>
   );
 }

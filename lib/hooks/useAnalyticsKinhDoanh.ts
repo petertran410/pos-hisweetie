@@ -51,6 +51,14 @@ function useKdQuery<T>(
   });
 }
 
+const NO_PARENT_REPS: Record<string, string> = {};
+
+/** Khách cha → người đại diện (từ /kinh-doanh/options) cho cột Người đại diện của bảng theo khách cha. */
+export function useKdParentReps(): Record<string, string> {
+  const { data } = useKdOptions();
+  return data?.parentReps ?? NO_PARENT_REPS;
+}
+
 export function useKdOptions(enabled = true) {
   const ready = useReady();
   return useAnalyticsQuery({

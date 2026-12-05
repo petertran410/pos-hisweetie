@@ -23,7 +23,7 @@ function WarehouseCashScreen() {
     selectedBranch && WAREHOUSE_IDS.includes(selectedBranch.id)
       ? selectedBranch.id
       : null;
-  const [pageSize, setPageSize] = usePageSize("warehouseCashPageSize", 20);
+  const [pageSize, setPageSize] = usePageSize("warehouseCashPageSize");
   const [filters, setFilters] = useState<WarehouseReceiptQuery>(() => ({
     ...loadWarehouseCashFilters(headerBranchId),
     limit: pageSize,

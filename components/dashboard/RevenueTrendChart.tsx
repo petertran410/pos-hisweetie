@@ -93,7 +93,7 @@ export function RevenueTrendChart({
               yAxisId="rev"
               type="monotone"
               dataKey="revenue"
-              name="Doanh thu"
+              name="Doanh thu thuần"
               stroke={DT_COLORS.primary}
               strokeWidth={2.5}
               fill="url(#dtRevGrad)"
@@ -106,7 +106,7 @@ export function RevenueTrendChart({
               yAxisId="profit"
               type="monotone"
               dataKey="profit"
-              name="Lợi nhuận (tạm tính)"
+              name="Lợi nhuận"
               stroke={DT_COLORS.gold}
               strokeWidth={2.5}
               dot={false}

@@ -6,8 +6,6 @@ import { useBranchStore } from "@/lib/store/branch";
 import {
   Plus,
   ChevronDown,
-  ChevronLeft,
-  ChevronRight,
   Download,
   Loader2,
 } from "lucide-react";
@@ -18,6 +16,8 @@ import { PermissionGate } from "../permissions/PermissionGate";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { TransferDetailRow } from "./TransferDetailRow";
 import { ColumnToggle } from "../shared/ColumnToggle";
+import { TablePagination } from "../shared/TablePagination";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   useColumnVisibility,
   type ColumnConfig,
@@ -165,7 +165,7 @@ export function TransferTable({ filters }: TransferTableProps) {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
-  const [limit, setLimit] = useState(15);
+  const [limit, setLimit] = usePageSize("transfersPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
   const [showForm, setShowForm] = useState(false);
   const [selectedTransfer, setSelectedTransfer] = useState<Transfer | null>(
@@ -258,7 +258,6 @@ export function TransferTable({ filters }: TransferTableProps) {
 
   const transfers = data?.data || [];
   const total = data?.total ?? 0;
-  const totalPages = Math.ceil(total / limit) || 1;
 
   const colSpan = visibleColumns.length + 2; // checkbox + chevron
 
@@ -472,43 +471,17 @@ export function TransferTable({ filters }: TransferTableProps) {
           </table>
         </div>
 
-        {/* ── Pagination ── */}
-        <div className="border-t px-4 py-3 flex items-center justify-between shrink-0">
-          <div className="text-sm text-gray-600">
-            {total > 0
-              ? `${(page - 1) * limit + 1}–${Math.min(page * limit, total)} / ${total} phiếu`
-              : "0 phiếu"}
-          </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={limit}
-              onChange={(e) => {
-                setLimit(Number(e.target.value));
-                setPage(1);
-              }}
-              className="border rounded-lg px-2 py-1 text-sm">
-              <option value={15}>15</option>
-              <option value={25}>25</option>
-              <option value={50}>50</option>
-            </select>
-            <button
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={page === 1}
-              className="p-1 rounded-lg border hover:bg-gray-50 disabled:opacity-40">
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <span className="text-sm text-gray-600 min-w-[60px] text-center">
-              {page} / {totalPages}
-            </span>
-            <button
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={page >= totalPages}
-              className="p-1 rounded-lg border hover:bg-gray-50 disabled:opacity-40">
-              <ChevronRight className="w-4 h-4" />
-            </button>
-          </div>
-        </div>
-
+        <TablePagination
+          page={page}
+          total={total}
+          limit={limit}
+          unit="phiếu"
+          onPageChange={setPage}
+          onLimitChange={(next) => {
+            setLimit(next);
+            setPage(1);
+          }}
+        />
       </div>
 
       {/* ── TransferForm Modal ── */}

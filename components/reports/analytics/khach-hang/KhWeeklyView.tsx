@@ -8,6 +8,7 @@ import { metricTitle } from "../analyticsFormat";
 import { Panel } from "../shared/AnalyticsCharts";
 import { PercentBarList } from "./KhCharts";
 import { formatNumber } from "@/lib/utils";
+import { useKdParentReps } from "@/lib/hooks/useAnalyticsKinhDoanh";
 
 const pct = (v: number) =>
   `${formatNumber(v * 100, "en-US", { min: 2, max: 2 })}%`;
@@ -59,6 +60,7 @@ export function KhWeeklyView({
 
 function WeekPivot({ data }: { data: KhWeekly }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const parentReps = useKdParentReps();
   const parents = useMemo(() => data.pivot?.parents ?? [], [data.pivot]);
   if (!data.pivot || !parents.length)
     return (
@@ -128,6 +130,12 @@ function WeekPivot({ data }: { data: KhWeekly }) {
                 style={{ background: "#F3F8F9" }}>
                 Tên Khách Cha / Sản Phẩm
               </th>
+              <th
+                rowSpan={2}
+                className="px-2.5 py-2 text-left font-semibold text-[12px] border-b border-l whitespace-nowrap"
+                style={{ borderColor: "var(--dt-border)" }}>
+                Người đại diện
+              </th>
               {data.weeks.map((w) => (
                 <th
                   key={w.wk}
@@ -168,6 +176,11 @@ function WeekPivot({ data }: { data: KhWeekly }) {
                         {p.name || "(Trống)"}
                       </button>
                     </td>
+                    <td
+                      className="px-2.5 py-1.5 border-l whitespace-nowrap"
+                      style={{ borderColor: "var(--dt-border)" }}>
+                      {(p.name && parentReps[p.name]) || ""}
+                    </td>
                     {cellsOf(p.cells, true)}
                   </tr>
                   {isOpen &&
@@ -179,6 +192,10 @@ function WeekPivot({ data }: { data: KhWeekly }) {
                         <td className="pl-8 pr-2.5 py-1.5 sticky left-0 bg-white">
                           {x.name}
                         </td>
+                        <td
+                          className="border-l"
+                          style={{ borderColor: "var(--dt-border)" }}
+                        />
                         {cellsOf(x.cells)}
                       </tr>
                     ))}
@@ -193,6 +210,7 @@ function WeekPivot({ data }: { data: KhWeekly }) {
                 style={{ background: "#F3F8F9" }}>
                 Tổng
               </td>
+              <td />
               {cellsOf(data.pivot.total, true)}
             </tr>
           </tfoot>

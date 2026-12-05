@@ -20,7 +20,6 @@ import type {
   GrowthCard,
   KdFilters,
   KeyValue,
-  LineListing,
   RepeatCell,
   PivotDim,
 } from "@/lib/api/analytics-kinh-doanh";
@@ -42,8 +41,9 @@ import {
   WaterfallChart,
 } from "./KdCharts";
 import { KdPivot } from "./KdPivot";
+import { useKdParentReps } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { BarCell, MiniTable } from "./KdUi";
-import { C, fmtDate, full, int, pbiGrowthColor, pct } from "./kdFormat";
+import { fmtDate, full, int, pbiGrowthColor, pct } from "./kdFormat";
 import { formatNumber } from "@/lib/utils";
 
 const kv = (list: KeyValue[] = []) =>
@@ -247,7 +247,7 @@ export function OverviewSection({
               },
               {
                 key: "quantity",
-                label: "Sản Lượng",
+                label: "Sản Lượng Thuần",
                 align: "right",
                 format: (v) => full(Number(v)),
               },
@@ -395,7 +395,86 @@ export function RegionSection({
           <DonutChart rows={kv(data.byRegion)} metric={metric} />
         </Panel>
       </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        <Panel title={`${metricTitle(metric)} theo loại khách và vùng`}>
+          <TypeRegionTable rows={data.byTypeRegion ?? []} metric={metric} />
+        </Panel>
+        <Panel title={`${metricTitle(metric)} theo tỉnh / thành`}>
+          <HBarChart
+            rows={kv(data.byProvince)}
+            metric={metric}
+            color={DT_COLORS.primary}
+          />
+        </Panel>
+      </div>
     </div>
+  );
+}
+
+/** Bảng loại khách (hàng) × vùng (cột) — có dòng / cột tổng. */
+function TypeRegionTable({
+  rows,
+  metric,
+}: {
+  rows: NonNullable<CustomerSectionData["byTypeRegion"]>;
+  metric: AnalyticsMetric;
+}) {
+  const label = (v: string | null) => v ?? BLANK_LABEL;
+  const regions = [...new Set(rows.map((r) => label(r.region)))].sort();
+  const types = [...new Set(rows.map((r) => label(r.customerType)))].sort();
+  const cell = new Map(
+    rows.map((r) => [`${label(r.customerType)}|${label(r.region)}`, r.value]),
+  );
+  // Số khách / hoá đơn không cộng được qua các nhóm → không có dòng / cột tổng.
+  const additive = metric === "amount" || metric === "quantity";
+  const sum = (list: number[]) => list.reduce((s, v) => s + v, 0);
+  type Row = { key: string } & Record<string, number | string | null>;
+  const data: Row[] = types.map((t) => {
+    const r: Row = { key: t };
+    for (const g of regions) r[g] = cell.get(`${t}|${g}`) ?? null;
+    if (additive)
+      r.__total = sum(regions.map((g) => cell.get(`${t}|${g}`) ?? 0));
+    return r;
+  });
+  const totals: Row | null = additive
+    ? {
+        key: "Tổng",
+        ...Object.fromEntries(
+          regions.map((g) => [
+            g,
+            sum(types.map((t) => cell.get(`${t}|${g}`) ?? 0)),
+          ]),
+        ),
+        __total: sum(rows.map((r) => r.value)),
+      }
+    : null;
+  const fmt = (v: unknown) =>
+    v === null || v === undefined ? "" : full(Number(v));
+  return (
+    <AnalyticsTable<Row>
+      columns={[
+        { key: "key", label: "Loại khách" },
+        ...regions.map((g) => ({
+          key: g,
+          label: g,
+          align: "right" as const,
+          format: fmt,
+        })),
+        ...(additive
+          ? [
+              {
+                key: "__total",
+                label: "Tổng",
+                align: "right" as const,
+                format: fmt,
+              },
+            ]
+          : []),
+      ]}
+      rows={data}
+      totals={totals}
+      rowKey={(r) => String(r.key)}
+    />
   );
 }
 
@@ -421,6 +500,7 @@ export function DetailSection({
   filters: KdFilters;
 }) {
   const [cols, setCols] = useState<"month" | "week">("month");
+  const parentReps = useKdParentReps();
   const wowList = (
     rows: CustomerSectionData["increase"] = [],
     color: string,
@@ -430,11 +510,15 @@ export function DetailSection({
       <MiniTable
         head={[
           { label: "Tên Khách Cha" },
-          { label: "So Sánh WoW %", width: "45%" },
+          { label: "Người đại diện" },
+          { label: "So Sánh WoW %", width: "40%" },
         ]}
         rows={rows.map((r) => [
           <span key="k" className="line-clamp-1" title={r.key ?? ""}>
             {r.key ?? BLANK_LABEL}
+          </span>,
+          <span key="r" className="line-clamp-1">
+            {(r.key && parentReps[r.key]) || ""}
           </span>,
           <BarCell
             key="b"
@@ -469,6 +553,7 @@ export function DetailSection({
           filters={filters}
           rows={DETAIL_PIVOT_REGION.rows}
           rowLabel="Vùng / Tên Khách Cha / Tên Sản Phẩm"
+          repDim="parent_name"
           cols={cols}
           growth={DETAIL_PIVOT_REGION.growth}
           heat
@@ -485,6 +570,7 @@ export function DetailSection({
           filters={filters}
           rows={DETAIL_PIVOT_WEEK.rows}
           rowLabel="Tên Khách Cha / Tên Sản Phẩm"
+          repDim="parent_name"
           cols={DETAIL_PIVOT_WEEK.cols}
           growth={DETAIL_PIVOT_WEEK.growth}
           measures={[
@@ -697,6 +783,11 @@ export function RepeatSection({ data }: { data: CustomerSectionData }) {
           columns={[
             { key: "code", label: "Mã Khách" },
             { key: "name", label: "Tên Khách" },
+            {
+              key: "representative",
+              label: "Người Đại Diện",
+              format: (v) => (v as string | null) ?? "",
+            },
             { key: "parentName", label: "Tên Khách Cha" },
             { key: "group", label: "Nhóm Khách Hàng" },
             { key: "province", label: "Tỉnh Thành" },
@@ -748,8 +839,8 @@ export function DemandSection({ data }: { data: CustomerSectionData }) {
   const rows = data.rows ?? [];
   return (
     <Panel
-      title="Theo Dõi Demand Maycha"
-      subtitle={`Đang tính toán theo ${data.unit === "bulk" ? "Thùng" : "Gói"} · ${formatNumber(rows.length)} sản phẩm · nguồn: nhu cầu khách (POS › Demand)`}>
+      title="Theo Dõi Demand"
+      subtitle={`Đang tính toán theo ${data.unit === "bulk" ? "Thùng" : "Gói"} · ${formatNumber(rows.length)} sản phẩm · nguồn: nhu cầu khách (POS › Demand), chỉ tháng đã xác nhận`}>
       <div
         className="border rounded-lg overflow-auto max-h-[560px]"
         style={{ borderColor: "var(--dt-border)" }}>
@@ -831,376 +922,35 @@ export function DemandSection({ data }: { data: CustomerSectionData }) {
               </tr>
             ))}
           </tbody>
+          {rows.length > 0 && data.total && (
+            <tfoot className="sticky bottom-0 bg-gray-50 font-semibold">
+              <tr className="border-t">
+                <td className="sticky left-0 bg-gray-50 px-2.5 py-1.5">Tổng</td>
+                {ms.map((m) => {
+                  const d = data.total!.demand[m] ?? 0;
+                  const a = data.total!.actual[m] ?? 0;
+                  const fmt = (v: number) =>
+                    formatNumber(v, "en-US", { max: 1 });
+                  return (
+                    <Fragment key={m}>
+                      <td className="px-2 py-1.5 text-right dt-mono border-l">
+                        {fmt(d)}
+                      </td>
+                      <td className="px-2 py-1.5 text-right dt-mono">
+                        {fmt(a)}
+                      </td>
+                      <td
+                        className={`px-2 py-1.5 text-right dt-mono ${a - d < 0 ? "text-red-700" : "text-green-700"}`}>
+                        {fmt(a - d)}
+                      </td>
+                    </Fragment>
+                  );
+                })}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
     </Panel>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Bảng chi tiết dòng hàng
-// ─────────────────────────────────────────────────────────────────────────────
-export function LineListingTable({
-  title,
-  data,
-  withPrice = true,
-}: {
-  title: string;
-  data?: LineListing;
-  withPrice?: boolean;
-}) {
-  if (!data) return null;
-  return (
-    <Panel
-      title={title}
-      subtitle={
-        data.truncated
-          ? `Hiện ${formatNumber(data.rows.length)} dòng mới nhất`
-          : `${formatNumber(data.rows.length)} dòng`
-      }>
-      <AnalyticsTable
-        columns={[
-          {
-            key: "date",
-            label: "Thời gian mua",
-            format: (v) => fmtDate(String(v)),
-          },
-          { key: "invoiceCode", label: "Mã hóa đơn" },
-          { key: "customerName", label: "Tên khách" },
-          { key: "customerCode", label: "Mã khách" },
-          { key: "productCode", label: "Mã hàng" },
-          { key: "productName", label: "Tên hàng" },
-          {
-            key: "quantity",
-            label: "Số lượng hàng",
-            align: "right",
-            format: (v) => full(Number(v)),
-          },
-          ...(withPrice
-            ? [
-                {
-                  key: "price",
-                  label: "Đơn giá",
-                  align: "right" as const,
-                  format: (v: unknown) => full(Number(v)),
-                },
-                {
-                  key: "discount",
-                  label: "Giảm giá",
-                  align: "right" as const,
-                  format: (v: unknown) => full(Number(v)),
-                },
-              ]
-            : []),
-          {
-            key: "amount",
-            label: "Tổng tiền hàng",
-            align: "right",
-            format: (v) => full(Number(v)),
-          },
-          ...(withPrice
-            ? [
-                {
-                  key: "discount100",
-                  label: "Giảm 100% hóa đơn",
-                  format: (v: unknown) => (v ? "True" : "False"),
-                },
-                { key: "parentName", label: "Tên khách cha" },
-              ]
-            : []),
-        ]}
-        rows={data.rows}
-        totals={{
-          ...data.rows[0],
-          date: "",
-          invoiceCode: "Tổng",
-          customerName: "",
-          customerCode: "",
-          productCode: "",
-          productName: "",
-          parentName: "",
-          quantity: data.rows.reduce((s, r) => s + r.quantity, 0),
-          amount: data.rows.reduce((s, r) => s + r.amount, 0),
-          price: 0,
-          discount: 0,
-          discount100: false,
-        }}
-        rowKey={(r, i) => `${r.invoiceCode}-${r.productCode}-${i}`}
-        maxHeight={460}
-      />
-    </Panel>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ĐLCL Lermao / Mứt Lermao
-// ─────────────────────────────────────────────────────────────────────────────
-export function LermaoSection({
-  data,
-  filters,
-}: {
-  data: CustomerSectionData;
-  filters: KdFilters;
-}) {
-  const [open, setOpen] = useState<Record<string, boolean>>({});
-  const mut = data.section === "mutLermao";
-  const scoped = { ...filters, scope: data.scope };
-  const d = data.dlcl;
-  return (
-    <div className="space-y-3">
-      {d && (
-        <Panel
-          title="Tình Hình Mua Hàng Của ĐLCL"
-          subtitle="Sản lượng hàng thương hiệu Lermao của từng khách ĐLCL (cột cấu hình được)">
-          <div
-            className="border rounded-lg overflow-auto max-h-[520px]"
-            style={{ borderColor: "var(--dt-border)" }}>
-            <table className="text-[12px] border-collapse min-w-full">
-              <thead
-                className="sticky top-0 z-10"
-                style={{ background: "#F3F8F9" }}>
-                <tr>
-                  <th
-                    className="sticky left-0 z-20 px-2.5 py-2 text-left border-b min-w-[240px]"
-                    style={{ background: "#F3F8F9" }}>
-                    Danh Mục / Tên Hàng
-                  </th>
-                  {d.columns.map((c) => (
-                    <th
-                      key={c}
-                      className="px-2 py-2 text-right border-b border-l whitespace-nowrap">
-                      {c === "__all__" ? "Tất Cả Khách" : c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {d.rows.map((r) => (
-                  <Fragment key={r.category}>
-                    <tr className="border-b font-medium">
-                      <td className="sticky left-0 bg-white px-2.5 py-1">
-                        <button
-                          type="button"
-                          className="inline-flex items-center gap-1"
-                          onClick={() =>
-                            setOpen((o) => ({
-                              ...o,
-                              [r.category]: !o[r.category],
-                            }))
-                          }>
-                          {open[r.category] ? (
-                            <ChevronDown className="w-3.5 h-3.5" />
-                          ) : (
-                            <ChevronRight className="w-3.5 h-3.5" />
-                          )}
-                          {r.category}
-                        </button>
-                      </td>
-                      {d.columns.map((c) => (
-                        <td
-                          key={c}
-                          className="px-2 py-1 text-right dt-mono border-l">
-                          {r.values[c] ? full(r.values[c]) : ""}
-                        </td>
-                      ))}
-                    </tr>
-                    {open[r.category] &&
-                      r.products.map((p) => (
-                        <tr key={p.name} className="border-b">
-                          <td
-                            className="sticky left-0 bg-white px-2.5 py-1 pl-8 max-w-[360px] truncate"
-                            title={p.name}>
-                            {p.name}
-                          </td>
-                          {d.columns.map((c) => (
-                            <td
-                              key={c}
-                              className="px-2 py-1 text-right dt-mono border-l">
-                              {p.values[c] ? full(p.values[c]) : ""}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                  </Fragment>
-                ))}
-              </tbody>
-              <tfoot
-                className="sticky bottom-0"
-                style={{ background: "#F3F8F9" }}>
-                <tr className="font-bold">
-                  <td
-                    className="sticky left-0 px-2.5 py-1.5"
-                    style={{ background: "#F3F8F9" }}>
-                    Tổng
-                  </td>
-                  {d.columns.map((c) => (
-                    <td
-                      key={c}
-                      className="px-2 py-1.5 text-right dt-mono border-l">
-                      {d.total[c] ? full(d.total[c]) : ""}
-                    </td>
-                  ))}
-                </tr>
-              </tfoot>
-            </table>
-          </div>
-        </Panel>
-      )}
-      <Panel
-        title="Tổng Hợp Theo Khách Hàng"
-        subtitle={`Khách ĐLCL ${mut ? "Mứt " : ""}Lermao › Sản phẩm`}>
-        <KdPivot
-          filters={scoped}
-          rows={["parent_name", "product_name"]}
-          rowLabel="Tên khách cha / Tên Hàng"
-          growth="mom"
-          detail
-          measures={[
-            { key: "amount", label: "Tổng Tiền Hàng" },
-            { key: "orders", label: "Số Đơn Hàng" },
-            { key: "quantity", label: "Số Lượng Hàng" },
-            { key: "growth", label: "Tăng Trưởng MoM (%)" },
-          ]}
-        />
-      </Panel>
-      <Panel title="Tổng Hợp Theo Hàng Hóa" subtitle="Sản phẩm › Khách cha">
-        <KdPivot
-          filters={scoped}
-          rows={["product_name", "parent_name"]}
-          rowLabel="Tên Hàng / Tên khách cha"
-          growth="mom"
-          detail
-          measures={[
-            { key: "amount", label: "Tổng tiền hàng" },
-            { key: "quantity", label: "Số lượng hàng" },
-            { key: "growth", label: "Tăng trưởng MoM (%)" },
-          ]}
-        />
-      </Panel>
-      {mut && (
-        <LineListingTable
-          title="Báo cáo chi tiết doanh số sản phẩm Mứt Lermao của các khách hàng chiến lược"
-          data={data.lines}
-        />
-      )}
-    </div>
-  );
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// ĐLCL Boduo / Phượng Hoàng
-// ─────────────────────────────────────────────────────────────────────────────
-export function BrandKeySection({
-  data,
-  filters,
-  axisSeg,
-}: {
-  data: CustomerSectionData;
-  filters: KdFilters;
-  axisSeg: React.ReactNode;
-}) {
-  const metric = (data.metric ?? "amount") as AnalyticsMetric;
-  const scoped = { ...filters, scope: data.scope };
-  if (data.section === "boduo")
-    return (
-      <div className="space-y-3">
-        <div className="grid gap-3 xl:grid-cols-[2fr_1fr]">
-          <Panel
-            title="Doanh số sản phẩm BODUO của các khách hàng KEY được chiết khấu"
-            subtitle="Theo tháng">
-            <CurPrevLineChart
-              rows={(data.byMonth ?? []).map((r) => ({
-                label: String(r.key),
-                current: r.value,
-              }))}
-              metric={metric}
-              curLabel="Giá trị"
-            />
-          </Panel>
-          <Panel title="Doanh số sản phẩm BODUO theo danh mục">
-            <DonutChart rows={kv(data.byCategory)} metric={metric} />
-          </Panel>
-        </div>
-        <div className="grid gap-3 xl:grid-cols-2">
-          <Panel title="Tình hình kinh doanh sản phẩm BODUO của các khách hàng KEY được chiết khấu">
-            <KdPivot
-              filters={scoped}
-              rows={["customer_name"]}
-              rowLabel="Tên khách"
-              growth="mom"
-              measures={[
-                { key: "metric", label: "Giá trị" },
-                { key: "growth", label: "Tăng trưởng (%)" },
-              ]}
-            />
-          </Panel>
-          <Panel title="Danh Mục Hàng Boduo">
-            <KdPivot
-              filters={scoped}
-              rows={["category"]}
-              rowLabel="Danh Mục Hàng"
-              growth="mom"
-              measures={[
-                { key: "metric", label: "Giá trị" },
-                { key: "growth", label: "Tăng Trưởng (%)" },
-              ]}
-            />
-          </Panel>
-        </div>
-        <LineListingTable
-          title="Báo cáo chi tiết doanh số sản phẩm BODUO của các khách hàng KEY được chiết khấu"
-          data={data.lines}
-          withPrice={false}
-        />
-      </div>
-    );
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-3 xl:grid-cols-2">
-        <Panel title="Top 5 sản phẩm bán chạy của KH Ưu tiên Phượng Hoàng">
-          <HBarChart rows={kv(data.topProducts)} metric={metric} color={C.ok} />
-        </Panel>
-        <Panel
-          title="Xu hướng doanh số KH Ưu tiên Phượng Hoàng"
-          right={axisSeg}>
-          <CurPrevLineChart
-            rows={(data.trend ?? []).map((t) => ({
-              label: t.label,
-              current: t.value ?? 0,
-            }))}
-            metric={metric}
-            curLabel="Giá trị"
-          />
-        </Panel>
-      </div>
-      <div className="grid gap-3 xl:grid-cols-[1fr_2fr]">
-        <Panel title="Các sản phẩm đã bán được cho KH Ưu tiên">
-          <KdPivot
-            filters={scoped}
-            rows={["product_name", "parent_name"]}
-            rowLabel="Tên hàng / Tên Khách Cha"
-            cols="none"
-            detail
-            measures={[{ key: "quantity", label: "Số lượng hàng" }]}
-          />
-        </Panel>
-        <Panel title="Tình hình kinh doanh của KH Ưu tiên Phượng Hoàng">
-          <KdPivot
-            filters={scoped}
-            rows={["parent_name", "product_name"]}
-            rowLabel="Tên Khách Cha / Tên Hàng Hóa"
-            growth="mom"
-            measures={[
-              { key: "metric", label: "Giá trị" },
-              { key: "growth", label: "Tăng trưởng (%)" },
-            ]}
-          />
-        </Panel>
-      </div>
-      <LineListingTable
-        title="Báo cáo chi tiết doanh số sản phẩm KH Ưu tiên Phượng Hoàng"
-        data={data.lines}
-      />
-    </div>
   );
 }
