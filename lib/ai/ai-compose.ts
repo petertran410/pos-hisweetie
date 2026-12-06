@@ -145,6 +145,22 @@ export function takePosOrderDraft(): PosOrderDraft | null {
   }
 }
 
+/**
+ * Đơn nháp từ app Olaz (Mac) gửi qua phần # của link `/ban-hang?aiOrderDraft=1#aiOrderDraft=<base64url JSON>`
+ * (phần # không gửi lên server). Đọc xong thì trang tự bỏ link này.
+ */
+export function takeHashOrderDraft(): PosOrderDraft | null {
+  const match = window.location.hash.match(/aiOrderDraft=([A-Za-z0-9_-]+)/);
+  if (!match) return null;
+  try {
+    const binary = atob(match[1].replace(/-/g, "+").replace(/_/g, "/"));
+    const draft = JSON.parse(new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
+    return Array.isArray(draft?.items) ? (draft as PosOrderDraft) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Gợi ý bán thêm (`GET /ai/compose/upsell/:customerId`, thống kê hoá đơn, không gọi AI). */
 export type UpsellResult = {
   /** Khách nhận hàng qua nhà xe → đã bỏ hàng lạnh. */
