@@ -2,7 +2,7 @@ import { apiClient } from "@/lib/config/api";
 import { formatCurrency } from "@/lib/utils";
 
 /** AI soạn nháp trong ô chat Smax (`/ai/compose`, quyền smax_chat:send). Chỉ soạn, không gửi. */
-export type ComposeMode = "reply" | "order" | "reminder" | "complaint" | "rewrite" | "quick" | "summary" | "classify" | "lead" | "image";
+export type ComposeMode = "reply" | "order" | "reminder" | "reorder" | "complaint" | "rewrite" | "quick" | "summary" | "classify" | "lead" | "image";
 export type RewriteStyle = "polite" | "short" | "honorific" | "spelling" | "dieptra" | "lermao";
 
 export const REWRITE_LABEL: Record<RewriteStyle, string> = {
@@ -18,6 +18,7 @@ export const MODE_LABEL: Record<ComposeMode, string> = {
   reply: "Gợi ý trả lời",
   order: "Xác nhận đơn hàng",
   reminder: "Nhắc thanh toán",
+  reorder: "Nhắc đặt lại",
   complaint: "Trả lời khiếu nại",
   rewrite: "Viết lại",
   quick: "Tin nhắn nhanh phù hợp",
@@ -39,6 +40,8 @@ export type ComposeRequest = {
   tids?: string[];
   messageId?: string;
   imageUrl?: string;
+  /** Nhắc đặt lại: chỉ các món Sale chọn (Báo cáo → Nhắc khách đặt hàng). */
+  productIds?: number[];
 };
 
 /** Tóm tắt tin chưa đọc: messageId để cuộn tới tin trong khung chat. */

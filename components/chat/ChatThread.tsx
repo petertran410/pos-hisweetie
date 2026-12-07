@@ -504,6 +504,7 @@ export function ChatThread({
         // Đã tắt Meta AI: tin này lấy lại quyền trả lời (thẻ HUMAN_AGENT)
         humanAgent: takeOver || undefined,
         confirmed: confirmBeforeSend || undefined,
+        purpose: draft.purpose,
       });
       queryClient.invalidateQueries({ queryKey: messagesKey });
       if (takeOver) {

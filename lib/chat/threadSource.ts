@@ -75,7 +75,11 @@ export function looseSource(t: LooseThread): ThreadSource {
     platform: t.platform ?? "zaloweb",
     name: t.name,
     fetchPage: (before) => smaxChatApi.getThreadMessages(t.pagePid, t.tid, before),
-    send: (body) => smaxChatApi.sendToThread({ ...body, pagePid: t.pagePid, tid: t.tid, isGroup: t.isGroup }),
+    // Hội thoại chưa gắn khách: không có "đã nhắc đặt lại" (backend từ chối trường purpose)
+    send: ({ purpose, ...body }) => {
+      void purpose;
+      return smaxChatApi.sendToThread({ ...body, pagePid: t.pagePid, tid: t.tid, isGroup: t.isGroup });
+    },
     fetchProfile: () => smaxChatApi.getThreadProfile(t.pagePid, t.tid, t.isGroup),
     react: (pid, reaction, confirmed) => smaxChatApi.react({ pagePid: t.pagePid, tid: t.tid, pid, reaction, confirmed }),
     messageAction: (pid, action, confirmed) =>
