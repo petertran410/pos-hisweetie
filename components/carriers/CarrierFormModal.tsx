@@ -133,7 +133,8 @@ export function CarrierFormModal({
   );
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
+    // Không đóng khi bấm ra ngoài (tránh mất dữ liệu đang nhập) — đóng bằng nút X / Huỷ / Esc
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
       <div
         role="dialog"
         aria-modal="true"
