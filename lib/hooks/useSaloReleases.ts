@@ -1,6 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { saloReleasesApi } from "@/lib/api/salo-releases";
+import {
+  readSaloRelease,
+  saloReleasesApi,
+  type SaloUploadProgress,
+} from "@/lib/api/salo-releases";
 
 const SALO_RELEASES_KEY = ["saloReleases"];
 
@@ -29,11 +33,53 @@ export function useDownloadSaloFile() {
   });
 }
 
+/** Cách chọn 3 file: release.json + Salo-….zip + Salo-….dmg. */
+export function pickSaloFiles(files: File[]) {
+  const ext = (f: File) => f.name.toLowerCase().split(".").pop();
+  return {
+    json: files.find((f) => ext(f) === "json"),
+    zip: files.find((f) => ext(f) === "zip"),
+    dmg: files.find((f) => ext(f) === "dmg"),
+  };
+}
+
+/**
+ * Phát hành: kiểm tra release.json với 2 file app, gửi zip rồi dmg theo từng đoạn 4 MB (báo tiến độ qua `onProgress`),
+ * rồi bảo server hoàn tất.
+ */
 export function usePublishSaloRelease() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ files, notes }: { files: File[]; notes: string }) =>
-      saloReleasesApi.publish(files, notes),
+    mutationFn: async ({
+      files,
+      notes,
+      latestBuild,
+      onProgress,
+    }: {
+      files: File[];
+      notes: string;
+      latestBuild?: number;
+      onProgress: (progress: SaloUploadProgress) => void;
+    }) => {
+      const { json, zip, dmg } = pickSaloFiles(files);
+      if (!json || !zip || !dmg) {
+        throw new Error(
+          "Cần đủ 3 file: release.json, Salo-….zip và Salo-….dmg",
+        );
+      }
+      const { text } = await readSaloRelease(json, zip, dmg, latestBuild);
+      const total = zip.size + dmg.size;
+      let sent = 0;
+      for (const file of [zip, dmg]) {
+        onProgress({ sent, total, file: file.name });
+        await saloReleasesApi.uploadFile(file, (bytes) => {
+          sent += bytes;
+          onProgress({ sent, total, file: file.name });
+        });
+      }
+      onProgress({ sent: total, total, file: null });
+      return saloReleasesApi.commit(text, notes);
+    },
     onSuccess: (release) => {
       queryClient.invalidateQueries({ queryKey: SALO_RELEASES_KEY });
       toast.success(
