@@ -3,7 +3,10 @@
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
 import { AnalyticsReportShell } from "@/components/reports/analytics/AnalyticsReportShell";
-import { KdFilterBar } from "@/components/reports/analytics/kinh-doanh/KdFilterBar";
+import {
+  KdFilterBar,
+  type KdFilterKey,
+} from "@/components/reports/analytics/kinh-doanh/KdFilterBar";
 import {
   ErrorBox,
   Skeleton,
@@ -18,6 +21,16 @@ import { useReportAccess } from "@/lib/permissions/reportPermissions";
 
 /** Thẻ lợi nhuận lấy từ API Quản Trị → cần quyền xem báo cáo đó. */
 const PROFIT_PERM = "reports:analytics_management";
+
+// Như Kinh Doanh › Tổng Quan: "Phạm vi loại hàng" + lọc sản phẩm chọn nhiều (luôn bỏ nội bộ).
+const FILTERS: KdFilterKey[] = [
+  "months",
+  "metric",
+  "productTypes",
+  "categories",
+  "brands",
+  "products",
+];
 
 // Phân tích › Kinh Doanh › Sản Phẩm (thay trang Power BI cùng tên).
 export default function Page() {
@@ -44,26 +57,7 @@ export default function Page() {
           />
         ) : null
       }>
-      <KdFilterBar
-        filters={filters}
-        onChange={setFilters}
-        show={[
-          "months",
-          "metric",
-          "scope",
-          "saleTeam",
-          "channel",
-          "customerType",
-          "customerGroup",
-          "parent",
-          "region",
-          "productGroup",
-          "productType",
-          "brand",
-          "category",
-          "product",
-        ]}
-      />
+      <KdFilterBar filters={filters} onChange={setFilters} show={FILTERS} />
       {error ? (
         <ErrorBox error={error} />
       ) : isLoading || !data ? (

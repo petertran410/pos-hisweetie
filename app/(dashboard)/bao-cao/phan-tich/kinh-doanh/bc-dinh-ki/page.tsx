@@ -4,7 +4,10 @@ import { Suspense, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { AnalyticsReportShell } from "@/components/reports/analytics/AnalyticsReportShell";
-import { KdFilterBar } from "@/components/reports/analytics/kinh-doanh/KdFilterBar";
+import {
+  KdFilterBar,
+  type KdFilterKey,
+} from "@/components/reports/analytics/kinh-doanh/KdFilterBar";
 import {
   AnchorNav,
   ErrorBox,
@@ -38,6 +41,14 @@ const VIEWS: { key: View; label: string }[] = [
   { key: "detail", label: "Chi Tiết" },
 ];
 const isView = (v: string | null): v is View => VIEWS.some((o) => o.key === v);
+
+// Như Kinh Doanh › Tổng Quan: "Phạm vi loại hàng" + lọc sản phẩm chọn nhiều (luôn bỏ nội bộ).
+const PRODUCT_FILTERS: KdFilterKey[] = [
+  "productTypes",
+  "categories",
+  "brands",
+  "products",
+];
 
 // Phân tích › Kinh Doanh › BC Định Kì (thay trang Power BI cùng tên; các nút
 // Tuần Này / Tuần Trước / Tháng / Vùng / Chi Tiết thay bookmark). Đã gộp báo cáo
@@ -116,9 +127,7 @@ function PeriodicPage() {
         filters={filters}
         onChange={setFilters}
         show={
-          view === "detail"
-            ? ["months", "saleTeam", "productGroup", "specialGroup", "parent"]
-            : ["saleTeam", "productGroup", "specialGroup", "parent"]
+          view === "detail" ? ["months", ...PRODUCT_FILTERS] : PRODUCT_FILTERS
         }
         note={
           view === "detail"

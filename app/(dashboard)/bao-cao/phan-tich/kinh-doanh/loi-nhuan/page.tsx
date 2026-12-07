@@ -45,20 +45,13 @@ const BOOKMARKS: { key: string; label: string; view: QtProfitView }[] = [
   },
 ];
 
+// Như Kinh Doanh › Tổng Quan: "Phạm vi loại hàng" + lọc sản phẩm chọn nhiều (luôn bỏ nội bộ).
 const FILTERS: KdFilterKey[] = [
   "months",
-  "scope",
-  "saleTeam",
-  "channel",
-  "customerType",
-  "customerGroup",
-  "parent",
-  "region",
-  "productGroup",
-  "productType",
-  "brand",
-  "category",
-  "product",
+  "productTypes",
+  "categories",
+  "brands",
+  "products",
 ];
 
 // Phân tích › Kinh Doanh › Lợi Nhuận (chuyển từ Quản Trị › Lợi Nhuận; cùng sổ bán hàng với
@@ -126,11 +119,14 @@ export default function Page() {
               <CustomerDetailTable data={data} />
             )}
             <QtNote>
-              Lợi nhuận gộp = Doanh số − giá vốn lúc bán (thẻ kho của hoá đơn;
-              hoá đơn chưa có thẻ kho dùng giá vốn hiện tại của mã hàng). Giảm
-              giá gồm giảm giá dòng hàng và giảm giá hoá đơn. Hàng trả tính
-              phiếu đã nhận hàng, vào tháng nhận hàng trả, gắn nhân viên / khách
-              của hoá đơn gốc. Nhân viên ngoài team sale nằm ở nhóm “6.Khác”.
+              Lợi nhuận gộp = Doanh số − giảm giá hoá đơn − hàng trả − (giá vốn
+              lúc bán − giá vốn hàng trả), ở mọi nút. Giá vốn lúc bán lấy từ thẻ
+              kho của hoá đơn; hoá đơn chưa có thẻ kho dùng giá vốn gần nhất /
+              hiện tại của mã hàng. Giảm giá gồm giảm giá dòng hàng và giảm giá
+              hoá đơn. Hàng trả tính phiếu đã nhận hàng, vào tháng nhận hàng
+              trả, trừ vào đúng mặt hàng và nhân viên / khách của hoá đơn gốc. %
+              đóng góp lợi nhuận tính trên lợi nhuận mọi mặt hàng trong phạm vi
+              loại hàng. Nhân viên ngoài team sale nằm ở nhóm “6.Khác”.
             </QtNote>
             <QtUpdatedAt at={data?.updatedAt} />
           </QtBody>

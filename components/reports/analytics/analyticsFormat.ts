@@ -94,3 +94,5 @@ export const TOOLTIP_STYLE = {
 };
 
 export const BLANK_LABEL = "(Trống)";
+/** Tooltip "so với cùng kì" khi năm trước chưa có dữ liệu (trước hoá đơn đầu tiên). */
+export const NO_PREV_LABEL = "Chưa có dữ liệu";

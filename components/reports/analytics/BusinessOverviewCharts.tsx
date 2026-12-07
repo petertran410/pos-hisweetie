@@ -27,6 +27,7 @@ import {
 } from "./shared/AnalyticsCharts";
 import {
   BLANK_LABEL,
+  NO_PREV_LABEL,
   TOOLTIP_STYLE,
   metricAxis,
   metricLabel,
@@ -79,10 +80,11 @@ export function BusinessOverviewCharts({
     </div>
   );
 
+  // prev = null khi năm trước chưa có dữ liệu → đường năm trước ngắt tại điểm đó.
   const trend = charts.byPeriod.map((p) => ({
     name: p.label,
     cur: metricValue(p.current, metric),
-    prev: metricValue(p.previous, metric),
+    prev: p.previous ? metricValue(p.previous, metric) : null,
   }));
   const byPeriod = charts.byPeriod.map((p) => ({
     name: p.label,
@@ -127,8 +129,11 @@ export function BusinessOverviewCharts({
                   />
                   <Tooltip
                     {...TOOLTIP_STYLE}
+                    filterNull={false}
                     formatter={(v, n) => [
-                      metricLabel(Number(v), metric),
+                      v == null
+                        ? NO_PREV_LABEL
+                        : metricLabel(Number(v), metric),
                       n === "cur" ? `Năm ${year}` : `Năm ${year - 1}`,
                     ]}
                   />

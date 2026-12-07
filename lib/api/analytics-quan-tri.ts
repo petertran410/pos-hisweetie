@@ -35,6 +35,10 @@ export interface QtFilters {
   productTypes?: string[];
   excludeInternal?: boolean;
   channel?: SaleChannel;
+  /** Lọc sản phẩm chọn nhiều: thương hiệu / danh mục / mã hàng. */
+  brands?: string[];
+  categories?: string[];
+  productCodes?: string[];
 }
 
 /** Bộ lọc của trang Kinh Doanh → bộ lọc API lợi nhuận (cùng sổ bán hàng). */
@@ -58,6 +62,9 @@ export function qtFiltersFromKd(f: KdFilters, metric?: QtMetric): QtFilters {
     productTypes: f.productTypes,
     excludeInternal: f.excludeInternal,
     channel: f.channel,
+    brands: f.brands,
+    categories: f.categories,
+    productCodes: f.productCodes,
   };
 }
 
@@ -117,7 +124,8 @@ export interface QtOverview {
       key: string;
       label: string;
       current: QtRow;
-      previous: QtRow;
+      /** null = năm trước chưa có dữ liệu (trước hoá đơn đầu tiên). */
+      previous: QtRow | null;
     }[];
     byVipWholesale: QtRow[];
     byCustomerType: QtRow[];

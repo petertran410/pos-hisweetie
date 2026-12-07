@@ -39,7 +39,7 @@ export function BienThuongMaiPage() {
         options={options}
         withRep
         hideMetric
-        hide={["customerType", "productType"]}
+        hide={["productTypes"]}
         status={<DlclPeriodBadge period={data?.period} fetching={isFetching} />}
       />
       <DlclBody

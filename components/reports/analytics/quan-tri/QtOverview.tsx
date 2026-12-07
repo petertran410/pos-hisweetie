@@ -237,7 +237,8 @@ export function QtOverviewCharts({
             rows={charts.byPeriod.map((p) => ({
               name: p.label,
               cur: qtValue(p.current, metric),
-              prev: qtValue(p.previous, metric),
+              prev: p.previous ? qtValue(p.previous, metric) : null,
+              prevNoData: !p.previous,
             }))}
             fmt={fmt}
             axisFmt={axisFmt}

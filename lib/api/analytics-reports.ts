@@ -39,6 +39,10 @@ export interface AnalyticsBusinessFilters {
   /** false = gồm cả khách / nhân viên nội bộ (mặc định bỏ). */
   excludeInternal?: boolean;
   channel?: SaleChannel;
+  /** Lọc sản phẩm chọn nhiều: thương hiệu / danh mục / mã hàng. */
+  brands?: string[];
+  categories?: string[];
+  productCodes?: string[];
 }
 
 /** Chỉ giữ các bộ lọc API Tổng Quan nhận (backend chặn tham số lạ). */
@@ -56,6 +60,9 @@ export function businessParams(f: AnalyticsBusinessFilters) {
     productTypes: f.productTypes,
     excludeInternal: f.excludeInternal,
     channel: f.channel,
+    brands: f.brands,
+    categories: f.categories,
+    productCodes: f.productCodes,
   } satisfies AnalyticsBusinessFilters;
 }
 
@@ -101,7 +108,8 @@ export interface BusinessOverview {
       key: string;
       label: string;
       current: MetricRow;
-      previous: MetricRow;
+      /** null = năm trước chưa có dữ liệu (trước hoá đơn đầu tiên), khác 0 = không bán được. */
+      previous: MetricRow | null;
     }[];
     byVipCustomer: MetricRow[];
     byCustomerType: MetricRow[];

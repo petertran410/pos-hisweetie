@@ -20,10 +20,6 @@ export interface KdFilters extends AnalyticsBusinessFilters {
   brand?: string;
   category?: string;
   productCode?: string;
-  /** Chọn nhiều (Kinh Doanh › Khách Hàng): thương hiệu / danh mục / mã hàng. */
-  brands?: string[];
-  categories?: string[];
-  productCodes?: string[];
   /** Người đại diện (đại lý ĐLCL Lermao); KD_NO_REP = khách chưa có người đại diện. */
   representatives?: string[];
   specialGroup?: string;
