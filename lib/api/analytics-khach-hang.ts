@@ -8,19 +8,16 @@ import type {
 // Báo cáo Phân tích › Khách Hàng (thay report Power BI "Báo Cáo Khách Hàng").
 // Backend: /reports/analytics/khach-hang/*
 
-/** Bộ lọc chung (slicer Power BI), mỗi bộ lọc chọn 1 giá trị. */
+/** Bộ lọc chung (giống các tab Kinh Doanh): phạm vi loại hàng + lọc sản phẩm, đều chọn nhiều. */
 export interface KhFilters {
   year: number;
   months?: number[];
-  customerType?: string;
-  customerGroupId?: number;
-  customerName?: string;
-  region?: string;
-  productGroup?: string;
-  productType?: string;
-  brand?: string;
-  productPhase?: string;
-  productCode?: string;
+  /** Phạm vi loại hàng của sổ bán hàng; bỏ trống = mọi loại hàng. */
+  productTypes?: string[];
+  brands?: string[];
+  categories?: string[];
+  /** Mã hàng. */
+  productCodes?: string[];
 }
 
 export interface KhPeriod {

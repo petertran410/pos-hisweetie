@@ -82,11 +82,15 @@ export function useDebtTrackingSearch(search?: string) {
 }
 
 /** Số liệu tổng hợp — dùng chung filter với danh sách để không lệch nhau. */
-export function useDebtTrackingSummary(params?: DebtTrackingParams) {
+export function useDebtTrackingSummary(
+  params?: DebtTrackingParams,
+  enabled = true,
+) {
   return useQuery({
     queryKey: [KEY, "summary", params],
     queryFn: () => debtTrackingApi.getSummary(params),
     placeholderData: (prev) => prev,
+    enabled,
   });
 }
 

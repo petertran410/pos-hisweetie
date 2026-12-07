@@ -7,14 +7,21 @@ import {
   ChevronRight,
   Database,
 } from "lucide-react";
-import { C, addDaysIso, monthEndIso, sundayIso } from "./kdFormat";
+import { C, periodEndIso, type AnchorUnit } from "./kdFormat";
 import { formatDate } from "@/lib/utils";
 
 // Các khối giao diện nhỏ dùng chung cho các trang Kinh Doanh.
 
+const ANCHOR_NAMES: Record<AnchorUnit, string> = {
+  week: "Tuần",
+  month: "Tháng",
+  quarter: "Quý",
+  year: "Năm",
+};
+
 /**
- * Chọn ngày mốc (thay "hôm nay") — lùi / tiến 1 tuần (tới Chủ nhật) hoặc 1 tháng (tới
- * ngày cuối tháng); "Về hiện tại" = bỏ mốc. value = mốc đang chọn (undefined = hôm nay),
+ * Chọn ngày mốc (thay "hôm nay") — lùi / tiến 1 kỳ (tuần tới Chủ nhật, tháng / quý / năm
+ * tới ngày cuối kỳ); "Về hiện tại" = bỏ mốc. value = mốc đang chọn (undefined = hôm nay),
  * resolved = ngày mốc báo cáo đang dùng.
  */
 export function AnchorNav({
@@ -25,7 +32,7 @@ export function AnchorNav({
   onChange,
   label,
 }: {
-  unit: "week" | "month";
+  unit: AnchorUnit;
   value?: string;
   resolved?: string;
   today: string;
@@ -34,10 +41,7 @@ export function AnchorNav({
 }) {
   const shift = (n: number) => {
     if (!resolved) return;
-    const next =
-      unit === "week"
-        ? addDaysIso(sundayIso(resolved), 7 * n)
-        : monthEndIso(resolved, n);
+    const next = periodEndIso(resolved, unit, n);
     onChange(next >= today ? undefined : next);
   };
   const atToday = !value;
@@ -51,7 +55,7 @@ export function AnchorNav({
         style={{ borderColor: "var(--dt-border)" }}
         onClick={() => shift(-1)}
         disabled={!resolved}
-        aria-label={unit === "week" ? "Tuần trước" : "Tháng trước"}>
+        aria-label={`${ANCHOR_NAMES[unit]} trước`}>
         <ChevronLeft className="w-4 h-4" />
       </button>
       <span className="font-semibold min-w-[150px] text-center">{label}</span>
@@ -61,7 +65,7 @@ export function AnchorNav({
         style={{ borderColor: "var(--dt-border)" }}
         onClick={() => shift(1)}
         disabled={atToday}
-        aria-label={unit === "week" ? "Tuần sau" : "Tháng sau"}>
+        aria-label={`${ANCHOR_NAMES[unit]} sau`}>
         <ChevronRight className="w-4 h-4" />
       </button>
       {!atToday && (

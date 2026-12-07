@@ -580,18 +580,10 @@ export function infoSheet(o: {
     ["Chương trình: thương hiệu", p.brand],
     ["Chương trình: danh mục", p.categories.join(", ")],
     ["Cột ĐLCL", f.distributorIds?.length ? o.columnNames?.join(", ") : null],
-    ["Nhóm khách", f.customerType],
-    [
-      "Nhóm đặc biệt",
-      o.options?.customerGroups.find((g) => g.id === f.customerGroupId)?.name,
-    ],
-    ["Tên khách cha", f.parentName],
-    ["Vùng miền", f.region],
-    ["Nhóm hàng", f.productGroup],
-    ["Ngành hàng", f.productType],
-    ["Thương hiệu", f.brand],
-    ["Giai đoạn SP", f.productPhase],
-    ["Tên sản phẩm", f.productName],
+    ["Phạm vi loại hàng", f.productTypes?.join(", ")],
+    ["Thương hiệu", f.brands?.join(", ")],
+    ["Danh mục hàng", f.categories?.join(", ")],
+    ["Sản phẩm (mã hàng)", f.productCodes?.join(", ")],
     ["Dữ liệu cập nhật lúc", formatDate(o.updatedAt)],
   ];
   return listSheet(

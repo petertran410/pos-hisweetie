@@ -11,6 +11,7 @@ import type {
   KhFilterOptions,
   KhFilters,
 } from "@/lib/api/analytics-khach-hang";
+import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { METRIC_OPTIONS } from "../analyticsFormat";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 
@@ -28,14 +29,14 @@ interface Props {
   onMetricChange?: (m: AnalyticsMetric) => void;
   /** Trang cần đúng 1 tháng (SELECTEDVALUE(dim_date[MonthStartDate])). */
   singleMonth?: boolean;
-  /** Ẩn các slicer khách / hàng (trang Demand). */
-  hideCustomer?: boolean;
-  hideProduct?: boolean;
   /** Điều khiển riêng của trang (vd "Chọn Tuần"), đặt ở hàng đầu. */
   extra?: ReactNode;
 }
 
-/** Thanh lọc của báo cáo Khách Hàng (thay các slicer Power BI ở cột trái). */
+/**
+ * Thanh lọc các tab VIP / Key PerSale / Khách Mới / Repeat: cùng bộ lọc với các tab Kinh Doanh
+ * (KdFilterBar — Phạm vi loại hàng, Thương hiệu, Danh mục hàng, Tên sản phẩm; chọn nhiều, cùng danh sách chọn).
+ */
 export function KhFilterBar({
   filters,
   onChange,
@@ -43,26 +44,22 @@ export function KhFilterBar({
   metric,
   onMetricChange,
   singleMonth = false,
-  hideCustomer = false,
-  hideProduct = false,
   extra,
 }: Props) {
+  const { data: kd } = useKdOptions();
   const set = (patch: Partial<KhFilters>) => onChange({ ...filters, ...patch });
   const str = (v?: string | number) =>
     v === undefined || v === null ? "" : String(v);
   const strOpts = (list: string[] = []) =>
     list.map((v) => ({ value: v, label: v }));
+  /** Mảng rỗng → bỏ tham số. */
+  const list = (vals: string[]) => (vals.length ? vals : undefined);
 
   const hasExtra =
-    !!filters.customerType ||
-    !!filters.customerGroupId ||
-    !!filters.customerName ||
-    !!filters.region ||
-    !!filters.productGroup ||
-    !!filters.productType ||
-    !!filters.brand ||
-    !!filters.productPhase ||
-    !!filters.productCode ||
+    !!filters.productTypes?.length ||
+    !!filters.brands?.length ||
+    !!filters.categories?.length ||
+    !!filters.productCodes?.length ||
     (!singleMonth && !!filters.months?.length);
 
   const yearOptions = (options?.years ?? [filters.year])
@@ -133,80 +130,44 @@ export function KhFilterBar({
         )}
       </div>
 
-      {(!hideCustomer || !hideProduct) && (
-        <div className="grid gap-2.5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-          {!hideCustomer && (
-            <>
-              <FilterSearchableSelect
-                options={strOpts(options?.customerTypes)}
-                value={str(filters.customerType)}
-                onChange={(v) => set({ customerType: v || undefined })}
-                placeholder="Nhóm khách: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={(options?.customerGroups ?? []).map((g) => ({
-                  value: String(g.id),
-                  label: g.name,
-                }))}
-                value={str(filters.customerGroupId)}
-                onChange={(v) =>
-                  set({ customerGroupId: v ? Number(v) : undefined })
-                }
-                placeholder="Nhóm đặc biệt: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={strOpts(options?.customerNames)}
-                value={str(filters.customerName)}
-                onChange={(v) => set({ customerName: v || undefined })}
-                placeholder="Tên khách: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={strOpts(options?.regions)}
-                value={str(filters.region)}
-                onChange={(v) => set({ region: v || undefined })}
-                placeholder="Vùng miền: Tất cả"
-              />
-            </>
-          )}
-          {!hideProduct && (
-            <>
-              <FilterSearchableSelect
-                options={strOpts(options?.productGroups)}
-                value={str(filters.productGroup)}
-                onChange={(v) => set({ productGroup: v || undefined })}
-                placeholder="Nhóm hàng 2026: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={strOpts(options?.productTypes)}
-                value={str(filters.productType)}
-                onChange={(v) => set({ productType: v || undefined })}
-                placeholder="Ngành hàng: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={strOpts(options?.brands)}
-                value={str(filters.brand)}
-                onChange={(v) => set({ brand: v || undefined })}
-                placeholder="Thương hiệu: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={strOpts(options?.productPhases)}
-                value={str(filters.productPhase)}
-                onChange={(v) => set({ productPhase: v || undefined })}
-                placeholder="Giai đoạn SP mới: Tất cả"
-              />
-              <FilterSearchableSelect
-                options={(options?.products ?? []).map((p) => ({
-                  value: p.code,
-                  label: p.name,
-                }))}
-                value={str(filters.productCode)}
-                onChange={(v) => set({ productCode: v || undefined })}
-                placeholder="Sản phẩm: Tất cả"
-              />
-            </>
-          )}
+      <div className="grid gap-2.5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        <FilterMultiSelect
+          options={strOpts(kd?.productTypes)}
+          values={filters.productTypes ?? []}
+          onChange={(vals) => set({ productTypes: list(vals) })}
+          placeholder="Phạm vi loại hàng: Tất cả"
+          multiLabel={(n) => `${n} loại hàng`}
+        />
+        <FilterMultiSelect
+          options={strOpts(kd?.brands)}
+          values={filters.brands ?? []}
+          onChange={(vals) => set({ brands: list(vals) })}
+          placeholder="Thương hiệu: Tất cả"
+          multiLabel={(n) => `${n} thương hiệu`}
+        />
+        <FilterMultiSelect
+          options={strOpts(kd?.categories)}
+          values={filters.categories ?? []}
+          onChange={(vals) => set({ categories: list(vals) })}
+          placeholder="Danh mục hàng: Tất cả"
+          multiLabel={(n) => `${n} danh mục`}
+        />
+        {/* Ô dài như KdFilterBar: trọn hàng ở màn hình vừa, 2 cột khi đủ rộng. */}
+        <div className="col-span-2 md:col-span-3 xl:col-span-2">
+          <FilterMultiSelect
+            options={(kd?.products ?? []).map((p) => ({
+              value: p.code,
+              label: p.name,
+              hint: p.code,
+            }))}
+            values={filters.productCodes ?? []}
+            onChange={(vals) => set({ productCodes: list(vals) })}
+            placeholder="Tên sản phẩm: Tất cả"
+            searchPlaceholder="Tìm tên sản phẩm..."
+            multiLabel={(n) => `${n} sản phẩm`}
+          />
         </div>
-      )}
+      </div>
     </div>
   );
 }

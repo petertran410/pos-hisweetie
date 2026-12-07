@@ -18,6 +18,7 @@ import {
   FileSpreadsheet,
   Bell,
   Sparkles,
+  Laptop,
 } from "lucide-react";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import "@/app/dashboard.css";
@@ -119,6 +120,12 @@ export default function SettingsLayout({
       label: "Đồng bộ dữ liệu",
       icon: RefreshCw,
       permission: { resource: "settings", action: "update" },
+    },
+    {
+      href: "/cai-dat/ung-dung-salo",
+      label: "Ứng dụng Salo",
+      icon: Laptop,
+      permission: { resource: "salo", action: "update" },
     },
     {
       href: "/cai-dat/thiet-bi",

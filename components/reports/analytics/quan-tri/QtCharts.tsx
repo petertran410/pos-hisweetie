@@ -23,7 +23,7 @@ import {
   ZAxis,
 } from "recharts";
 import { CATEGORY_PALETTE, DT_COLORS } from "@/lib/dashboard/format";
-import { TOOLTIP_STYLE } from "../analyticsFormat";
+import { NO_PREV_LABEL, TOOLTIP_STYLE } from "../analyticsFormat";
 import { BarText, Empty, axisTick } from "../shared/AnalyticsCharts";
 import { formatNumber } from "@/lib/utils";
 
@@ -253,7 +253,13 @@ export function QtLine({
   prevName,
   height = 280,
 }: {
-  rows: { name: string; cur: number | null; prev?: number | null }[];
+  /** prevNoData: năm trước chưa có dữ liệu → đường năm trước ngắt, tooltip ghi rõ. */
+  rows: {
+    name: string;
+    cur: number | null;
+    prev?: number | null;
+    prevNoData?: boolean;
+  }[];
   fmt: Fmt;
   axisFmt: Fmt;
   curName: string;
@@ -288,8 +294,14 @@ export function QtLine({
           />
           <Tooltip
             {...TOOLTIP_STYLE}
-            formatter={(v, n) => [
-              fmt(Number(v)),
+            // Giữ dòng giá trị null để ghi "Chưa có dữ liệu" (mặc định Recharts bỏ đi).
+            filterNull={!hasPrev}
+            formatter={(v, n, item) => [
+              v != null
+                ? fmt(Number(v))
+                : n === "prev" && item?.payload?.prevNoData
+                  ? NO_PREV_LABEL
+                  : "—",
               n === "cur" ? curName : (prevName ?? ""),
             ]}
           />
@@ -315,7 +327,6 @@ export function QtLine({
               strokeWidth={2}
               strokeDasharray="5 4"
               dot={{ r: 2.5 }}
-              connectNulls
             />
           )}
         </LineChart>

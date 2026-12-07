@@ -92,6 +92,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   product_quality: "Chất lượng hàng hóa",
   new_product_price: "Bảng giá sản phẩm mới",
   price_change: "Thay đổi giá sản phẩm",
+  salo: "Ứng dụng Salo (Mac)",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -244,6 +245,8 @@ const RESOURCE_ACTION_LABELS: Record<string, string> = {
   "price_change:view": "Xem (kể cả giá vốn) & xử lý bước được giao",
   "price_change:create": "Tạo phiếu thay đổi giá",
   "price_change:config": "Cấu hình người duyệt",
+  "salo:update": "Tải app & nhận bản cập nhật",
+  "salo:manage": "Tải bản mới lên",
 };
 
 /** Nhãn action, có xét nhãn riêng theo resource (RESOURCE_ACTION_LABELS). */

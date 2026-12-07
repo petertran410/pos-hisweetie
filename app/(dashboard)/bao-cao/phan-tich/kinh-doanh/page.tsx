@@ -27,17 +27,15 @@ const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 /** Số giá vốn / lợi nhuận lấy từ API Quản Trị → cần quyền xem báo cáo đó. */
 const PROFIT_PERM = "reports:analytics_management";
 
+// Như Kinh Doanh › Khách Hàng: "Phạm vi loại hàng" + lọc sản phẩm chọn nhiều, không có nút Hàng chính /
+// Mọi loại hàng và Bỏ / Gồm nội bộ (luôn bỏ nội bộ).
 const FILTERS: KdFilterKey[] = [
   "months",
   "metric",
-  "scope",
-  "saleTeam",
-  "channel",
-  "customerGroup",
-  "parent",
-  "region",
-  "productGroup",
-  "visualProductGroup",
+  "productTypes",
+  "categories",
+  "brands",
+  "products",
 ];
 
 const PROFIT_METRICS = [
@@ -103,9 +101,8 @@ export default function AnalyticsBusinessPage() {
       {data?.productFilter && (
         <div className="flex items-center gap-2 text-[12.5px] px-3 py-2 rounded-lg bg-amber-100 text-amber-700">
           <Info className="w-4 h-4 shrink-0" />
-          Đang lọc theo nhóm hàng: Doanh số, số hoá đơn và số khách tính theo
-          các dòng hàng thuộc nhóm đó. AOV và ARPC vẫn tính trên toàn bộ hoá
-          đơn.
+          Đang lọc theo sản phẩm: Doanh số, số hoá đơn và số khách tính theo các
+          dòng hàng được chọn. AOV và ARPC vẫn tính trên toàn bộ hoá đơn.
         </div>
       )}
 

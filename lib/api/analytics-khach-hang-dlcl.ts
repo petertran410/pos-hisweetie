@@ -25,15 +25,11 @@ export interface DlclFilters {
   metric?: AnalyticsMetric;
   axis?: AnalyticsAxis;
   columns?: "month" | "week";
-  customerType?: string;
-  customerGroupId?: number;
-  parentName?: string;
-  region?: string;
-  productGroup?: string;
-  productType?: string;
-  brand?: string;
-  productPhase?: string;
-  productName?: string;
+  /** Lọc hàng chọn nhiều (giống các tab Kinh Doanh): phạm vi loại hàng, thương hiệu, danh mục, mã hàng. */
+  productTypes?: string[];
+  brands?: string[];
+  categories?: string[];
+  productCodes?: string[];
   /** Người đại diện (đại lý ĐLCL Lermao); KD_NO_REP = khách chưa có người đại diện. */
   representatives?: string[];
   distributorIds?: number[];

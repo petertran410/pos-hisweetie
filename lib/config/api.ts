@@ -175,11 +175,16 @@ export const apiClient = {
     return res.json();
   },
 
-  postForm: async <T = any>(endpoint: string, data: FormData): Promise<T> => {
+  /** `timeoutMs`: file lớn (vd. app Salo ~50 MB) cần lâu hơn 30 s mặc định. */
+  postForm: async <T = any>(
+    endpoint: string,
+    data: FormData,
+    timeoutMs?: number,
+  ): Promise<T> => {
     const res = await authedFetch(
       `${API_URL}${endpoint}`,
       { method: "POST", body: data },
-      undefined,
+      timeoutMs,
       { form: true },
     );
 
@@ -188,6 +193,17 @@ export const apiClient = {
     }
 
     return res.json();
+  },
+
+  /** Tải file cần đăng nhập (kèm token, tự làm mới khi hết hạn như các lời gọi khác). */
+  getBlob: async (endpoint: string, timeoutMs?: number): Promise<Blob> => {
+    const res = await authedFetch(`${API_URL}${endpoint}`, {}, timeoutMs);
+
+    if (!res.ok) {
+      await handleApiError(res);
+    }
+
+    return res.blob();
   },
 
   post: async <T = any>(

@@ -2,15 +2,13 @@
 
 import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
-import {
-  FilterMultiSelect,
-  FilterSearchableSelect,
-} from "@/components/ui/filters";
+import { FilterMultiSelect } from "@/components/ui/filters";
 import type {
   DlclFilters,
   DlclOptions,
 } from "@/lib/api/analytics-khach-hang-dlcl";
 import { KD_NO_REP, KD_NO_REP_LABEL } from "@/lib/api/analytics-kinh-doanh";
+import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { METRIC_OPTIONS } from "../analyticsFormat";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 
@@ -19,29 +17,21 @@ const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
   label: `Tháng ${i + 1}`,
 }));
 
-/** Các slicer khách / hàng có thể tắt theo trang (vd trang có filter cố định). */
-export type DlclSlicer =
-  | "customerType"
-  | "customerGroup"
-  | "parent"
-  | "region"
-  | "productGroup"
-  | "productType"
-  | "brand"
-  | "phase"
-  | "product";
+/** Ô lọc hàng (chọn nhiều, như KdFilterBar) có thể tắt theo trang (vd trang có filter cố định). */
+export type DlclSlicer = "productTypes" | "brands" | "categories" | "products";
 
-const ALL_SLICERS: DlclSlicer[] = [
-  "customerType",
-  "customerGroup",
-  "parent",
-  "region",
-  "productGroup",
-  "productType",
-  "brand",
-  "phase",
-  "product",
-];
+/** Số cột lưới (class viết sẵn để Tailwind giữ lại). */
+const XL_COLS: Record<number, string> = {
+  3: "xl:grid-cols-3",
+  4: "xl:grid-cols-4",
+  5: "xl:grid-cols-5",
+  6: "xl:grid-cols-6",
+};
+const MD_SPAN: Record<number, string> = {
+  1: "md:col-span-1",
+  2: "md:col-span-2",
+  3: "md:col-span-3",
+};
 
 interface Props {
   filters: DlclFilters;
@@ -75,27 +65,104 @@ export function DlclFilterBar({
   status,
   withRep,
 }: Props) {
+  // Danh sách hàng: cùng nguồn với các tab Kinh Doanh.
+  const { data: kd } = useKdOptions();
   const set = (patch: Partial<DlclFilters>) =>
     onChange({ ...filters, ...patch });
-  const str = (v?: string | number) =>
-    v === undefined || v === null ? "" : String(v);
   const strOpts = (list: string[] = []) =>
     list.map((v) => ({ value: v, label: v }));
-  const on = (s: DlclSlicer) => ALL_SLICERS.includes(s) && !hide.includes(s);
+  /** Mảng rỗng → bỏ tham số. */
+  const list = (vals: string[]) => (vals.length ? vals : undefined);
+  const on = (s: DlclSlicer) => !hide.includes(s);
 
   const years = (options?.years ?? [filters.year]).slice().reverse();
   const hasExtra =
     !!filters.months?.length ||
     !!filters.representatives?.length ||
-    !!filters.customerType ||
-    !!filters.customerGroupId ||
-    !!filters.parentName ||
-    !!filters.region ||
-    !!filters.productGroup ||
-    !!filters.productType ||
-    !!filters.brand ||
-    !!filters.productPhase ||
-    !!filters.productName;
+    !!filters.productTypes?.length ||
+    !!filters.brands?.length ||
+    !!filters.categories?.length ||
+    !!filters.productCodes?.length;
+
+  // Hàng ô lọc: Người đại diện (nếu có) + ô hàng; Tên sản phẩm là ô dài (2 cột) như KdFilterBar.
+  const cells: { key: string; el: ReactNode; wide?: boolean }[] = [];
+  if (withRep)
+    cells.push({
+      key: "rep",
+      el: (
+        <FilterMultiSelect
+          options={[
+            ...strOpts(options?.representatives),
+            { value: KD_NO_REP, label: KD_NO_REP_LABEL },
+          ]}
+          values={filters.representatives ?? []}
+          onChange={(vals) => set({ representatives: list(vals) })}
+          placeholder="Người đại diện: Tất cả"
+          multiLabel={(n) => `${n} người đại diện`}
+        />
+      ),
+    });
+  if (on("productTypes"))
+    cells.push({
+      key: "productTypes",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.productTypes)}
+          values={filters.productTypes ?? []}
+          onChange={(vals) => set({ productTypes: list(vals) })}
+          placeholder="Phạm vi loại hàng: Tất cả"
+          multiLabel={(n) => `${n} loại hàng`}
+        />
+      ),
+    });
+  if (on("brands"))
+    cells.push({
+      key: "brands",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.brands)}
+          values={filters.brands ?? []}
+          onChange={(vals) => set({ brands: list(vals) })}
+          placeholder="Thương hiệu: Tất cả"
+          multiLabel={(n) => `${n} thương hiệu`}
+        />
+      ),
+    });
+  if (on("categories"))
+    cells.push({
+      key: "categories",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.categories)}
+          values={filters.categories ?? []}
+          onChange={(vals) => set({ categories: list(vals) })}
+          placeholder="Danh mục hàng: Tất cả"
+          multiLabel={(n) => `${n} danh mục`}
+        />
+      ),
+    });
+  if (on("products"))
+    cells.push({
+      key: "products",
+      wide: true,
+      el: (
+        <FilterMultiSelect
+          options={(kd?.products ?? []).map((p) => ({
+            value: p.code,
+            label: p.name,
+            hint: p.code,
+          }))}
+          values={filters.productCodes ?? []}
+          onChange={(vals) => set({ productCodes: list(vals) })}
+          placeholder="Tên sản phẩm: Tất cả"
+          searchPlaceholder="Tìm tên sản phẩm..."
+          multiLabel={(n) => `${n} sản phẩm`}
+        />
+      ),
+    });
+  const spans = cells.reduce((n, c) => n + (c.wide ? 2 : 1), 0);
+  const normal = cells.filter((c) => !c.wide).length;
+  const mdWide = MD_SPAN[3 - (normal % 3)] ?? "md:col-span-3";
 
   const reset = () => {
     const next: DlclFilters = { year: filters.year };
@@ -182,100 +249,21 @@ export function DlclFilterBar({
         )}
       </div>
 
-      <div
-        className={`grid gap-2.5 grid-cols-2 md:grid-cols-3 xl:grid-cols-5 ${withRep ? "2xl:grid-cols-10" : "2xl:grid-cols-9"}`}>
-        {withRep && (
-          <FilterMultiSelect
-            options={[
-              ...strOpts(options?.representatives),
-              { value: KD_NO_REP, label: KD_NO_REP_LABEL },
-            ]}
-            values={filters.representatives ?? []}
-            onChange={(vals) =>
-              set({ representatives: vals.length ? vals : undefined })
-            }
-            placeholder="Người đại diện: Tất cả"
-            multiLabel={(n) => `${n} người đại diện`}
-          />
-        )}
-        {on("customerType") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.customerTypes)}
-            value={str(filters.customerType)}
-            onChange={(v) => set({ customerType: v || undefined })}
-            placeholder="Nhóm khách: Tất cả"
-          />
-        )}
-        {on("customerGroup") && (
-          <FilterSearchableSelect
-            options={(options?.customerGroups ?? []).map((g) => ({
-              value: String(g.id),
-              label: g.name,
-            }))}
-            value={str(filters.customerGroupId)}
-            onChange={(v) =>
-              set({ customerGroupId: v ? Number(v) : undefined })
-            }
-            placeholder="Nhóm đặc biệt: Tất cả"
-          />
-        )}
-        {on("parent") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.parentNames)}
-            value={str(filters.parentName)}
-            onChange={(v) => set({ parentName: v || undefined })}
-            placeholder="Tên khách cha: Tất cả"
-          />
-        )}
-        {on("region") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.regions)}
-            value={str(filters.region)}
-            onChange={(v) => set({ region: v || undefined })}
-            placeholder="Vùng miền: Tất cả"
-          />
-        )}
-        {on("productGroup") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.productGroups)}
-            value={str(filters.productGroup)}
-            onChange={(v) => set({ productGroup: v || undefined })}
-            placeholder="Nhóm hàng: Tất cả"
-          />
-        )}
-        {on("productType") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.productTypes)}
-            value={str(filters.productType)}
-            onChange={(v) => set({ productType: v || undefined })}
-            placeholder="Ngành hàng: Tất cả"
-          />
-        )}
-        {on("brand") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.brands)}
-            value={str(filters.brand)}
-            onChange={(v) => set({ brand: v || undefined })}
-            placeholder="Thương hiệu: Tất cả"
-          />
-        )}
-        {on("phase") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.productPhases)}
-            value={str(filters.productPhase)}
-            onChange={(v) => set({ productPhase: v || undefined })}
-            placeholder="Giai đoạn SP: Tất cả"
-          />
-        )}
-        {on("product") && (
-          <FilterSearchableSelect
-            options={strOpts(options?.productNames)}
-            value={str(filters.productName)}
-            onChange={(v) => set({ productName: v || undefined })}
-            placeholder="Tên sản phẩm: Tất cả"
-          />
-        )}
-      </div>
+      {cells.length > 0 && (
+        <div
+          className={`grid gap-2.5 grid-cols-2 md:grid-cols-3 ${XL_COLS[Math.min(spans, 6)] ?? "xl:grid-cols-6"}`}>
+          {cells.map((c) => (
+            <div
+              key={c.key}
+              // Ô dài: trọn phần còn lại của hàng ở màn hình vừa, 2 cột khi đủ rộng.
+              className={
+                c.wide ? `col-span-2 ${mdWide} xl:col-span-2` : undefined
+              }>
+              {c.el}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
