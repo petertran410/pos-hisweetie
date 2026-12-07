@@ -9,7 +9,7 @@ import type { ZaloContactKind } from "@/lib/types/smaxChat";
 interface Props {
   customerId: number;
   kind: ZaloContactKind;
-  // Kênh của tôi để tra ID theo SĐT (chỉ ID cá nhân)
+  // Kênh của tôi để tra ID theo SĐT (chỉ ID cá nhân); số Zalo lưu kèm kênh này (mỗi tài khoản Zalo 1 số)
   pagePid?: string;
   defaultPhone?: string | null;
   onDone?: () => void;
@@ -43,7 +43,7 @@ export function ZaloContactEditor({ customerId, kind, pagePid, defaultPhone, onD
 
   const submit = async () => {
     try {
-      await save.mutateAsync({ kind, zaloId: zaloId.trim(), name: name.trim() || undefined });
+      await save.mutateAsync({ kind, zaloId: zaloId.trim(), name: name.trim() || undefined, pagePid });
       onDone?.();
     } catch {
       // lỗi đã toast ở onError của hook
