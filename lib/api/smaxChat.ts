@@ -95,6 +95,7 @@ export const smaxChatApi = {
       replyToPid?: string;
       forwardMedia?: { url: string; kind: "image" | "file" }[];
       confirmed?: boolean;
+      purpose?: "reorder";
     }
   ) => apiClient.post(`${base(customerId)}/messages`, body, 120_000),
 

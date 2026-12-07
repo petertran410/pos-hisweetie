@@ -13,6 +13,7 @@ import {
   TrendingUp,
   Target,
   MessageCircle,
+  HeartHandshake,
 } from "lucide-react";
 import {
   useReportAccess,
@@ -71,6 +72,13 @@ const REPORT_GROUPS: ReportGroup[] = [
     label: "Smax chat",
     href: "/bao-cao/smax",
     icon: MessageCircle,
+    available: true,
+  },
+  {
+    key: "cskh",
+    label: "CSKH",
+    href: "/bao-cao/CSKH",
+    icon: HeartHandshake,
     available: true,
   },
   {

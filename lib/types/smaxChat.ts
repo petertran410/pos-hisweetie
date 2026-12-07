@@ -195,6 +195,8 @@ export interface ChatDraft {
   replyTo?: { pid: string; preview: string; senderName: string | null; thumb?: string | null };
   // Tag thành viên nhóm Zalo: "@Tên" tại pos trong text (len gồm "@")
   mentions?: ChatMention[];
+  // Tin nhắc khách đặt lại (AI soạn) → backend ghi nhận đã nhắc khi gửi thành công
+  purpose?: "reorder";
 }
 
 export interface ChatMention {
@@ -314,6 +316,8 @@ export interface SendBody {
   // Messenger: gửi kèm thẻ HUMAN_AGENT → lấy lại quyền trả lời từ Meta Business AI
   humanAgent?: boolean;
   confirmed?: boolean;
+  // Chỉ gửi theo khách POS (backend từ chối trường lạ ở hội thoại chưa gắn khách)
+  purpose?: "reorder";
 }
 
 /** Hội thoại Zalo chưa gắn khách POS, mở từ "Đang chat gần đây". */

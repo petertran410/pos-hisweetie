@@ -1111,6 +1111,20 @@ function ChannelChat({ ctx }: { ctx: ChatContext }) {
   const channels = ctx.myChannels;
   const channel = pickChannel(channels, pagePid);
 
+  // "Nhắc" từ báo cáo Nhắc khách đặt hàng: ưu tiên mở Nhóm (khách có nhóm Zalo trên tài khoản này), không có
+  // nhóm thì Trực tiếp — AI soạn tin ngay ở hội thoại đang thấy
+  // Chỉ chọn 1 lần mỗi lượt "Nhắc": sau đó Sale tự đổi tab được (kể cả khi AI chưa chạy)
+  const pendingAi = useChatSidebarStore((s) => s.pendingAi);
+  const routedAi = useRef<object | null>(null);
+  useEffect(() => {
+    if (!pendingAi || pendingAi.customerId !== ctx.customer.id || routedAi.current === pendingAi) return;
+    if (!channel || channel.missing || channel.platform !== "zaloweb") return;
+    routedAi.current = pendingAi;
+    const hasGroup = groupsOnChannel(ctx.contacts.groups, channel.pagePid).length > 0;
+    if (hasGroup) setKind("group");
+    else if (userOnChannel(ctx.contacts, channel.pagePid)) setKind("user");
+  }, [pendingAi, ctx, channel, setKind]);
+
   const settingsLink = canSettings ? (
     <Link
       href="/cai-dat/smax"

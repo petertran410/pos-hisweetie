@@ -349,6 +349,29 @@ export function ChatComposer({
     retry: false,
   });
   const [ai, setAi] = useState<AiComposeState | null>(null);
+  // Ô đang chứa tin nhắc đặt lại do AI soạn → gửi kèm purpose để ghi "đã nhắc"
+  const [reorderDraft, setReorderDraft] = useState(false);
+  useEffect(() => {
+    if (!text.trim()) setReorderDraft(false);
+  }, [text]);
+  useEffect(() => setReorderDraft(false), [draftKey]);
+  // "Nhắc" từ báo cáo Nhắc khách đặt hàng: mở đúng khách → tự soạn tin nhắc (1 lần)
+  const pendingAi = useChatSidebarStore((s) => s.pendingAi);
+  useEffect(() => {
+    // Đọc lại từ store (không dùng biến của lần render): hiệu ứng chạy lại trước khi kịp render sau khi xoá
+    // (StrictMode, aiTarget đổi) → chỉ gọi AI 1 lần
+    const pending = useChatSidebarStore.getState().pendingAi;
+    if (!pending || !aiTarget || !aiStatus.data?.enabled) return;
+    if (ctx?.customer.id !== pending.customerId) return;
+    useChatSidebarStore.getState().setPendingAi(null);
+    void runAi(
+      pending.mode,
+      undefined,
+      undefined,
+      pending.productIds?.length ? { productIds: pending.productIds } : undefined,
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingAi, aiTarget, aiStatus.data?.enabled, ctx?.customer.id]);
   const [aiQr, setAiQr] = useState<string | null>(null);
   const aiRun = useRef(0);
   // focus: soạn trả lời riêng một câu (từ bản tóm tắt)
@@ -400,6 +423,7 @@ export function ChatComposer({
   const applyAiDraft = (draft: string) => {
     setText(draft);
     if (ai?.mode === "reminder" && aiQr) setQrImageUrl(aiQr);
+    setReorderDraft(ai?.mode === "reorder");
     closeAi();
     requestAnimationFrame(() => {
       const el = textRef.current;
@@ -658,7 +682,9 @@ export function ChatComposer({
       productImages: selectedProductImages.length
         ? selectedProductImages
         : undefined,
+      purpose: reorderDraft && ctx ? "reorder" : undefined,
     });
+    setReorderDraft(false);
     setText("");
     setPicked([]);
     setQrImageUrl(null);

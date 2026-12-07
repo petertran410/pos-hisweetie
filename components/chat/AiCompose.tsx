@@ -48,10 +48,13 @@ export type AiComposeState = {
   image?: ImageReadResult;
 };
 
+const REORDER_STYLES = ["Chuyên nghiệp", "Thân thiện, gần gũi"];
+
 const MENU: { mode: ComposeMode; hint: string }[] = [
   { mode: "reply", hint: "2–3 phương án, tra giá & tồn kho" },
   { mode: "order", hint: "Đọc món khách đặt, tính giá theo bảng giá" },
   { mode: "reminder", hint: "Dùng công nợ thật + QR" },
+  { mode: "reorder", hint: "Món khách hay lấy, giá theo bảng giá khách" },
   { mode: "complaint", hint: "Xin lỗi, xin ảnh/date/số lô" },
   { mode: "quick", hint: "Chọn sẵn từ tin nhắn nhanh" },
 ];
@@ -86,7 +89,7 @@ export function AiComposeMenu({
     return () => document.removeEventListener("mousedown", close);
   }, [open]);
   const blocked = (mode: ComposeMode) =>
-    mode === "order" && !hasCustomer
+    (mode === "order" || mode === "reorder") && !hasCustomer
       ? "Gắn khách POS để tính giá theo bảng giá của khách"
       : mode === "reminder" && !(debt !== null && debt > 0)
         ? !hasCustomer
@@ -294,6 +297,12 @@ export function AiComposePanel({
                 key={i}
                 className="rounded-md border border-cyan-pale bg-white p-2"
               >
+                {/* Nhắc đặt lại: bản 1 chuyên nghiệp, bản 2 thân thiện (theo đề bài gửi AI) */}
+                {state.mode === "reorder" && REORDER_STYLES[i] && (
+                  <span className="mb-1 inline-block rounded-full bg-cyan-bg px-2 py-0.5 text-[11px] font-medium text-brand-deep">
+                    {REORDER_STYLES[i]}
+                  </span>
+                )}
                 <p className="m-0 whitespace-pre-wrap break-words text-[13px] leading-snug text-gray-800">
                   {draft}
                 </p>

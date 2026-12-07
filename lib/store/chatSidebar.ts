@@ -35,6 +35,10 @@ interface ChatSidebarState {
   infoTab: "pos" | "chat";
   // Đang mở hội thoại chưa gắn khách POS (ưu tiên hơn `customer`)
   loose: LooseThread | null;
+  // Mở chat rồi tự chạy AI (vd "Nhắc" ở báo cáo Nhắc khách đặt hàng); ô soạn chạy 1 lần rồi xoá
+  // productIds: chỉ nhắc các món Sale chọn (không có = AI tự chọn món sắp hết)
+  pendingAi: { customerId: number; mode: "reorder"; productIds?: number[] } | null;
+  setPendingAi: (pendingAi: { customerId: number; mode: "reorder"; productIds?: number[] } | null) => void;
   openLoose: (thread: LooseThread, ownerId: number | null) => void;
   setOpen: (open: boolean) => void;
   selectCustomer: (customer: ChatCustomerRef | null, ownerId: number | null) => void;
@@ -65,6 +69,8 @@ export const useChatSidebarStore = create<ChatSidebarState>()(
       recentUnreadOnly: false,
       infoTab: "pos",
       loose: null,
+      pendingAi: null,
+      setPendingAi: (pendingAi) => set({ pendingAi }),
       openLoose: (loose, ownerId) => set({ loose, ownerId, pagePid: loose.pagePid }),
       setOpen: (open) => set({ open }),
       selectCustomer: (customer, ownerId) =>
@@ -81,6 +87,11 @@ export const useChatSidebarStore = create<ChatSidebarState>()(
     }),
     {
       name: "chat-sidebar",
+      // Lệnh chạy AI chỉ trong phiên, không lưu xuống máy
+      partialize: ({ pendingAi, ...rest }) => {
+        void pendingAi;
+        return rest;
+      },
       // v1: ô soạn tự giãn → chiều cao cũ (bố cục nút dọc) không còn đúng nghĩa, về mặc định
       version: 1,
       migrate: (persisted, version) => {
