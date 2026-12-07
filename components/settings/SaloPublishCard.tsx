@@ -3,7 +3,14 @@
 import { useRef, useState } from "react";
 import { FileArchive, Upload, X } from "lucide-react";
 import { LoadingButton } from "@/components/ui/LoadingButton";
-import { usePublishSaloRelease } from "@/lib/hooks/useSaloReleases";
+import {
+  readSaloRelease,
+  type SaloUploadProgress,
+} from "@/lib/api/salo-releases";
+import {
+  pickSaloFiles,
+  usePublishSaloRelease,
+} from "@/lib/hooks/useSaloReleases";
 import { formatFileSize } from "./saloFormat";
 
 const input =
@@ -31,20 +38,37 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [notes, setNotes] = useState("");
-  const problem = checkFiles(files);
+  /** release.json đối chiếu với zip/dmg ngay khi chọn (sai tên, dung lượng, build cũ → báo trước khi gửi). */
+  const [mismatch, setMismatch] = useState<string | null>(null);
+  const [progress, setProgress] = useState<SaloUploadProgress | null>(null);
+  const problem = checkFiles(files) ?? mismatch;
+  const percent = progress?.total
+    ? Math.floor((progress.sent / progress.total) * 100)
+    : 0;
+
+  const choose = (next: File[]) => {
+    setFiles(next);
+    setMismatch(null);
+    const { json, zip, dmg } = pickSaloFiles(next);
+    if (checkFiles(next) || !json || !zip || !dmg) return;
+    readSaloRelease(json, zip, dmg, latestBuild).catch((e: Error) =>
+      setMismatch(e.message),
+    );
+  };
 
   const pick = (list: FileList | null) => {
-    if (list?.length) setFiles(Array.from(list));
+    if (list?.length) choose(Array.from(list));
   };
 
   const submit = () =>
     publish.mutate(
-      { files, notes },
+      { files, notes, latestBuild, onProgress: setProgress },
       {
         onSuccess: () => {
           setFiles([]);
           setNotes("");
         },
+        onSettled: () => setProgress(null),
       },
     );
 
@@ -58,14 +82,14 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
         <p className="mt-1 text-sm text-gray-600">
           Trong repo zalo-swift-re chạy{" "}
           <code className="rounded bg-gray-100 px-1 text-xs">
-            {`SALO_VERSION=<phiên bản> SALO_BUILD=${(latestBuild ?? 0) + 1} ./scripts/release-update.sh`}
+            SALO_VERSION=&lt;phiên bản&gt; ./scripts/release-update.sh
           </code>
           , rồi chọn cả 3 file trong thư mục{" "}
           <code className="rounded bg-gray-100 px-1 text-xs">
             dist/Salo-&lt;phiên bản&gt;-&lt;build&gt;/
           </code>
-          . Build phải lớn hơn bản mới nhất
-          {latestBuild ? ` (${latestBuild})` : ""}.
+          . Số build tự tăng theo các bản đã build trên máy và phải lớn hơn bản
+          mới nhất ở đây{latestBuild ? ` (${latestBuild})` : ""}.
         </p>
       </div>
 
@@ -108,9 +132,7 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
                   {formatFileSize(f.size)}
                   <button
                     type="button"
-                    onClick={() =>
-                      setFiles((all) => all.filter((x) => x !== f))
-                    }
+                    onClick={() => choose(files.filter((x) => x !== f))}
                     disabled={publish.isPending}
                     className="rounded p-0.5 text-gray-400 hover:bg-red-50 hover:text-red-600 disabled:opacity-40"
                     title="Bỏ file">
@@ -141,11 +163,29 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
           </p>
         </div>
 
+        {publish.isPending && progress && (
+          <div>
+            <div className="h-2 w-full overflow-hidden rounded-full bg-gray-100">
+              <div
+                className="h-full rounded-full bg-brand transition-all"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              {progress.file
+                ? `Đang gửi ${progress.file} · ${formatFileSize(progress.sent)} / ${formatFileSize(progress.total)} (${percent}%)`
+                : "Đã gửi xong, đang kiểm tra và phát hành…"}
+            </p>
+          </div>
+        )}
+
         <div className="flex justify-end">
           <LoadingButton
             onClick={submit}
             loading={publish.isPending}
-            loadingText="Đang tải lên... (có thể mất vài phút)"
+            loadingText={
+              progress?.file ? `Đang tải lên ${percent}%` : "Đang phát hành..."
+            }
             disabled={files.length === 0 || !!problem}
             className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-40">
             <Upload className="h-4 w-4" />
