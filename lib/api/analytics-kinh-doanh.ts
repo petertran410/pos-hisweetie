@@ -53,110 +53,364 @@ export interface DateRange {
   to: string;
 }
 
-// ── BC Định Kì ──────────────────────────────────────────────────────────────
-export interface WeekCompareRow {
-  key: string | null;
-  thisWeek: number;
-  lastWeek: number;
-  plan?: number | null;
-  rateThisWeek?: number | null;
-  rateLastWeek?: number | null;
+// ── BC Định Kì (báo cáo cho sếp) ─────────────────────────────────────────────
+/** Loại kỳ: tuần (Thứ 2 – CN) / tháng / quý / năm chứa ngày mốc. */
+export type DkUnit = "week" | "month" | "quarter" | "year";
+
+export interface DkFilters extends KdFilters {
+  unit: DkUnit;
 }
 
-export interface PeriodicDetail {
-  today: string;
-  ranges: {
-    thisWeek: DateRange;
-    lastWeek: DateRange;
-    thisMonth: DateRange;
-    lastMonth: DateRange;
-  };
-  updatedAt: string;
-  debt: {
-    value: number;
-    revenue: number;
-    plan: number | null;
-    rate: number | null;
-  };
-  o1: WeekCompareRow[];
-  o2: WeekCompareRow[];
-  staff: WeekCompareRow[];
-  central: WeekCompareRow[];
-  totals: { thisWeek: number; lastWeek: number };
-  weekly: {
-    columns: { key: string; label: string }[];
-    rows: { group: string; values: Record<string, number> }[];
-    total: Record<string, number>;
-  };
-}
-
-export type DashboardView = "week" | "lastWeek" | "month";
-
-export interface PeriodicDashboard {
-  view: DashboardView;
-  today: string;
+/** Kỳ này / kỳ trước (cùng số ngày đã qua; kỳ trọn → trọn kỳ) / cùng kỳ năm trước. */
+export interface DkPeriod {
   current: DateRange;
   previous: DateRange;
-  updatedAt: string;
-  finance: {
-    revenue: { current: number; previous: number; growth: number | null };
-    orders: { current: number; previous: number; growth: number | null };
-    kpi: { actual: number; target: number | null; rate: number | null };
-    central: { current: number; previous: number };
-  };
-  groups: {
-    key: string;
-    actual: number;
-    previous: number;
-    plan: number | null;
-    rate: number | null;
-    growth: number | null;
-  }[];
-  visual: {
-    key: string;
-    actual: number;
-    previous: number;
-    share: number | null;
-    growth: number | null;
-  }[];
-  debt: { total: number; over30: number };
-  customers: {
-    newCurrent: number;
-    newPrevious: number;
-    newAmountCurrent: number;
-    newAmountPrevious: number;
-  };
-  teams: {
-    team: string;
-    revenue: number;
-    orders: number;
-    newCustomers: number;
-    target: number | null;
-    rate: number | null;
-  }[];
-  topLermao: { name: string; quantity: number; amount: number }[];
-  topPhuongHoang: { name: string; quantity: number; amount: number }[];
+  lastYear: DateRange;
+  full: DateRange;
+  elapsedDays: number;
+  totalDays: number;
 }
 
-export interface PeriodicRegion {
+export interface DkTriple {
+  current: number;
+  previous: number;
+  lastYear: number;
+}
+
+/** Kế hoạch chia theo số ngày: tới hôm nay (tiến độ) và cả kỳ; null = chưa có chỉ tiêu. */
+export interface DkPlan {
+  planToDate: number | null;
+  planFull: number | null;
+}
+
+export interface DkRow extends DkTriple {
+  key: string | null;
+  orders: number;
+}
+
+export interface DkMover {
+  key: string;
+  name?: string | null;
+  current: number;
+  previous: number;
+  delta: number;
+}
+
+export interface DkSales {
+  unit: DkUnit;
   today: string;
-  month: DateRange;
   updatedAt: string;
-  totalCurrent: number;
-  regions: {
-    region: string;
-    current: number;
-    previous: number;
-    share: number | null;
-    growth: number | null;
-    activeCustomers: number;
-    newCustomers: number;
-    orders: number;
-    aov: number | null;
-    customerTypes: { le: number; buon: number; chuoi: number };
-    topBrand: { name: string; amount: number; quantity: number }[];
-    topTrade: { name: string; amount: number; quantity: number }[];
+  period: DkPeriod;
+  cards: {
+    sales: DkTriple & DkPlan;
+    netRevenue: DkTriple;
+    orders: DkTriple;
+    aov: DkTriple;
+    customers: DkTriple;
+    newCustomers: DkTriple;
+  };
+  trend: { key: string; label: string; current: number; lastYear: number }[];
+  teams: (DkRow & DkPlan & { newCustomers: number })[];
+  channels: DkRow[];
+  regions: DkRow[];
+  groups: (DkRow & DkPlan)[];
+  brands: DkRow[];
+  customersUp: DkMover[];
+  customersDown: DkMover[];
+  productsUp: DkMover[];
+  productsDown: DkMover[];
+  /** 30 khách cha mua nhiều nhất kỳ trước (tìm khách lớn giảm mạnh). */
+  prevTopCustomers: { key: string; current: number; previous: number }[];
+}
+
+export interface DkPl {
+  netRevenue: number;
+  cost: number;
+  grossProfit: number;
+  margin: number | null;
+}
+
+export interface DkProfit {
+  unit: DkUnit;
+  today: string;
+  current: DkPl;
+  previous: DkPl;
+  lastYear: DkPl;
+  teams: { key: string | null; current: DkPl; previous: DkPl }[];
+}
+
+// ── BC Định Kì › Tài chính (mỗi phần một quyền báo cáo gốc) ─────────────────
+export interface DkCashBook {
+  opening: number;
+  receipts: number;
+  payments: number;
+  closing: number;
+}
+
+/** Tiền: sổ quỹ (như trang Sổ quỹ) + quỹ tiền mặt nội bộ — quyền reports:financial. */
+export interface DkCash {
+  unit: DkUnit;
+  today: string;
+  updatedAt: string;
+  book: {
+    current: DkCashBook;
+    previous: DkCashBook;
+    lastYear: DkCashBook;
+    byMethod: {
+      key: "cash" | "transfer" | "ewallet";
+      receipts: number;
+      payments: number;
+    }[];
+    receiptGroups: { key: string; current: number; previous: number }[];
+    paymentGroups: { key: string; current: number; previous: number }[];
+  };
+  funds: {
+    key: string;
+    label: string;
+    opening: number;
+    receipts: number;
+    payments: number;
+    transfers: number;
+    closing: number;
   }[];
+  trend: { key: string; label: string; receipts: number; payments: number }[];
+}
+
+export interface DkReceivablePeriod {
+  opening: number;
+  sales: number;
+  collected: number;
+  refunded: number;
+  returns: number;
+  closing: number;
+  /** Số ngày thu tiền bình quân. */
+  dso: number | null;
+}
+
+/** Công nợ phải thu khách — quyền reports:customer_debt. */
+export interface DkReceivables {
+  unit: DkUnit;
+  today: string;
+  updatedAt: string;
+  current: DkReceivablePeriod;
+  previous: DkReceivablePeriod;
+  lastYear: DkReceivablePeriod;
+  trend: { key: string; label: string; closing: number }[];
+  top: { key: string; name: string | null; debt: number }[];
+  storedTotal: number;
+}
+
+export interface DkPayablePeriod {
+  opening: number;
+  purchases: number;
+  production: number;
+  fx: number;
+  refundsReceived: number;
+  paid: number;
+  returns: number;
+  closing: number;
+  /** Số ngày trả tiền bình quân. */
+  dpo: number | null;
+}
+
+/** Công nợ phải trả NCC + nhà sản xuất — quyền reports:supplier_debt. */
+export interface DkPayables {
+  unit: DkUnit;
+  today: string;
+  updatedAt: string;
+  current: DkPayablePeriod;
+  previous: DkPayablePeriod;
+  lastYear: DkPayablePeriod;
+  trend: { key: string; label: string; closing: number }[];
+  top: { key: string; name: string | null; debt: number }[];
+  storedTotal: number;
+}
+
+// ── BC Định Kì › Tài chính › Lãi thuần (backend: getFinance, quyền Quản Trị) ──
+export type DkExpenseGroupKey =
+  | "discount"
+  | "import"
+  | "selling"
+  | "staff"
+  | "admin"
+  | "writeoff"
+  | "excluded";
+
+export interface DkFinancePl {
+  /** Doanh thu thuần (sổ bán hàng). */
+  netRevenue: number;
+  /** Chiết khấu KH trả sau (đơn Lark "Chi phí chiết khấu bán hàng"). */
+  customerDiscount: number;
+  /** Doanh thu thuần sau chiết khấu. */
+  revenue: number;
+  /** Giá vốn lúc bán. */
+  cost: number;
+  grossProfit: number;
+  grossMargin: number | null;
+  /** Thu phí giao hàng (cộng vào lãi). */
+  shipping: number;
+  importCost: number;
+  sellingCost: number;
+  staffCost: number;
+  adminCost: number;
+  writeoffCost: number;
+  unmappedCost: number;
+  expense: number;
+  netProfit: number;
+  netMargin: number | null;
+  /** Tiền đã chi nhưng không tính vào lãi lỗ (trả NCC, TSCĐ, tạm ứng, hoàn tiền KH). */
+  excluded: number;
+  /** Kỳ cắt ngang ngày lên POS → chỉ tính từ startDate. */
+  partial: boolean;
+}
+
+export interface DkFinance {
+  unit: string;
+  today: string;
+  /** Ngày lên POS: trước ngày này không có sổ chi phí đầy đủ. */
+  startDate: string;
+  groups: { key: DkExpenseGroupKey; label: string }[];
+  /** null = kỳ nằm hẳn trước ngày lên POS. */
+  current: DkFinancePl | null;
+  previous: DkFinancePl | null;
+  lastYear: DkFinancePl | null;
+  items: {
+    item: string;
+    group: DkExpenseGroupKey | "unmapped";
+    current: number;
+    previous: number | null;
+    lastYear: number | null;
+    nInternal: number;
+    nLark: number;
+    nStock: number;
+  }[];
+  trend: {
+    key: string;
+    label: string;
+    revenue: number | null;
+    grossProfit: number | null;
+    expense: number | null;
+    netProfit: number | null;
+  }[];
+  /** Phiếu chi nội bộ đang chờ duyệt trong kỳ (chưa trừ vào lãi). */
+  pending: { count: number; amount: number };
+}
+
+// ── BC Định Kì › Kho (mỗi phần một quyền báo cáo gốc) ──────────────────────
+export interface DkStockRules {
+  deadDays: number;
+  overstockDays: number;
+  salesWindowDays: number;
+  lowCoverDays: number;
+}
+
+export interface DkStockPeriod {
+  /** null = không có số tồn (trước ngày có ảnh chụp tồn). */
+  opening: number | null;
+  closing: number | null;
+  /** Giá vốn xuất bán trong kỳ (thẻ kho). */
+  cogs: number;
+  /** Số ngày tồn kho. */
+  dio: number | null;
+}
+
+export interface DkStockMove {
+  inQty: number;
+  outQty: number;
+  inValue: number;
+  outValue: number;
+}
+
+export interface DkStockItem {
+  key: string;
+  name: string | null;
+  qty: number;
+  value: number;
+  sold: number;
+  coverDays: number | null;
+}
+
+/** Tồn kho & xuất nhập — quyền reports:product_inoutstock. */
+export interface DkStock {
+  unit: DkUnit;
+  today: string;
+  updatedAt: string;
+  snapshotStart: string;
+  rules: DkStockRules;
+  current: DkStockPeriod;
+  previous: DkStockPeriod;
+  lastYear: DkStockPeriod;
+  trend: { key: string; label: string; value: number | null }[];
+  branches: { key: string; current: number; previous: number | null }[];
+  productTypes: { key: string; value: number }[];
+  categories: { key: string; value: number }[];
+  movements: {
+    key: string;
+    label: string;
+    current: DkStockMove;
+    previous: DkStockMove;
+    lastYear: DkStockMove;
+  }[];
+  slow: {
+    asOf: string;
+    stockValue: number;
+    dead: { count: number; value: number; top: DkStockItem[] };
+    overstock: { count: number; value: number; top: DkStockItem[] };
+  } | null;
+}
+
+export interface DkLossPeriod {
+  shortage: number;
+  surplus: number;
+  audits: number;
+  destroyed: number;
+  destructions: number;
+  /** Hao hụt = kiểm kho thiếu + hàng huỷ. */
+  loss: number;
+}
+
+/** Hao hụt — quyền reports:product_damage. */
+export interface DkLosses {
+  unit: DkUnit;
+  today: string;
+  updatedAt: string;
+  current: DkLossPeriod;
+  previous: DkLossPeriod;
+  lastYear: DkLossPeriod;
+  trend: { key: string; label: string; shortage: number; destroyed: number }[];
+  topShortage: {
+    key: string;
+    name: string | null;
+    qty: number;
+    value: number;
+  }[];
+}
+
+export interface DkCoverItem {
+  key: string;
+  name: string | null;
+  stock: number;
+  dailySales: number;
+  coverDays: number | null;
+}
+
+/** Cảnh báo kho — quyền reports:analytics_purchasing. */
+export interface DkStockAlerts {
+  unit: DkUnit;
+  today: string;
+  updatedAt: string;
+  rules: DkStockRules;
+  damaged: { qty: number; value: number; sku: number };
+  nearExpiry: { qty: number; value: number; sku: number };
+  promo: { qty: number; value: number; sku: number };
+  newDamaged: {
+    current: { qty: number; value: number };
+    previous: { qty: number; value: number };
+    lastYear: { qty: number; value: number };
+  };
+  inTransit: { count: number; value: number };
+  outOfStock: { count: number; top: DkCoverItem[] };
+  lowStock: { count: number; top: DkCoverItem[] };
 }
 
 // ── Pivot chung (matrix) ────────────────────────────────────────────────────
@@ -542,15 +796,32 @@ export const analyticsKdConfigApi = {
 
 export const analyticsKdApi = {
   options: (): Promise<KdOptions> => apiClient.get(`${BASE}/options`),
-  periodicDetail: (f: KdFilters): Promise<PeriodicDetail> =>
-    apiClient.get(`${BASE}/bc-dinh-ki`, f),
-  periodicDashboard: (
-    f: KdFilters,
-    view: DashboardView,
-  ): Promise<PeriodicDashboard> =>
-    apiClient.get(`${BASE}/bc-dinh-ki/dashboard`, { ...f, view }),
-  periodicRegion: (f: KdFilters): Promise<PeriodicRegion> =>
-    apiClient.get(`${BASE}/bc-dinh-ki/vung`, f),
+  periodicSales: (f: DkFilters): Promise<DkSales> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/kinh-doanh`, f),
+  /** Giá vốn / lợi nhuận gộp — cần quyền reports:analytics_management. */
+  periodicProfit: (f: DkFilters): Promise<DkProfit> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/loi-nhuan`, f),
+  /** Tài chính › Lãi thuần — quyền reports:analytics_management. */
+  periodicFinance: (f: DkFilters): Promise<DkFinance> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/tai-chinh`, f),
+  /** Kho › Tồn kho & xuất nhập — quyền reports:product_inoutstock. */
+  periodicStock: (f: DkFilters): Promise<DkStock> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/kho/ton`, f),
+  /** Kho › Hao hụt — quyền reports:product_damage. */
+  periodicStockLosses: (f: DkFilters): Promise<DkLosses> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/kho/hao-hut`, f),
+  /** Kho › Cảnh báo — quyền reports:analytics_purchasing. */
+  periodicStockAlerts: (f: DkFilters): Promise<DkStockAlerts> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/kho/canh-bao`, f),
+  /** Tài chính › Tiền — quyền reports:financial. */
+  periodicCash: (f: DkFilters): Promise<DkCash> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/tai-chinh/tien`, f),
+  /** Tài chính › Công nợ phải thu — quyền reports:customer_debt. */
+  periodicReceivables: (f: DkFilters): Promise<DkReceivables> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/tai-chinh/phai-thu`, f),
+  /** Tài chính › Công nợ phải trả — quyền reports:supplier_debt. */
+  periodicPayables: (f: DkFilters): Promise<DkPayables> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/tai-chinh/phai-tra`, f),
   pivot: (f: KdFilters, p: PivotParams): Promise<PivotResult> =>
     apiClient.get(`${BASE}/pivot`, { ...f, ...p }),
   customer: (

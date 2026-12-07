@@ -1,10 +1,12 @@
 "use client";
 
 import { Fragment, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Check, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { FilterSearchableSelect } from "@/components/ui/filters";
 import { TablePagination } from "@/components/shared/TablePagination";
 import { DinhKiConfigPanel } from "./dinh-ki/DinhKiConfigPanel";
+import { ExpenseGroupsTab } from "./ExpenseGroupsTab";
 import { KinhDoanhConfigPanel } from "./kinh-doanh/KinhDoanhConfigPanel";
 import { KhachHangConfigPanel } from "./khach-hang/KhachHangConfigPanel";
 import { KhachHangDlclConfigPanel } from "./khach-hang-dlcl/KhachHangDlclConfigPanel";
@@ -42,6 +44,7 @@ type Tab =
   | "kinh-doanh"
   | "khach-hang"
   | "quan-tri"
+  | "nhom-chi-phi"
   | "dlcl"
   | "hang-tuan"
   | "kpi-sale"
@@ -89,6 +92,11 @@ const TABS: { key: Tab; label: string; hint: string }[] = [
     hint: "Khách / nhân viên nội bộ: mặc định bỏ khỏi số liệu Kinh Doanh (công tắc “Bỏ nội bộ / Gồm nội bộ” trên thanh lọc) và bỏ qua khi tính ngày bán đầu tiên của sản phẩm.",
   },
   {
+    key: "nhom-chi-phi",
+    label: "Nhóm chi phí",
+    hint: "Khoản mục chi (phiếu chi nội bộ, đơn Lark PHIẾU CHI, hàng hủy, xuất dùng nội bộ) → nhóm của báo cáo Lãi thuần (BC Định Kì › Tài chính). Khoản mục chưa khớp luật mặc định nằm ở “Chưa phân nhóm” và vẫn bị trừ vào lãi cho tới khi được xếp nhóm. “Không tính vào lãi lỗ”: trả NCC, mua TSCĐ, tạm ứng, hoàn tiền khách — tiền đã chi nhưng đã tính ở chỗ khác.",
+  },
+  {
     key: "dlcl",
     label: "Đại lý chiến lược",
     hint: "Chương trình ĐLCL (Lermao, Mứt Lermao, Boduo, Phượng Hoàng) và danh sách đại lý / khách theo từng chương trình (báo cáo Khách Hàng › ĐLCL).",
@@ -121,7 +129,12 @@ const iconBtn =
   "p-1.5 rounded-md hover:bg-gray-100 text-gray-500 disabled:opacity-40";
 
 export function AnalyticsConfigTables() {
-  const [tab, setTab] = useState<Tab>("parent");
+  // ?tab=nhom-chi-phi (link "khoản mục chưa phân nhóm" của BC Định Kì › Tài chính) mở thẳng tab đó.
+  const params = useSearchParams();
+  const [tab, setTab] = useState<Tab>(() => {
+    const t = params.get("tab");
+    return TABS.find((x) => x.key === t)?.key ?? "parent";
+  });
   const current = TABS.find((t) => t.key === tab)!;
   return (
     <div className="dt-panel">
@@ -154,6 +167,7 @@ export function AnalyticsConfigTables() {
         {tab === "kinh-doanh" && <KinhDoanhConfigPanel />}
         {tab === "khach-hang" && <KhachHangConfigPanel />}
         {tab === "quan-tri" && <QuanTriConfigPanel />}
+        {tab === "nhom-chi-phi" && <ExpenseGroupsTab />}
         {tab === "dlcl" && <KhachHangDlclConfigPanel />}
         {tab === "kpi-sale" && <KpiSaleConfigPanel />}
         {tab === "hang-tuan" && <DinhKiConfigPanel />}

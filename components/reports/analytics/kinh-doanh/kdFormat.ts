@@ -59,17 +59,40 @@ export const sundayIso = (iso: string) =>
   addDaysIso(iso, 7 - (isoUtc(iso).getUTCDay() || 7));
 /** Hôm nay theo giờ Việt Nam. */
 export const vnToday = () => toIso(new Date(Date.now() + 7 * 3600e3));
+/** Ngày cuối quý của quý chứa iso, dời n quý. */
+export const quarterEndIso = (iso: string, n = 0) => {
+  const [y, m] = iso.split("-").map(Number);
+  const qEnd = Math.floor((m - 1) / 3) * 3 + 3;
+  return toIso(new Date(Date.UTC(y, qEnd + 3 * n, 0)));
+};
+/** Ngày 31/12 của năm chứa iso, dời n năm. */
+export const yearEndIso = (iso: string, n = 0) =>
+  `${Number(iso.slice(0, 4)) + n}-12-31`;
+
+/** Loại kỳ của ô chọn ngày mốc. */
+export type AnchorUnit = "week" | "month" | "quarter" | "year";
+
+/** Ngày cuối kỳ (tuần → Chủ nhật, tháng / quý / năm → ngày cuối) chứa iso, dời n kỳ. */
+export const periodEndIso = (iso: string, unit: AnchorUnit, n = 0) =>
+  unit === "week"
+    ? addDaysIso(sundayIso(iso), 7 * n)
+    : unit === "month"
+      ? monthEndIso(iso, n)
+      : unit === "quarter"
+        ? quarterEndIso(iso, n)
+        : yearEndIso(iso, n);
+
 /**
- * Ngày mốc gửi lên BC Định Kì (refDate): Chủ nhật của tuần / ngày cuối tháng của ngày đã
- * chọn để kỳ luôn đủ tuần / đủ tháng; từ hôm nay trở đi = không có mốc (tính tới hôm nay).
+ * Ngày mốc gửi lên BC Định Kì (refDate): ngày cuối kỳ (Chủ nhật / cuối tháng / cuối quý /
+ * 31-12) của ngày đã chọn để kỳ luôn trọn; từ hôm nay trở đi = không có mốc (tính tới hôm nay).
  */
 export const snapAnchor = (
   anchor: string | undefined,
-  unit: "week" | "month",
+  unit: AnchorUnit,
   today: string,
 ) => {
   if (!anchor) return undefined;
-  const d = unit === "week" ? sundayIso(anchor) : monthEndIso(anchor);
+  const d = periodEndIso(anchor, unit);
   return d >= today ? undefined : d;
 };
 

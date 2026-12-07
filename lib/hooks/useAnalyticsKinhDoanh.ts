@@ -3,7 +3,7 @@ import { useAnalyticsQuery } from "@/lib/hooks/analyticsQuery";
 import {
   analyticsKdApi,
   CustomerSection,
-  DashboardView,
+  DkFilters,
   KdFilters,
   PivotParams,
 } from "@/lib/api/analytics-kinh-doanh";
@@ -69,33 +69,92 @@ export function useKdOptions(enabled = true) {
   });
 }
 
-export function usePeriodicDetail(f: KdFilters, enabled = true) {
+/** BC Định Kì › Tóm tắt + Kinh doanh (cùng 1 khoá: 2 tab dùng chung cache). */
+export function useBcDinhKiSales(f: DkFilters, enabled = true) {
   return useKdQuery(
-    "bc-dinh-ki",
+    "bc-dinh-ki-kinh-doanh",
     f,
-    () => analyticsKdApi.periodicDetail(f),
+    () => analyticsKdApi.periodicSales(f),
     enabled,
   );
 }
 
-export function usePeriodicDashboard(
-  f: KdFilters,
-  view: DashboardView,
-  enabled = true,
-) {
+/** BC Định Kì: lợi nhuận gộp theo kỳ — chỉ gọi khi có quyền Quản Trị. */
+export function useBcDinhKiProfit(f: DkFilters, enabled = true) {
   return useKdQuery(
-    "bc-dinh-ki-dashboard",
-    { ...f, view },
-    () => analyticsKdApi.periodicDashboard(f, view),
+    "bc-dinh-ki-loi-nhuan",
+    f,
+    () => analyticsKdApi.periodicProfit(f),
     enabled,
   );
 }
 
-export function usePeriodicRegion(f: KdFilters, enabled = true) {
+/** BC Định Kì › Kho: tồn kho & xuất nhập (quyền Xuất nhập tồn). */
+export function useBcDinhKiStock(f: DkFilters, enabled = true) {
   return useKdQuery(
-    "bc-dinh-ki-vung",
+    "bc-dinh-ki-kho-ton",
     f,
-    () => analyticsKdApi.periodicRegion(f),
+    () => analyticsKdApi.periodicStock(f),
+    enabled,
+  );
+}
+
+/** BC Định Kì › Kho: hao hụt (quyền Hàng huỷ). */
+export function useBcDinhKiStockLosses(f: DkFilters, enabled = true) {
+  return useKdQuery(
+    "bc-dinh-ki-kho-hao-hut",
+    f,
+    () => analyticsKdApi.periodicStockLosses(f),
+    enabled,
+  );
+}
+
+/** BC Định Kì › Kho: cảnh báo kho (quyền Thu mua / Chuyển kho). */
+export function useBcDinhKiStockAlerts(f: DkFilters, enabled = true) {
+  return useKdQuery(
+    "bc-dinh-ki-kho-canh-bao",
+    f,
+    () => analyticsKdApi.periodicStockAlerts(f),
+    enabled,
+  );
+}
+
+/** BC Định Kì › Tài chính: lãi thuần (quyền Quản Trị). */
+export function useBcDinhKiNetProfit(f: DkFilters, enabled = true) {
+  return useKdQuery(
+    "bc-dinh-ki-lai-thuan",
+    f,
+    () => analyticsKdApi.periodicFinance(f),
+    enabled,
+  );
+}
+
+/** BC Định Kì › Tài chính: sổ quỹ + quỹ nội bộ (quyền Báo cáo tài chính). */
+export function useBcDinhKiCash(f: DkFilters, enabled = true) {
+  return useKdQuery(
+    "bc-dinh-ki-tien",
+    f,
+    () => analyticsKdApi.periodicCash(f),
+    enabled,
+  );
+}
+
+/** BC Định Kì › Tài chính: công nợ phải thu (quyền Báo cáo công nợ khách). */
+export function useBcDinhKiReceivables(f: DkFilters, enabled = true) {
+  return useKdQuery(
+    "bc-dinh-ki-phai-thu",
+    f,
+    () => analyticsKdApi.periodicReceivables(f),
+    enabled,
+  );
+}
+
+/** BC Định Kì › Tài chính: công nợ phải trả (quyền Báo cáo công nợ NCC). */
+export function useBcDinhKiPayables(f: DkFilters, enabled = true) {
+  return useKdQuery(
+    "bc-dinh-ki-phai-tra",
+    f,
+    () => analyticsKdApi.periodicPayables(f),
     enabled,
   );
 }
