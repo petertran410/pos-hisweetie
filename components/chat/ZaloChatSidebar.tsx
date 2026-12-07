@@ -27,7 +27,7 @@ import { useIsClient, useIsMobile } from "@/lib/hooks/useIsMobile";
 import { useChatContext, useRecentChats } from "@/lib/hooks/useSmaxChat";
 import { newCount } from "@/lib/chat/seen";
 import { RecentChatRow, UnseenBadge, useOpenRecentChat } from "./RecentChatsList";
-import { pickChannel, useActiveChannel, groupsOnChannel } from "@/lib/chat/channels";
+import { pickChannel, useActiveChannel, groupsOnChannel, userOnChannel } from "@/lib/chat/channels";
 import { customerSource } from "@/lib/chat/threadSource";
 import { platformLabel } from "@/lib/chat/platforms";
 import { LooseChat } from "./LooseChat";
@@ -1138,8 +1138,9 @@ function ChannelChat({ ctx }: { ctx: ChatContext }) {
   }
   // Zalo cá nhân: ID Zalo / nhóm của khách; kênh khác (OA, Facebook, Shopee…): hội thoại đã gắn đúng kênh
   const zaloweb = channel.platform === "zaloweb";
-  const { user, others } = ctx.contacts;
-  // ID nhóm của đúng tài khoản Zalo đang chọn (ID nhóm tài khoản khác không gửi được qua kênh này)
+  const { others } = ctx.contacts;
+  // Số Zalo / ID nhóm của đúng tài khoản Zalo đang chọn (số của tài khoản khác không gửi được qua kênh này)
+  const user = userOnChannel(ctx.contacts, channel.pagePid);
   const groups = groupsOnChannel(ctx.contacts.groups, channel.pagePid);
   const group = groups.find((g) => g.id === groupId) ?? groups[0];
   const other = zaloweb ? undefined : others.find((c) => c.pagePid === channel.pagePid);
@@ -1371,7 +1372,9 @@ function ChannelChat({ ctx }: { ctx: ChatContext }) {
             <div className="text-center text-gray-500 py-6">
               <p className="mb-2">
                 {kind === "user"
-                  ? "Khách chưa có ID Zalo cá nhân."
+                  ? (ctx.contacts.users ?? []).length
+                    ? `Khách chưa có ID Zalo trên kênh ${channel.name} (số Zalo ở kênh khác không dùng được ở kênh này).`
+                    : "Khách chưa có ID Zalo cá nhân."
                   : "Khách chưa có nhóm Zalo."}
               </p>
               {canManage ? (

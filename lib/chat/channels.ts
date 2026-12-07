@@ -22,6 +22,18 @@ export function useActiveChannel(enabled = true) {
   return { channels: channels ?? [], usable, channel, isLoading };
 }
 
+/**
+ * Số Zalo cá nhân của khách dùng được trên kênh: số của đúng tài khoản Zalo đó, không có thì số cũ chưa rõ
+ * tài khoản. Số của tài khoản khác gửi qua kênh này sẽ tới sai người → không trả.
+ */
+export function userOnChannel<T extends { pagePid?: string | null }>(
+  contacts: { user: T | null; users?: T[] },
+  pagePid: string | undefined,
+): T | null {
+  const users = contacts.users ?? (contacts.user ? [contacts.user] : []);
+  return users.find((u) => !!pagePid && u.pagePid === pagePid) ?? users.find((u) => !u.pagePid) ?? null;
+}
+
 /** Nhóm Zalo dùng được trên kênh: ID nhóm của đúng tài khoản Zalo đó (hoặc chưa rõ tài khoản). */
 export function groupsOnChannel<T extends { pagePid?: string | null }>(groups: T[], pagePid: string | undefined): T[] {
   return groups.filter((g) => !g.pagePid || g.pagePid === pagePid);

@@ -45,7 +45,7 @@ import {
 import { priceBooksApi } from "@/lib/api";
 import { productsApi } from "@/lib/api/products";
 import { apiClient } from "@/lib/config/api";
-import { takePosOrderDraft } from "@/lib/ai/ai-compose";
+import { takeHashOrderDraft, takePosOrderDraft } from "@/lib/ai/ai-compose";
 import { ordersApi } from "@/lib/api/orders";
 import { INVOICE_STATUS } from "@/lib/types/invoice";
 import {
@@ -2794,7 +2794,8 @@ export default function BanHangPage() {
   useEffect(() => {
     if (!aiOrderDraft || !isInitialized || aiDraftHandled.current) return;
     aiDraftHandled.current = true;
-    const draft = takePosOrderDraft();
+    // Olaz gửi đơn qua phần # của link; màn chat Smax trên POS qua sessionStorage
+    const draft = takeHashOrderDraft() ?? takePosOrderDraft();
     router.replace("/ban-hang", { scroll: false });
     if (!draft) return;
     if (!canCreateOrder) {
