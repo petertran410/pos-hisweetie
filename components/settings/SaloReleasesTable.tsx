@@ -6,7 +6,7 @@ import { TablePagination, paginate } from "@/components/shared/TablePagination";
 import { formatDate } from "@/lib/utils";
 import { useDownloadSaloFile } from "@/lib/hooks/useSaloReleases";
 import type { SaloRelease } from "@/lib/types/salo-releases";
-import { formatFileSize } from "./saloFormat";
+import { formatFileSize, saloBuildNote } from "./saloFormat";
 
 const LIMIT = 10;
 
@@ -47,8 +47,10 @@ export function SaloReleasesTable({ releases }: { releases: SaloRelease[] }) {
             {pageItems.map((r, i) => (
               <tr key={r.build} className="border-t">
                 <td className="px-4 py-2.5 text-gray-700">
-                  <span className="font-medium text-gray-900">{r.version}</span>{" "}
-                  <span className="text-gray-500">(build {r.build})</span>
+                  <span className="font-medium text-gray-900">{r.version}</span>
+                  {saloBuildNote(r) && (
+                    <span className="text-gray-500"> {saloBuildNote(r)}</span>
+                  )}
                   {current === 1 && i === 0 && (
                     <span className="ml-2 rounded bg-green-100 px-2 py-0.5 text-xs font-medium text-green-700">
                       Mới nhất

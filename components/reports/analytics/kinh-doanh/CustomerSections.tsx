@@ -511,7 +511,7 @@ export function DetailSection({
         head={[
           { label: "Tên Khách Cha" },
           { label: "Người đại diện" },
-          { label: "So Sánh WoW %", width: "40%" },
+          { label: "So với kỳ trước (%)", width: "40%" },
         ]}
         rows={rows.map((r) => [
           <span key="k" className="line-clamp-1" title={r.key ?? ""}>
@@ -531,6 +531,10 @@ export function DetailSection({
       />
     );
   };
+  // Kỳ đang lọc so với kỳ so sánh của các thẻ "Tất Cả" (backend trả nhãn ngày).
+  const weekNote = data.compare
+    ? `${data.compare.label} so với ${data.compare.previousLabel} · khách VIP Cty`
+    : undefined;
   return (
     <div className="space-y-3">
       <Panel
@@ -565,7 +569,7 @@ export function DetailSection({
       </Panel>
       <Panel
         title="Tổng hợp doanh số theo khách hàng (theo tuần)"
-        subtitle="Khách cha › Sản phẩm · Doanh Số WoW %">
+        subtitle="Khách cha › Sản phẩm · Doanh Số WoW % (tuần chưa hết: so với cùng các thứ của tuần trước)">
         <KdPivot
           filters={filters}
           rows={DETAIL_PIVOT_WEEK.rows}
@@ -580,22 +584,10 @@ export function DetailSection({
         />
       </Panel>
       <div className="grid gap-3 xl:grid-cols-2">
-        <Panel
-          title="10 KH key tăng mua"
-          subtitle={
-            data.week
-              ? `${data.week.label} so với tuần trước · khách VIP Cty`
-              : undefined
-          }>
+        <Panel title="10 KH key tăng mua" subtitle={weekNote}>
           {wowList(data.increase, "#27AE60")}
         </Panel>
-        <Panel
-          title="10 KH key giảm mua"
-          subtitle={
-            data.week
-              ? `${data.week.label} so với tuần trước · khách VIP Cty`
-              : undefined
-          }>
+        <Panel title="10 KH key giảm mua" subtitle={weekNote}>
           {wowList(data.decrease, "#EB5757")}
         </Panel>
       </div>

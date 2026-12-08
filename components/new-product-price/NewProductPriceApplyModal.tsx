@@ -47,6 +47,7 @@ export function NewProductPriceApplyModal({
             ? `1 thùng = ${formatNumber(p.product.conversionValue)} ${p.product.unit ?? ""}`.trim()
             : "—",
         ],
+        ["Bán trực tiếp", p.product.isDirectSale ? "Có" : "Không"],
         ["Bảng giá chung", fmtMoney(p.product.basePrice)],
         [
           "Liên kết Misa",

@@ -56,6 +56,7 @@ FIELD_LABEL.documents = "Tài liệu";
 
 function fmtValue(v: unknown): string {
   if (v === null || v === undefined || v === "") return "—";
+  if (typeof v === "boolean") return v ? "Có" : "Không";
   if (Array.isArray(v)) return `${v.length} mục`;
   if (typeof v === "number") return formatNumber(v);
   if (typeof v === "string" && /^\d{4}-\d{2}-\d{2}T/.test(v))

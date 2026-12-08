@@ -74,6 +74,8 @@ export function NppFieldValue({
             (t.supplierFactory ? `${t.supplierFactory} (từ Lark)` : "—")}
         </>
       );
+    case "yesno":
+      return <>{v === true ? "Có" : v === false ? "Không" : "—"}</>;
     case "customers":
       return (
         <>
@@ -342,6 +344,20 @@ export function NppFieldInput({
           value={(v as string) || undefined}
           onChange={(item) => set(f.key, item?.code ?? null)}
           fetchItems={newProductPriceApi.misaItems}
+        />
+      );
+    case "yesno":
+      // Không chọn sẵn — người dùng bắt buộc chọn Có hoặc Không
+      return (
+        <SearchableSelect
+          variant="form"
+          options={[
+            { value: "true", label: "Có" },
+            { value: "false", label: "Không" },
+          ]}
+          value={v === true ? "true" : v === false ? "false" : ""}
+          onChange={(x) => set(f.key, x === "" ? null : x === "true")}
+          placeholder="Chọn Có hoặc Không"
         />
       );
     case "customers":
