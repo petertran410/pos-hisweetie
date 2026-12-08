@@ -28,7 +28,7 @@ export default function SaloAppPage() {
             error={error as Error | null}
           />
           <PermissionGate resource="salo" action="manage">
-            <SaloPublishCard latestBuild={latest?.build} />
+            <SaloPublishCard latest={latest} />
           </PermissionGate>
           {releases && releases.length > 0 && (
             <SaloReleasesTable releases={releases} />

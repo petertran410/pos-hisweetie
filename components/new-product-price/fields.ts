@@ -18,6 +18,7 @@ export type NppFieldType =
   | "factory"
   | "misa"
   | "customers"
+  | "yesno"
   | "computed";
 
 export interface NppFieldDef {
@@ -98,6 +99,13 @@ export const NPP_SECTIONS: NppSectionDef[] = [
         key: "middleName",
         label: "Nguồn gốc hàng",
         type: "middle",
+        required: true,
+      },
+      {
+        // Không chọn sẵn: bắt buộc chọn; tạo hàng hóa theo lựa chọn này (chưa chọn = Không)
+        key: "isDirectSale",
+        label: "Được bán trực tiếp",
+        type: "yesno",
         required: true,
       },
       { key: "arrivalDate", label: "Thời gian hàng về", type: "date" },

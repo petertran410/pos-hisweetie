@@ -3,6 +3,7 @@ import type {
   PublishSaloReleaseResult,
   SaloRelease,
 } from "@/lib/types/salo-releases";
+import { saloVersionLabel } from "@/components/settings/saloFormat";
 
 /** Tải về file app ~25 MB: chờ lâu hơn 30 s mặc định. */
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
@@ -11,10 +12,14 @@ const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
  * còn mỗi đoạn nhỏ chỉ mất vài giây và lỗi thì chỉ gửi lại đoạn đó. Backend nhận tối đa 8 MB một đoạn.
  */
 export const SALO_CHUNK_BYTES = 4 * 1024 * 1024;
-const CHUNK_TIMEOUT_MS = 2 * 60 * 1000;
+/** Đã gặp mạng tải lên ~50 KB/s: 4 MB mất ~80 s, nên để dư nhiều (lỗi quá giờ vẫn được thử lại). */
+const CHUNK_TIMEOUT_MS = 5 * 60 * 1000;
 const CHUNK_ATTEMPTS = 3;
 
-/** Phần cần biết trong release.json (do scripts/release-update.sh tạo). */
+/**
+ * Phần cần biết trong release.json (do scripts/release-update.sh tạo). `version` gồm cả build ("1.4.1"); `build` là
+ * số Sparkle so (1004001), luôn tăng theo phiên bản.
+ */
 export interface SaloReleaseDescriptor {
   version: string;
   build: number;
@@ -39,14 +44,14 @@ function isRetryable(error: unknown): boolean {
 }
 
 /**
- * Đọc release.json và đối chiếu với zip/dmg đã chọn trước khi gửi gì lên, để lỗi (sai tên, sai dung lượng, build
- * không lớn hơn bản mới nhất) hiện ngay thay vì sau khi tải xong ~50 MB.
+ * Đọc release.json và đối chiếu với zip/dmg đã chọn trước khi gửi gì lên, để lỗi (sai tên, sai dung lượng, không
+ * mới hơn bản mới nhất) hiện ngay thay vì sau khi tải xong ~50 MB.
  */
 export async function readSaloRelease(
   json: File,
   zip: File,
   dmg: File,
-  latestBuild?: number,
+  latest?: { version: string; build: number },
 ): Promise<{ text: string; descriptor: SaloReleaseDescriptor }> {
   const text = await json.text();
   let descriptor: SaloReleaseDescriptor;
@@ -71,9 +76,9 @@ export async function readSaloRelease(
       "Dung lượng file không khớp release.json — chọn lại đúng 3 file trong cùng một thư mục dist/",
     );
   }
-  if (latestBuild !== undefined && build <= latestBuild) {
+  if (latest && build <= latest.build) {
     throw new Error(
-      `Build ${build} phải lớn hơn bản mới nhất (build ${latestBuild}). Build lại với SALO_BUILD=${latestBuild + 1}.`,
+      `Bản ${saloVersionLabel(descriptor)} phải mới hơn bản mới nhất ở đây (${saloVersionLabel(latest)}). Tăng build hoặc phiên bản rồi build lại.`,
     );
   }
   return { text, descriptor };

@@ -11,7 +11,15 @@ import {
   pickSaloFiles,
   usePublishSaloRelease,
 } from "@/lib/hooks/useSaloReleases";
-import { formatFileSize } from "./saloFormat";
+import type { SaloRelease } from "@/lib/types/salo-releases";
+import {
+  formatFileSize,
+  formatRemaining,
+  saloVersionLabel,
+} from "./saloFormat";
+
+/** Dưới mức này (≈ 4 MB mất hơn 20 giây) thì nhắc giữ trang mở. */
+const SLOW_UPLOAD_BYTES_PER_SECOND = 200 * 1024;
 
 const input =
   "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
@@ -33,7 +41,7 @@ function checkFiles(files: File[]): string | null {
 }
 
 /** Tải bản mới lên (quyền salo:manage). */
-export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
+export function SaloPublishCard({ latest }: { latest?: SaloRelease }) {
   const publish = usePublishSaloRelease();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -41,6 +49,9 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
   /** release.json đối chiếu với zip/dmg ngay khi chọn (sai tên, dung lượng, build cũ → báo trước khi gửi). */
   const [mismatch, setMismatch] = useState<string | null>(null);
   const [progress, setProgress] = useState<SaloUploadProgress | null>(null);
+  /** Lúc bắt đầu gửi và tốc độ trung bình: trên mạng chậm (~50 KB/s) mỗi đoạn mất cả phút, nên hiện tốc độ + thời gian còn lại. */
+  const startedAt = useRef(0);
+  const [speed, setSpeed] = useState(0);
   const problem = checkFiles(files) ?? mismatch;
   const percent = progress?.total
     ? Math.floor((progress.sent / progress.total) * 100)
@@ -51,7 +62,7 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
     setMismatch(null);
     const { json, zip, dmg } = pickSaloFiles(next);
     if (checkFiles(next) || !json || !zip || !dmg) return;
-    readSaloRelease(json, zip, dmg, latestBuild).catch((e: Error) =>
+    readSaloRelease(json, zip, dmg, latest).catch((e: Error) =>
       setMismatch(e.message),
     );
   };
@@ -60,9 +71,17 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
     if (list?.length) choose(Array.from(list));
   };
 
-  const submit = () =>
+  const onProgress = (next: SaloUploadProgress) => {
+    setProgress(next);
+    const seconds = (Date.now() - startedAt.current) / 1000;
+    if (next.sent > 0 && seconds > 0) setSpeed(next.sent / seconds);
+  };
+
+  const submit = () => {
+    startedAt.current = Date.now();
+    setSpeed(0);
     publish.mutate(
-      { files, notes, latestBuild, onProgress: setProgress },
+      { files, notes, latest, onProgress },
       {
         onSuccess: () => {
           setFiles([]);
@@ -71,6 +90,7 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
         onSettled: () => setProgress(null),
       },
     );
+  };
 
   return (
     <div className="max-w-2xl rounded-lg border bg-white">
@@ -82,14 +102,15 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
         <p className="mt-1 text-sm text-gray-600">
           Trong repo zalo-swift-re chạy{" "}
           <code className="rounded bg-gray-100 px-1 text-xs">
-            SALO_VERSION=&lt;phiên bản&gt; ./scripts/release-update.sh
+            SALO_VERSION=1.4 ./scripts/release-update.sh
           </code>
           , rồi chọn cả 3 file trong thư mục{" "}
           <code className="rounded bg-gray-100 px-1 text-xs">
-            dist/Salo-&lt;phiên bản&gt;-&lt;build&gt;/
+            dist/Salo-1.4.1/
           </code>
-          . Số build tự tăng theo các bản đã build trên máy và phải lớn hơn bản
-          mới nhất ở đây{latestBuild ? ` (${latestBuild})` : ""}.
+          . Build đánh lại từ 1 cho mỗi phiên bản (1.4.1, 1.4.2, rồi 1.5.1…) và
+          bản mới phải mới hơn bản mới nhất ở đây
+          {latest ? ` (${saloVersionLabel(latest)})` : ""}.
         </p>
       </div>
 
@@ -175,7 +196,19 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
               {progress.file
                 ? `Đang gửi ${progress.file} · ${formatFileSize(progress.sent)} / ${formatFileSize(progress.total)} (${percent}%)`
                 : "Đã gửi xong, đang kiểm tra và phát hành…"}
+              {progress.file &&
+                (speed > 0
+                  ? ` · ${formatFileSize(speed)}/s · ${formatRemaining((progress.total - progress.sent) / speed)}`
+                  : " · đang đo tốc độ…")}
             </p>
+            {progress.file &&
+              speed > 0 &&
+              speed < SLOW_UPLOAD_BYTES_PER_SECOND && (
+                <p className="mt-1 text-xs text-amber-700">
+                  Mạng tải lên đang chậm: cứ để trang mở, đừng tải lại hay đóng
+                  trang cho tới khi xong.
+                </p>
+              )}
           </div>
         )}
 

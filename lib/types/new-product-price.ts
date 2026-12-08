@@ -79,6 +79,8 @@ export interface NppTicket {
   moqCartons: number | null;
   deliveryTerms: string | null;
   importName: string | null;
+  /** Thu Mua chọn "Được bán trực tiếp"; null = chưa chọn. */
+  isDirectSale: boolean | null;
   arrivalDate: string | null;
   launchDate: string | null;
   publicationInfo: string | null;
@@ -297,6 +299,8 @@ export interface NppApplyPreview {
       weight: number | null;
       basePrice: number | null;
       conversionValue: number | null;
+      /** Được bán trực tiếp (chưa chọn = không). */
+      isDirectSale: boolean;
       misaCode: string | null;
       misaName: string | null;
       misaUnit: string | null;

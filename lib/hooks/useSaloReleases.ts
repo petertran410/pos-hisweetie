@@ -5,6 +5,7 @@ import {
   saloReleasesApi,
   type SaloUploadProgress,
 } from "@/lib/api/salo-releases";
+import { saloVersionLabel } from "@/components/settings/saloFormat";
 
 const SALO_RELEASES_KEY = ["saloReleases"];
 
@@ -53,12 +54,12 @@ export function usePublishSaloRelease() {
     mutationFn: async ({
       files,
       notes,
-      latestBuild,
+      latest,
       onProgress,
     }: {
       files: File[];
       notes: string;
-      latestBuild?: number;
+      latest?: { version: string; build: number };
       onProgress: (progress: SaloUploadProgress) => void;
     }) => {
       const { json, zip, dmg } = pickSaloFiles(files);
@@ -67,7 +68,7 @@ export function usePublishSaloRelease() {
           "Cần đủ 3 file: release.json, Salo-….zip và Salo-….dmg",
         );
       }
-      const { text } = await readSaloRelease(json, zip, dmg, latestBuild);
+      const { text } = await readSaloRelease(json, zip, dmg, latest);
       const total = zip.size + dmg.size;
       let sent = 0;
       for (const file of [zip, dmg]) {
@@ -82,9 +83,7 @@ export function usePublishSaloRelease() {
     },
     onSuccess: (release) => {
       queryClient.invalidateQueries({ queryKey: SALO_RELEASES_KEY });
-      toast.success(
-        `Đã phát hành Salo ${release.version} (build ${release.build})`,
-      );
+      toast.success(`Đã phát hành Salo ${saloVersionLabel(release)}`);
     },
     onError: (e: Error) => toast.error(e.message || "Tải bản mới lên thất bại"),
   });

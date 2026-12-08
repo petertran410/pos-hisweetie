@@ -5,7 +5,7 @@ import { LoadingButton } from "@/components/ui/LoadingButton";
 import { formatDate } from "@/lib/utils";
 import { useDownloadSaloFile } from "@/lib/hooks/useSaloReleases";
 import type { SaloRelease } from "@/lib/types/salo-releases";
-import { formatFileSize } from "./saloFormat";
+import { formatFileSize, saloBuildNote } from "./saloFormat";
 
 /** Bản mới nhất + nút tải file cài lần đầu (.dmg) + hướng dẫn cài. */
 export function SaloDownloadCard({
@@ -55,10 +55,13 @@ export function SaloDownloadCard({
             <div className="flex items-center justify-between gap-4">
               <div className="text-sm text-gray-700">
                 <div className="font-medium text-gray-900">
-                  Salo {latest.version}{" "}
-                  <span className="font-normal text-gray-500">
-                    (build {latest.build})
-                  </span>
+                  Salo {latest.version}
+                  {saloBuildNote(latest) && (
+                    <span className="font-normal text-gray-500">
+                      {" "}
+                      {saloBuildNote(latest)}
+                    </span>
+                  )}
                 </div>
                 <div className="text-gray-500">
                   {formatDate(latest.publishedAt)} ·{" "}
