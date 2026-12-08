@@ -17,8 +17,6 @@ import {
   formatRemaining,
   saloVersionLabel,
 } from "./saloFormat";
-import { progress, percent } from "motion";
-import { div } from "motion/react-client";
 
 /** Dưới mức này (≈ 4 MB mất hơn 20 giây) thì nhắc giữ trang mở. */
 const SLOW_UPLOAD_BYTES_PER_SECOND = 200 * 1024;
