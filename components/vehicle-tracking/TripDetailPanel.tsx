@@ -54,6 +54,7 @@ import { vehicleMapColor } from "@/lib/vehicle-tracking/vehicle-icons";
 import { isDepot, planLine, routeLines, tripStops } from "./tripMapData";
 import { Chip, Empty, ErrorNote, useNow } from "./ui";
 import { AssignCarrierModal } from "./AssignCarrierModal";
+import { TripMapLegend } from "./TripMapLegend";
 
 /** "10.77, 106.70" / "10.77 106.70" → toạ độ hợp lệ hoặc null */
 export function parseLatLng(text: string): { lat: number; lng: number } | null {
@@ -398,6 +399,14 @@ export function TripDetailPanel({
               : "Sửa toạ độ trên bản đồ"}
           </button>
         )}
+        {/* Chú thích màu tuyến / điểm dừng; dưới nút Sửa toạ độ khi có */}
+        <div
+          className={`absolute right-3 z-[500] ${editable ? "top-14" : "top-3"}`}
+        >
+          <TripMapLegend
+            routeColor={vehicleMapColor(trip.vehicle.id, vehicle?.color)}
+          />
+        </div>
       </div>
 
       <LeadCard
@@ -989,8 +998,19 @@ function ReorderDetail({
           .join(" · ")}
       </span>
       <span className="block">
-        Dự kiến tiếp theo: <b>{String(detail.expectedStopName ?? "—")}</b> ·
-        Thực tế đến: <b>{String(detail.actualStopName ?? "—")}</b>
+        Dự kiến tiếp theo: <b>{String(detail.expectedStopName ?? "—")}</b> ·{" "}
+        {detail.reason === "off_leg" ? (
+          <>
+            Xe đi hướng khác
+            {typeof detail.offLegM === "number"
+              ? ` (lệch chặng ~${(detail.offLegM / 1000).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} km)`
+              : ""}
+          </>
+        ) : (
+          <>
+            Thực tế đến: <b>{String(detail.actualStopName ?? "—")}</b>
+          </>
+        )}
       </span>
       {before.length > 0 && (
         <span className="block" style={muted}>
@@ -1046,6 +1066,16 @@ function EventsTimeline({ trip }: { trip: DeliveryTripDetail }) {
                     · {stopName.get(e.stopId)}
                   </span>
                 )}
+                {/* Tới vì đứng lâu gần điểm (ngoài bán kính) / đánh dấu tay */}
+                {e.type === "ARRIVED" &&
+                  (e.detail?.longStop === true ||
+                    e.detail?.manual === true) && (
+                    <span style={{ color: "var(--dt-text-secondary)" }}>
+                      {e.detail.manual === true
+                        ? " · đánh dấu tay"
+                        : ` · xe đứng lâu cách điểm ~${Math.round(Number(e.detail.distanceM ?? 0))} m`}
+                    </span>
+                  )}
                 {e.type === "ROUTE_REORDERED" && e.detail && (
                   <ReorderDetail detail={e.detail} at={e.at} />
                 )}

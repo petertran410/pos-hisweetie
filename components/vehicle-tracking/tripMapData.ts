@@ -151,6 +151,33 @@ const dist2 = (a: LatLng, b: LatLng) => {
   return (a[0] - b[0]) ** 2 + ((a[1] - b[1]) * kx) ** 2;
 };
 
+/** Xe cách tuyến tối đa chừng này (m) thì coi là đang trên tuyến (sai số GPS) — nối xe vào đường dự kiến */
+const CONNECT_M = 60;
+
+/** Khoảng cách (m, xấp xỉ phẳng) từ `p` tới 2 đoạn polyline quanh điểm `k` */
+function distanceToSegmentsM(points: LatLng[], k: number, p: LatLng): number {
+  const kx = Math.cos((p[0] * Math.PI) / 180);
+  const toXY = (q: LatLng) => [(q[1] - p[1]) * kx, q[0] - p[0]];
+  let best = Infinity;
+  for (const [i, j] of [
+    [k - 1, k],
+    [k, k + 1],
+  ]) {
+    const a = points[i];
+    const b = points[j];
+    if (!a || !b) continue;
+    const [ax, ay] = toXY(a);
+    const [bx, by] = toXY(b);
+    const dx = bx - ax;
+    const dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    const t = len2 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+    best = Math.min(best, Math.hypot(ax + t * dx, ay + t * dy));
+  }
+  if (best === Infinity) best = Math.sqrt(dist2(points[k], p));
+  return best * 111_320;
+}
+
 /** Chỉ số điểm polyline gần nhất trong [from, to] */
 function nearestIndex(
   points: LatLng[],
@@ -208,8 +235,9 @@ export function splitByProgress(
   const hi = idx[Math.min(last + 1, idx.length - 1)] ?? points.length - 1;
   const here: LatLng = [vehicle.lat, vehicle.lng];
   const k = nearestIndex(points, here, lo, Math.max(lo, hi));
-  // Xe xa tuyến (GPS trễ / đi đường khác) → không nối thẳng tới xe, tách tại điểm gần nhất trên tuyến
-  const onRoute = Math.sqrt(dist2(points[k], here)) * 111_320 <= 1_000;
+  // Chỉ nối xe vào tuyến khi xe nằm trên tuyến (sai số GPS): xe đi đường khác thì không vẽ đoạn thẳng từ xe tới
+  // tuyến (cắt ngang nhà cửa — không phải đường đi được); tách tại điểm gần nhất trên tuyến
+  const onRoute = distanceToSegmentsM(points, k, here) <= CONNECT_M;
   const done = onRoute
     ? [...points.slice(0, k + 1), here]
     : points.slice(0, k + 1);

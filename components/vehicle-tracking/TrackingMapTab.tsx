@@ -101,7 +101,7 @@ const writeFleetOpen = (open: boolean) => {
   }
   window.dispatchEvent(new Event(PREF_EVENT));
 };
-const subscribePref = (cb: () => void) => {
+export const subscribePref = (cb: () => void) => {
   window.addEventListener(PREF_EVENT, cb);
   window.addEventListener("storage", cb);
   return () => {
@@ -139,14 +139,14 @@ const writeHidden = (ids: number[]) => {
 };
 /** Khung chú thích bản đồ mở / thu gọn (nhớ theo trình duyệt, mặc định mở) */
 const LEGEND_KEY = "vt-legend-open";
-const readLegendOpen = () => {
+export const readLegendOpen = () => {
   try {
     return localStorage.getItem(LEGEND_KEY) !== "0";
   } catch {
     return true;
   }
 };
-const writeLegendOpen = (open: boolean) => {
+export const writeLegendOpen = (open: boolean) => {
   try {
     localStorage.setItem(LEGEND_KEY, open ? "1" : "0");
   } catch {
