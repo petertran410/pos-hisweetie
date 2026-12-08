@@ -155,7 +155,9 @@ export function vehicleAlerts(
       add(
         "reorder",
         "Đổi lộ trình",
-        `Đến ${actual}${expected ? ` trước ${expected}` : ""} — đã tối ưu lại lộ trình`,
+        d.reason === "off_leg"
+          ? `Đi hướng khác${expected ? ` thay vì tới ${expected}` : ""} — đã tối ưu lại lộ trình`
+          : `Đến ${actual}${expected ? ` trước ${expected}` : ""} — đã tối ưu lại lộ trình`,
         reorder.stopId,
         m,
       );
