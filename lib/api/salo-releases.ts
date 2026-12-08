@@ -11,7 +11,8 @@ const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
  * còn mỗi đoạn nhỏ chỉ mất vài giây và lỗi thì chỉ gửi lại đoạn đó. Backend nhận tối đa 8 MB một đoạn.
  */
 export const SALO_CHUNK_BYTES = 4 * 1024 * 1024;
-const CHUNK_TIMEOUT_MS = 2 * 60 * 1000;
+/** Đã gặp mạng tải lên ~50 KB/s: 4 MB mất ~80 s, nên để dư nhiều (lỗi quá giờ vẫn được thử lại). */
+const CHUNK_TIMEOUT_MS = 5 * 60 * 1000;
 const CHUNK_ATTEMPTS = 3;
 
 /** Phần cần biết trong release.json (do scripts/release-update.sh tạo). */

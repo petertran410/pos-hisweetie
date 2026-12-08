@@ -11,7 +11,7 @@ import {
   pickSaloFiles,
   usePublishSaloRelease,
 } from "@/lib/hooks/useSaloReleases";
-import { formatFileSize } from "./saloFormat";
+import { formatFileSize, formatRemaining } from "./saloFormat";
 
 const input =
   "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
@@ -41,6 +41,9 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
   /** release.json đối chiếu với zip/dmg ngay khi chọn (sai tên, dung lượng, build cũ → báo trước khi gửi). */
   const [mismatch, setMismatch] = useState<string | null>(null);
   const [progress, setProgress] = useState<SaloUploadProgress | null>(null);
+  /** Lúc bắt đầu gửi và tốc độ đo được: trên mạng chậm (~50 KB/s) mỗi đoạn mất cả phút, nên hiện tốc độ + thời gian còn lại. */
+  const startedAt = useRef(0);
+  const [speed, setSpeed] = useState(0);
   const problem = checkFiles(files) ?? mismatch;
   const percent = progress?.total
     ? Math.floor((progress.sent / progress.total) * 100)
@@ -60,9 +63,17 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
     if (list?.length) choose(Array.from(list));
   };
 
-  const submit = () =>
+  const onProgress = (next: SaloUploadProgress) => {
+    setProgress(next);
+    const seconds = (Date.now() - startedAt.current) / 1000;
+    if (next.sent > 0 && seconds > 0) setSpeed(next.sent / seconds);
+  };
+
+  const submit = () => {
+    startedAt.current = Date.now();
+    setSpeed(0);
     publish.mutate(
-      { files, notes, latestBuild, onProgress: setProgress },
+      { files, notes, latestBuild, onProgress },
       {
         onSuccess: () => {
           setFiles([]);
@@ -71,6 +82,7 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
         onSettled: () => setProgress(null),
       },
     );
+  };
 
   return (
     <div className="max-w-2xl rounded-lg border bg-white">
@@ -175,7 +187,17 @@ export function SaloPublishCard({ latestBuild }: { latestBuild?: number }) {
               {progress.file
                 ? `Đang gửi ${progress.file} · ${formatFileSize(progress.sent)} / ${formatFileSize(progress.total)} (${percent}%)`
                 : "Đã gửi xong, đang kiểm tra và phát hành…"}
+              {progress.file &&
+                (speed > 0
+                  ? ` · ${formatFileSize(speed)}/s · ${formatRemaining((progress.total - progress.sent) / speed)}`
+                  : " · đang đo tốc độ…")}
             </p>
+            {progress.file && speed > 0 && speed < 200 * 1024 && (
+              <p className="mt-1 text-xs text-amber-700">
+                Mạng tải lên đang chậm: cứ để trang mở, đừng tải lại trang. Ở
+                mạng văn phòng việc này chỉ mất vài giây.
+              </p>
+            )}
           </div>
         )}
 
