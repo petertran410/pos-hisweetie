@@ -28,8 +28,13 @@ export function KhWeeklyView({
   metric: AnalyticsMetric;
 }) {
   const who = kind === "vip" ? "KH VIP Cty" : "KH key";
-  const sub = data.currentWeek
-    ? `${data.currentWeek.label} so với tuần trước (Doanh số dòng hàng)`
+  const cw = data.currentWeek;
+  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+  // Tuần chưa hết so với cùng các thứ của tuần trước → ghi rõ các ngày đang so.
+  const sub = cw
+    ? cw.from && cw.to && cw.previous
+      ? `Tuần ${cw.wk}: ${dm(cw.from)} - ${dm(cw.to)} so với ${dm(cw.previous.from)} - ${dm(cw.previous.to)} (Doanh số dòng hàng)`
+      : `${cw.label} so với tuần trước (Doanh số dòng hàng)`
     : undefined;
   return (
     <div className="space-y-3">
@@ -51,7 +56,7 @@ export function KhWeeklyView({
       </div>
       <Panel
         title="Tổng hợp doanh số theo khách hàng"
-        subtitle={`Giá trị: ${metricTitle(metric)} trong kỳ · Doanh Số WoW %: cả tuần so với tuần trước`}>
+        subtitle={`Giá trị: ${metricTitle(metric)} trong kỳ · Doanh Số WoW %: cả tuần so với tuần trước (tuần chưa hết: so với cùng các thứ của tuần trước)`}>
         <WeekPivot data={data} />
       </Panel>
     </div>

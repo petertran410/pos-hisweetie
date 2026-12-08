@@ -17,6 +17,8 @@ import {
   formatRemaining,
   saloVersionLabel,
 } from "./saloFormat";
+import { progress, percent } from "motion";
+import { div } from "motion/react-client";
 
 /** Dưới mức này (≈ 4 MB mất hơn 20 giây) thì nhắc giữ trang mở. */
 const SLOW_UPLOAD_BYTES_PER_SECOND = 200 * 1024;
@@ -63,7 +65,7 @@ export function SaloPublishCard({ latest }: { latest?: SaloRelease }) {
     const { json, zip, dmg } = pickSaloFiles(next);
     if (checkFiles(next) || !json || !zip || !dmg) return;
     readSaloRelease(json, zip, dmg, latest).catch((e: Error) =>
-      setMismatch(e.message),
+      setMismatch(e.message)
     );
   };
 
@@ -88,7 +90,7 @@ export function SaloPublishCard({ latest }: { latest?: SaloRelease }) {
           setNotes("");
         },
         onSettled: () => setProgress(null),
-      },
+      }
     );
   };
 
