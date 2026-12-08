@@ -570,8 +570,8 @@ export interface CustomerSectionData {
     region: string | null;
     value: number;
   }[];
-  // detail (WoW)
-  week?: (DateRange & { label: string; previous: DateRange }) | null;
+  // detail: 10 KH key — kỳ đang lọc so với kỳ so sánh của các thẻ "Tất Cả"
+  compare?: { label: string; previousLabel: string } | null;
   increase?: {
     key: string | null;
     current: number;

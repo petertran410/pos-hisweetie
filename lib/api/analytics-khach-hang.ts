@@ -59,7 +59,14 @@ export interface KhWeekly {
   updatedAt: string;
   weekOptions: { wk: number; label: string }[];
   weeks: { wk: number; label: string }[];
-  currentWeek: { wk: number; label: string } | null;
+  /** from–to: các ngày của tuần cuối (tới hôm nay); previous: kỳ so WoW (tuần chưa hết → cùng các thứ). */
+  currentWeek: {
+    wk: number;
+    label: string;
+    from?: string;
+    to?: string;
+    previous?: { from: string; to: string } | null;
+  } | null;
   increase: { name: string; value: number }[];
   decrease: { name: string; value: number }[];
   pivot: {
