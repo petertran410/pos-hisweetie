@@ -44,13 +44,19 @@ export interface KhFilterOptions {
 export type KhMonthRow = MetricRow & { m: number };
 
 // ── VIP / Key Persale ───────────────────────────────────────────────────────
-export interface KhWeekCell {
-  /** Giá trị theo chỉ số đang chọn (null = trống, tô hồng như Power BI). */
-  v: number | null;
-  /** Revenue WoW % (null = tuần trước không có doanh số). */
-  w: number | null;
+/** Ô của bảng tổng hợp (giá trị theo chỉ số đang chọn; null = không có số). */
+export interface KhWeeklyCells {
+  /** Kỳ này. */
+  cur: number | null;
+  /** Kỳ trước (cùng kỳ so sánh với 10 KH tăng / giảm). */
+  prev: number | null;
+  /** (kỳ này − kỳ trước) / kỳ trước; null khi kỳ trước không có số. */
+  growth: number | null;
+  /** Ngày mua gần nhất tới hết kỳ này (yyyy-mm-dd). */
+  last: string | null;
+  /** Cột xu hướng trong kỳ này: m:YYYY-MM (tháng) / w:N (tuần); thiếu khoá = không có số. */
+  t: Record<string, number>;
 }
-export type KhWeekCells = Record<string, KhWeekCell>;
 
 export interface KhWeekly {
   period: KhPeriod | null;
@@ -58,23 +64,31 @@ export interface KhWeekly {
   metric: AnalyticsMetric;
   updatedAt: string;
   weekOptions: { wk: number; label: string }[];
-  weeks: { wk: number; label: string }[];
-  /** from–to: các ngày của tuần cuối (tới hôm nay); previous: kỳ so WoW (tuần chưa hết → cùng các thứ). */
-  currentWeek: {
-    wk: number;
+  /** Kỳ này (kỳ lọc / tuần chọn) so với kỳ trước (kỳ so sánh của các thẻ / tuần trước). */
+  compare: {
     label: string;
-    from?: string;
-    to?: string;
-    previous?: { from: string; to: string } | null;
+    previousLabel: string;
+    from: string;
+    to: string;
+    prevFrom: string;
+    prevTo: string;
   } | null;
+  /** Đầu / cuối cột "+/− %" khi xem Doanh số. */
   increase: { name: string; value: number }[];
   decrease: { name: string; value: number }[];
-  pivot: {
-    total: KhWeekCells;
-    parents: {
+  table: {
+    months: { key: string; label: string }[];
+    weeks: { key: string; label: string }[];
+    total: KhWeeklyCells;
+    rows: {
+      /** Khoá dòng (VIP: mã gốc; Key: tên khách cha). */
+      key: string;
+      /** VIP: tên mã chính (gộp mã phụ); Key: tên khách cha. */
       name: string;
-      cells: KhWeekCells;
-      products: { code: string; name: string; cells: KhWeekCells }[];
+      /** Khách cha để tra người đại diện. */
+      parent: string | null;
+      cells: KhWeeklyCells;
+      products: { code: string; name: string; cells: KhWeeklyCells }[];
     }[];
   } | null;
 }
@@ -140,7 +154,7 @@ export interface KhRepeat {
 export interface KhNewCustomers {
   period: KhPeriod | null;
   compareLabel?: string;
-  compareRange?: { from: string; to: string };
+  compareRange?: { from: string; to: string; months?: number[] };
   updatedAt: string;
   cards: { newCustomers: CardValue; revenueNew: CardValue } | null;
   byMonth: {

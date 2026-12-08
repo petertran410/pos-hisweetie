@@ -13,7 +13,10 @@ import {
   QtOverviewCards,
   QtOverviewCharts,
 } from "@/components/reports/analytics/quan-tri/QtOverview";
-import { METRIC_OPTIONS } from "@/components/reports/analytics/analyticsFormat";
+import {
+  METRIC_OPTIONS,
+  periodText,
+} from "@/components/reports/analytics/analyticsFormat";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
 import { qtFiltersFromKd, type QtMetric } from "@/lib/api/analytics-quan-tri";
@@ -21,8 +24,6 @@ import { useBusinessOverview } from "@/lib/hooks/useAnalyticsReports";
 import { useQtOverview } from "@/lib/hooks/useAnalyticsQuanTri";
 import { useReportAccess } from "@/lib/permissions/reportPermissions";
 import { formatDate } from "@/lib/utils";
-
-const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
 
 /** Số giá vốn / lợi nhuận lấy từ API Quản Trị → cần quyền xem báo cáo đó. */
 const PROFIT_PERM = "reports:analytics_management";
@@ -77,13 +78,9 @@ export default function AnalyticsBusinessPage() {
           )}
           {data?.period && (
             <span>
-              Kỳ: {fmtDate(data.period.from)} – {fmtDate(data.period.to)}
+              Kỳ: {periodText(data.period)}
               {data.compareRange && (
-                <>
-                  {" "}
-                  · So với: {fmtDate(data.compareRange.from)} –{" "}
-                  {fmtDate(data.compareRange.to)}
-                </>
+                <> · So với: {periodText(data.compareRange)}</>
               )}
             </span>
           )}

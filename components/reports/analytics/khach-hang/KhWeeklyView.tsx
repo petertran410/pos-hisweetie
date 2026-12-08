@@ -3,7 +3,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
-import type { KhWeekCells, KhWeekly } from "@/lib/api/analytics-khach-hang";
+import type { KhWeekly, KhWeeklyCells } from "@/lib/api/analytics-khach-hang";
 import { metricTitle } from "../analyticsFormat";
 import { Panel } from "../shared/AnalyticsCharts";
 import { PercentBarList } from "./KhCharts";
@@ -11,13 +11,14 @@ import { formatNumber } from "@/lib/utils";
 import { useKdParentReps } from "@/lib/hooks/useAnalyticsKinhDoanh";
 
 const pct = (v: number) =>
-  `${formatNumber(v * 100, "en-US", { min: 2, max: 2 })}%`;
+  `${v > 0 ? "+" : ""}${formatNumber(v * 100, "en-US", { min: 1, max: 1 })}%`;
+const dmy = (iso: string) =>
+  `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+/** Màu chữ +/− %: giảm đỏ, tăng xanh. */
+const growthClass = (g: number | null) =>
+  g === null ? "" : g < 0 ? "text-red-700" : g > 0 ? "text-green-700" : "";
 
-/** Màu chữ % WoW như Power BI: < 0 đỏ, 0 – 1000 xanh. */
-const wowColor = (w: number | null) =>
-  w === null ? undefined : w < 0 ? "#D64550" : w < 1000 ? "#1A8403" : undefined;
-
-/** Trang VIP / Key Persale: 10 KH tăng / giảm mua (WoW) + bảng tổng hợp theo tuần. */
+/** Trang VIP / Key Persale: 10 KH tăng / giảm mua + bảng tổng hợp (cùng kỳ này / kỳ trước). */
 export function KhWeeklyView({
   data,
   kind,
@@ -28,14 +29,8 @@ export function KhWeeklyView({
   metric: AnalyticsMetric;
 }) {
   const who = kind === "vip" ? "KH VIP Cty" : "KH key";
-  const cw = data.currentWeek;
-  const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
-  // Tuần chưa hết so với cùng các thứ của tuần trước → ghi rõ các ngày đang so.
-  const sub = cw
-    ? cw.from && cw.to && cw.previous
-      ? `Tuần ${cw.wk}: ${dm(cw.from)} - ${dm(cw.to)} so với ${dm(cw.previous.from)} - ${dm(cw.previous.to)} (Doanh số dòng hàng)`
-      : `${cw.label} so với tuần trước (Doanh số dòng hàng)`
-    : undefined;
+  const c = data.compare;
+  const sub = c ? `${c.label} so với ${c.previousLabel} (Doanh số)` : undefined;
   return (
     <div className="space-y-3">
       <div className="grid gap-3 lg:grid-cols-2">
@@ -54,173 +49,221 @@ export function KhWeeklyView({
           />
         </Panel>
       </div>
-      <Panel
-        title="Tổng hợp doanh số theo khách hàng"
-        subtitle={`Giá trị: ${metricTitle(metric)} trong kỳ · Doanh Số WoW %: cả tuần so với tuần trước (tuần chưa hết: so với cùng các thứ của tuần trước)`}>
-        <WeekPivot data={data} />
-      </Panel>
+      <SummaryTable data={data} kind={kind} metric={metric} />
     </div>
   );
 }
 
-function WeekPivot({ data }: { data: KhWeekly }) {
+function SummaryTable({
+  data,
+  kind,
+  metric,
+}: {
+  data: KhWeekly;
+  kind: "vip" | "key";
+  metric: AnalyticsMetric;
+}) {
+  const t = data.table;
+  const c = data.compare;
   const [open, setOpen] = useState<Set<string>>(new Set());
+  // Chưa bấm: lọc từ 2 tháng → cột theo tháng, 1 tháng / 1 tuần → theo tuần.
+  const [mode, setMode] = useState<"month" | "week" | null>(null);
   const parentReps = useKdParentReps();
-  const parents = useMemo(() => data.pivot?.parents ?? [], [data.pivot]);
-  if (!data.pivot || !parents.length)
+  const rows = useMemo(() => t?.rows ?? [], [t]);
+  const view = mode ?? ((t?.months.length ?? 0) >= 2 ? "month" : "week");
+  const trend = (view === "month" ? t?.months : t?.weeks) ?? [];
+
+  const title =
+    kind === "vip"
+      ? "Tổng hợp doanh số khách VIP"
+      : "Tổng hợp doanh số khách key";
+  const subtitle = [
+    kind === "vip"
+      ? "Mỗi dòng: 1 khách nhóm Khách VIP Cty (gộp mã chính + mã phụ)"
+      : "Mỗi dòng: 1 khách cha thuộc nhóm KEY / VIP",
+    `Giá trị: ${metricTitle(metric)}`,
+    c ? `Kỳ này ${c.label} · Kỳ trước ${c.previousLabel}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const right = (
+    <div className="dt-seg dt-seg-sm">
+      {(["month", "week"] as const).map((m) => (
+        <button
+          key={m}
+          type="button"
+          data-on={view === m}
+          onClick={() => setMode(m)}>
+          {m === "month" ? "Tháng" : "Tuần"}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (!t || !rows.length)
     return (
-      <div
-        className="p-6 text-center text-[13px]"
-        style={{ color: "var(--dt-text-muted)" }}>
-        Không có dữ liệu
-      </div>
+      <Panel title={title} subtitle={subtitle} right={right}>
+        <div
+          className="p-6 text-center text-[13px]"
+          style={{ color: "var(--dt-text-muted)" }}>
+          Không có dữ liệu
+        </div>
+      </Panel>
     );
-  const allOpen = open.size === parents.length;
-  const toggle = (name: string) =>
+
+  const allOpen = open.size === rows.length;
+  const toggle = (key: string) =>
     setOpen((s) => {
       const n = new Set(s);
-      if (n.has(name)) n.delete(name);
-      else n.add(name);
+      if (n.has(key)) n.delete(key);
+      else n.add(key);
       return n;
     });
 
-  const cellsOf = (cells: KhWeekCells, bold = false) =>
-    data.weeks.map((w) => {
-      const c = cells[String(w.wk)] ?? { v: null, w: null };
-      return (
-        <Fragment key={w.wk}>
+  const td = "px-2.5 py-1.5 text-right dt-mono whitespace-nowrap";
+  const num = (v: number | null | undefined) =>
+    v === null || v === undefined ? "" : formatNumber(Math.round(v));
+  const cellsOf = (x: KhWeeklyCells, bold = false, last = true) => {
+    const b = bold ? "font-semibold" : "";
+    return (
+      <>
+        <td className={`${td} ${b} border-l`}>{num(x.cur)}</td>
+        <td className={`${td} ${b}`}>{num(x.prev)}</td>
+        <td className={`${td} ${b} ${growthClass(x.growth)}`}>
+          {x.growth === null ? "" : pct(x.growth)}
+        </td>
+        <td className={`${td} ${b}`}>{last && x.last ? dmy(x.last) : ""}</td>
+        {trend.map((col, i) => (
           <td
-            className={`px-2.5 py-1.5 text-right dt-mono whitespace-nowrap ${bold ? "font-semibold" : ""}`}
-            style={{ background: c.v === null ? "#efb5b9" : undefined }}>
-            {c.v === null ? "" : formatNumber(Math.round(c.v))}
+            key={col.key}
+            className={`${td} ${b} ${i === 0 ? "border-l" : ""}`}>
+            {num(x.t[col.key])}
           </td>
-          <td
-            className={`px-2.5 py-1.5 text-right dt-mono whitespace-nowrap ${bold ? "font-semibold" : ""}`}
-            style={{ color: wowColor(c.w) }}>
-            {c.w === null ? "" : pct(c.w)}
-          </td>
-        </Fragment>
-      );
-    });
+        ))}
+      </>
+    );
+  };
 
   const th =
-    "px-2.5 py-2 font-semibold text-[12px] whitespace-nowrap border-b text-right";
+    "px-2.5 py-2 font-semibold text-[12px] whitespace-nowrap border-b text-right align-bottom";
   return (
-    <div className="space-y-2">
-      <div className="flex justify-end">
-        <button
-          type="button"
-          className="text-[12.5px] font-medium px-2.5 py-1 rounded-md hover:bg-gray-50"
-          style={{ color: "var(--dt-text-secondary)" }}
-          onClick={() =>
-            setOpen(allOpen ? new Set() : new Set(parents.map((p) => p.name)))
-          }>
-          {allOpen ? "Thu gọn tất cả" : "Mở tất cả sản phẩm"}
-        </button>
-      </div>
-      <div
-        className="border rounded-lg overflow-auto"
-        style={{ maxHeight: 620, borderColor: "var(--dt-border)" }}>
-        <table className="w-full text-[12.5px] border-collapse">
-          <thead
-            className="sticky top-0 z-10"
-            style={{
-              background: "#F3F8F9",
-              color: "var(--dt-text-secondary)",
-            }}>
-            <tr>
-              <th
-                rowSpan={2}
-                className="px-2.5 py-2 text-left font-semibold text-[12px] border-b sticky left-0 z-20 min-w-[260px]"
-                style={{ background: "#F3F8F9" }}>
-                Tên Khách Cha / Sản Phẩm
-              </th>
-              <th
-                rowSpan={2}
-                className="px-2.5 py-2 text-left font-semibold text-[12px] border-b border-l whitespace-nowrap"
-                style={{ borderColor: "var(--dt-border)" }}>
-                Người đại diện
-              </th>
-              {data.weeks.map((w) => (
+    <Panel title={title} subtitle={subtitle} right={right}>
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <button
+            type="button"
+            className="text-[12.5px] font-medium px-2.5 py-1 rounded-md hover:bg-gray-50"
+            style={{ color: "var(--dt-text-secondary)" }}
+            onClick={() =>
+              setOpen(allOpen ? new Set() : new Set(rows.map((r) => r.key)))
+            }>
+            {allOpen ? "Thu gọn tất cả" : "Mở tất cả sản phẩm"}
+          </button>
+        </div>
+        <div
+          className="border rounded-lg overflow-auto"
+          style={{ maxHeight: 620, borderColor: "var(--dt-border)" }}>
+          <table className="w-full text-[12.5px] border-collapse">
+            <thead
+              className="sticky top-0 z-10"
+              style={{
+                background: "#F3F8F9",
+                color: "var(--dt-text-secondary)",
+              }}>
+              <tr>
                 <th
-                  key={w.wk}
-                  colSpan={2}
-                  className="px-2.5 pt-2 pb-1 text-center font-semibold text-[12px] whitespace-nowrap border-l"
-                  style={{ borderColor: "var(--dt-border)" }}>
-                  {w.label}
+                  className="px-2.5 py-2 text-left font-semibold text-[12px] border-b sticky left-0 z-20 min-w-[260px] align-bottom"
+                  style={{ background: "#F3F8F9" }}>
+                  {kind === "vip" ? "Khách VIP" : "Khách cha"} / Sản phẩm
                 </th>
-              ))}
-            </tr>
-            <tr>
-              {data.weeks.map((w) => (
-                <Fragment key={w.wk}>
-                  <th className={`${th} border-l`}>Giá trị</th>
-                  <th className={th}>Doanh Số WoW %</th>
-                </Fragment>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {parents.map((p) => {
-              const isOpen = open.has(p.name);
-              return (
-                <Fragment key={p.name}>
-                  <tr
-                    className="border-b hover:bg-[#F7FBFC]"
-                    style={{ borderColor: "var(--dt-border)" }}>
-                    <td className="px-2.5 py-1.5 sticky left-0 bg-white font-semibold">
-                      <button
-                        type="button"
-                        className="inline-flex items-center gap-1 text-left"
-                        onClick={() => toggle(p.name)}>
-                        {isOpen ? (
-                          <ChevronDown className="w-3.5 h-3.5 shrink-0" />
-                        ) : (
-                          <ChevronRight className="w-3.5 h-3.5 shrink-0" />
-                        )}
-                        {p.name || "(Trống)"}
-                      </button>
-                    </td>
-                    <td
-                      className="px-2.5 py-1.5 border-l whitespace-nowrap"
+                <th className="px-2.5 py-2 text-left font-semibold text-[12px] border-b border-l whitespace-nowrap align-bottom">
+                  Người đại diện
+                </th>
+                <th className={`${th} border-l`} title={c?.label}>
+                  Kỳ này
+                </th>
+                <th className={th} title={c?.previousLabel}>
+                  Kỳ trước
+                </th>
+                <th className={th}>+/− %</th>
+                <th className={th}>Mua gần nhất</th>
+                {trend.map((col, i) => {
+                  // "Tuần 47 (16/11 - 22/11)" → 2 dòng cho cột hẹp.
+                  const [head, dates] = col.label.split(" (");
+                  return (
+                    <th
+                      key={col.key}
+                      className={`${th} ${i === 0 ? "border-l" : ""}`}>
+                      {head}
+                      {dates && (
+                        <div className="font-normal text-[11px]">
+                          {dates.replace(")", "")}
+                        </div>
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => {
+                const isOpen = open.has(r.key);
+                return (
+                  <Fragment key={r.key}>
+                    <tr
+                      className="border-b hover:bg-[#F7FBFC]"
                       style={{ borderColor: "var(--dt-border)" }}>
-                      {(p.name && parentReps[p.name]) || ""}
-                    </td>
-                    {cellsOf(p.cells, true)}
-                  </tr>
-                  {isOpen &&
-                    p.products.map((x) => (
-                      <tr
-                        key={x.code}
-                        className="border-b hover:bg-[#F7FBFC]"
-                        style={{ borderColor: "var(--dt-border)" }}>
-                        <td className="pl-8 pr-2.5 py-1.5 sticky left-0 bg-white">
-                          {x.name}
-                        </td>
-                        <td
-                          className="border-l"
-                          style={{ borderColor: "var(--dt-border)" }}
-                        />
-                        {cellsOf(x.cells)}
-                      </tr>
-                    ))}
-                </Fragment>
-              );
-            })}
-          </tbody>
-          <tfoot className="sticky bottom-0" style={{ background: "#F3F8F9" }}>
-            <tr>
-              <td
-                className="px-2.5 py-2 font-bold sticky left-0"
-                style={{ background: "#F3F8F9" }}>
-                Tổng
-              </td>
-              <td />
-              {cellsOf(data.pivot.total, true)}
-            </tr>
-          </tfoot>
-        </table>
+                      <td className="px-2.5 py-1.5 sticky left-0 bg-white font-semibold">
+                        <button
+                          type="button"
+                          className="inline-flex items-center gap-1 text-left"
+                          onClick={() => toggle(r.key)}>
+                          {isOpen ? (
+                            <ChevronDown className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          {r.name || "(Trống)"}
+                        </button>
+                      </td>
+                      <td className="px-2.5 py-1.5 border-l whitespace-nowrap">
+                        {(r.parent && parentReps[r.parent]) || ""}
+                      </td>
+                      {cellsOf(r.cells, true)}
+                    </tr>
+                    {isOpen &&
+                      r.products.map((x) => (
+                        <tr
+                          key={x.code}
+                          className="border-b hover:bg-[#F7FBFC]"
+                          style={{ borderColor: "var(--dt-border)" }}>
+                          <td className="pl-8 pr-2.5 py-1.5 sticky left-0 bg-white">
+                            {x.name}
+                          </td>
+                          <td className="border-l" />
+                          {cellsOf(x.cells)}
+                        </tr>
+                      ))}
+                  </Fragment>
+                );
+              })}
+            </tbody>
+            <tfoot
+              className="sticky bottom-0"
+              style={{ background: "#F3F8F9" }}>
+              <tr>
+                <td
+                  className="px-2.5 py-2 font-bold sticky left-0"
+                  style={{ background: "#F3F8F9" }}>
+                  Tổng
+                </td>
+                <td className="border-l" />
+                {cellsOf(t.total, true, false)}
+              </tr>
+            </tfoot>
+          </table>
+        </div>
       </div>
-    </div>
+    </Panel>
   );
 }

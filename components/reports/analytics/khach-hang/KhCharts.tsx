@@ -26,6 +26,7 @@ import {
   TOOLTIP_STYLE,
   metricAxis,
   metricLabel,
+  periodText,
 } from "../analyticsFormat";
 import { Empty, axisTick } from "../shared/AnalyticsCharts";
 import { formatDate, formatNumber } from "@/lib/utils";
@@ -45,8 +46,8 @@ export function KhPeriodNote({
   compare,
 }: {
   fetching: boolean;
-  period?: { from: string; to: string } | null;
-  compare?: { from: string; to: string } | null;
+  period?: { from: string; to: string; months?: number[] } | null;
+  compare?: { from: string; to: string; months?: number[] } | null;
 }) {
   return (
     <div
@@ -55,13 +56,8 @@ export function KhPeriodNote({
       {fetching && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
       {period && (
         <span>
-          Kỳ: {fmtDate(period.from)} – {fmtDate(period.to)}
-          {compare && (
-            <>
-              {" "}
-              · So với: {fmtDate(compare.from)} – {fmtDate(compare.to)}
-            </>
-          )}
+          Kỳ: {periodText(period)}
+          {compare && <> · So với: {periodText(compare)}</>}
         </span>
       )}
     </div>

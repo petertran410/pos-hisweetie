@@ -501,24 +501,30 @@ export function DetailSection({
 }) {
   const [cols, setCols] = useState<"month" | "week">("month");
   const parentReps = useKdParentReps();
+  // Khách key: theo khách cha; khách VIP: tên tài khoản chính, người đại diện theo khách cha của nó.
   const wowList = (
-    rows: CustomerSectionData["increase"] = [],
+    rows: {
+      name: string | null;
+      parent: string | null;
+      growth: number | null;
+    }[],
     color: string,
+    nameLabel = "Tên Khách Cha",
   ) => {
     const max = Math.max(0.0001, ...rows.map((r) => Math.abs(r.growth ?? 0)));
     return (
       <MiniTable
         head={[
-          { label: "Tên Khách Cha" },
+          { label: nameLabel },
           { label: "Người đại diện" },
           { label: "So với kỳ trước (%)", width: "40%" },
         ]}
         rows={rows.map((r) => [
-          <span key="k" className="line-clamp-1" title={r.key ?? ""}>
-            {r.key ?? BLANK_LABEL}
+          <span key="k" className="line-clamp-1" title={r.name ?? ""}>
+            {r.name ?? BLANK_LABEL}
           </span>,
           <span key="r" className="line-clamp-1">
-            {(r.key && parentReps[r.key]) || ""}
+            {(r.parent && parentReps[r.parent]) || ""}
           </span>,
           <BarCell
             key="b"
@@ -532,9 +538,13 @@ export function DetailSection({
     );
   };
   // Kỳ đang lọc so với kỳ so sánh của các thẻ "Tất Cả" (backend trả nhãn ngày).
-  const weekNote = data.compare
-    ? `${data.compare.label} so với ${data.compare.previousLabel} · khách VIP Cty`
+  const cmpNote = data.compare
+    ? `${data.compare.label} so với ${data.compare.previousLabel}`
     : undefined;
+  const keyNote = cmpNote && `${cmpNote} · khách cha của khách VIP Cty`;
+  const vipNote = cmpNote && `${cmpNote} · gộp mã chính + mã phụ`;
+  const keyRows = (rows: CustomerSectionData["increase"] = []) =>
+    rows.map((r) => ({ name: r.key, parent: r.key, growth: r.growth }));
   return (
     <div className="space-y-3">
       <Panel
@@ -584,11 +594,19 @@ export function DetailSection({
         />
       </Panel>
       <div className="grid gap-3 xl:grid-cols-2">
-        <Panel title="10 KH key tăng mua" subtitle={weekNote}>
-          {wowList(data.increase, "#27AE60")}
+        <Panel title="10 KH key tăng mua" subtitle={keyNote}>
+          {wowList(keyRows(data.increase), "#27AE60")}
         </Panel>
-        <Panel title="10 KH key giảm mua" subtitle={weekNote}>
-          {wowList(data.decrease, "#EB5757")}
+        <Panel title="10 KH key giảm mua" subtitle={keyNote}>
+          {wowList(keyRows(data.decrease), "#EB5757")}
+        </Panel>
+      </div>
+      <div className="grid gap-3 xl:grid-cols-2">
+        <Panel title="10 KH VIP tăng mua" subtitle={vipNote}>
+          {wowList(data.vip?.increase ?? [], "#27AE60", "Tên Khách VIP")}
+        </Panel>
+        <Panel title="10 KH VIP giảm mua" subtitle={vipNote}>
+          {wowList(data.vip?.decrease ?? [], "#EB5757", "Tên Khách VIP")}
         </Panel>
       </div>
     </div>

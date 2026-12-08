@@ -4,8 +4,7 @@ import type { ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import type { QtPeriod } from "@/lib/api/analytics-quan-tri";
 import { formatDate } from "@/lib/utils";
-
-const fmtDate = (iso: string) => iso.split("-").reverse().join("/");
+import { periodText } from "../analyticsFormat";
 
 /** Dòng "Kỳ: … · So với: …" ở góc phải thanh tab. */
 export function QtPeriodInfo({
@@ -14,7 +13,7 @@ export function QtPeriodInfo({
   fetching,
 }: {
   period?: QtPeriod | null;
-  compareRange?: { from: string; to: string } | null;
+  compareRange?: { from: string; to: string; months?: number[] } | null;
   fetching?: boolean;
 }) {
   return (
@@ -24,14 +23,8 @@ export function QtPeriodInfo({
       {fetching && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
       {period && (
         <span>
-          Kỳ: {fmtDate(period.from)} – {fmtDate(period.to)}
-          {compareRange && (
-            <>
-              {" "}
-              · So với: {fmtDate(compareRange.from)} –{" "}
-              {fmtDate(compareRange.to)}
-            </>
-          )}
+          Kỳ: {periodText(period)}
+          {compareRange && <> · So với: {periodText(compareRange)}</>}
         </span>
       )}
     </div>
