@@ -507,6 +507,19 @@ export interface AccountRow {
   familyAmount: number;
 }
 
+/** 1 khách VIP Cty trong 10 KH VIP tăng / giảm mua (mục Chi Tiết). */
+export interface KdVipChange {
+  /** Mã gốc. */
+  key: string;
+  /** Tên tài khoản chính. */
+  name: string;
+  /** Khách cha của tài khoản chính (tra người đại diện). */
+  parent: string | null;
+  current: number;
+  previous: number;
+  growth: number | null;
+}
+
 export interface CustomerSectionData {
   section: CustomerSection;
   updatedAt: string;
@@ -514,7 +527,8 @@ export interface CustomerSectionData {
   metric?: AnalyticsMetric;
   // overview
   compareLabel?: string;
-  compareRange?: DateRange;
+  /** months: các tháng của kỳ so sánh (tháng rời → kỳ so sánh cũng rời). */
+  compareRange?: DateRange & { months?: number[] };
   cards?: Record<
     | "revenue"
     | "newCustomers"
@@ -584,6 +598,11 @@ export interface CustomerSectionData {
     previous: number;
     growth: number | null;
   }[];
+  /** 10 KH VIP Cty (gộp mã chính + mã phụ) — cùng kỳ với 10 KH key. */
+  vip?: {
+    increase: KdVipChange[];
+    decrease: KdVipChange[];
+  };
   // repeat
   months?: (string | number)[];
   byGroup?: { key: string; rate: number | null }[];

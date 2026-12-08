@@ -86,7 +86,8 @@ export interface CardValue {
 export interface BusinessOverview {
   period: { from: string; to: string; months: number[]; year: number } | null;
   compareLabel: string | null;
-  compareRange?: { from: string; to: string };
+  /** months: các tháng của kỳ so sánh (tháng rời → kỳ so sánh cũng rời). */
+  compareRange?: { from: string; to: string; months?: number[] };
   productFilter: boolean;
   axis: AnalyticsAxis;
   updatedAt: string;

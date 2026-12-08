@@ -94,5 +94,21 @@ export const TOOLTIP_STYLE = {
 };
 
 export const BLANK_LABEL = "(Trống)";
+
+/**
+ * Nhãn kỳ: "dd/mm/yyyy – dd/mm/yyyy"; chọn tháng rời (VD tháng 1 + 3) → "Tháng 1, 3/2026",
+ * vì khoảng from – to gồm cả tháng ở giữa không được tính.
+ */
+export function periodText(r: {
+  from: string;
+  to: string;
+  months?: number[];
+}): string {
+  const ms = r.months ?? [];
+  if (ms.some((m, i) => i > 0 && m !== ms[i - 1] + 1))
+    return `Tháng ${ms.join(", ")}/${r.from.slice(0, 4)}`;
+  const d = (iso: string) => iso.split("-").reverse().join("/");
+  return `${d(r.from)} – ${d(r.to)}`;
+}
 /** Tooltip "so với cùng kì" khi năm trước chưa có dữ liệu (trước hoá đơn đầu tiên). */
 export const NO_PREV_LABEL = "Chưa có dữ liệu";

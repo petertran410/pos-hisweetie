@@ -113,7 +113,8 @@ export interface QtGrowthCards {
 export interface QtOverview {
   period: QtPeriod | null;
   compareLabel: string | null;
-  compareRange: { from: string; to: string } | null;
+  /** months: các tháng của kỳ so sánh (tháng rời → kỳ so sánh cũng rời). */
+  compareRange: { from: string; to: string; months?: number[] } | null;
   axis: AnalyticsAxis;
   metric?: QtMetric;
   updatedAt: string;
@@ -284,7 +285,7 @@ export interface QtCustomers {
 export interface QtProducts {
   period: QtPeriod | null;
   compareLabel?: string;
-  compareRange?: { from: string; to: string };
+  compareRange?: { from: string; to: string; months?: number[] };
   metric: QtMetric;
   axis: AnalyticsAxis;
   updatedAt: string;
