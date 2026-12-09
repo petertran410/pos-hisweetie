@@ -126,7 +126,8 @@ export interface CartItem {
   promotionName?: string;
   promotionCode?: string;
   promoLineType?: "gift" | "discounted_buy";
-  // Dòng thực tế trừ bucket PROMO: quà Y luôn true; hàng X phụ thuộc cấu hình CT.
+  // Dòng thực tế trừ bucket PROMO (theo promoStockMode của CT): quà Y khi mode
+  // khác 'none'; hàng X khi mode 'all'. Chỉ dùng để chọn tồn cảnh báo.
   deductPromoStock?: boolean;
   triggerRowId?: string; // rowId dòng SP X kích hoạt CT (để chèn dưới + gỡ cùng)
   triggerProductId?: number; // productId X kích hoạt — dùng khi lưu/re-validate BE
@@ -257,6 +258,19 @@ const getRemainingShippingFee = (
 
   return Math.max(normalizeShippingFee(sourceShippingFee) - allocated, 0);
 };
+
+/**
+ * Nguồn trừ tồn của CT. CT cũ (chưa có promoStockMode) suy từ deductPromoStock.
+ */
+const promoStockModeOf = (
+  p?: { promoStockMode?: string | null; deductPromoStock?: boolean } | null
+): string => p?.promoStockMode ?? (p?.deductPromoStock === false ? "gift_only" : "all");
+
+/** Dòng quà (không phải mua kèm) trừ tồn KM? — false khi CT trừ tồn thường. */
+const giftUsesPromoStock = (
+  p: { promoStockMode?: string | null; deductPromoStock?: boolean } | null | undefined,
+  isBuyY: boolean
+) => !isBuyY && promoStockModeOf(p) !== "none";
 
 /**
  * Tìm dòng quà KM chưa hoàn tất lựa chọn (chặn lưu/tạo).
@@ -562,7 +576,10 @@ const mapDocumentLinesToCartItems = (
           item.promotionId != null ? Number(item.promotionId) : undefined,
         promotionName: item.promotion?.name || item.promotionName || undefined,
         promotionCode: item.promotion?.code || item.promotionCode || undefined,
-        deductPromoStock: promoLineType === "gift",
+        deductPromoStock: giftUsesPromoStock(
+          item.promotion,
+          promoLineType !== "gift"
+        ),
       };
     }
     const ownConditionType = item.conditionType || "normal";
@@ -597,7 +614,7 @@ const mapDocumentLinesToCartItems = (
       promoEnabledIds,
       deductPromoStock:
         ownConditionType === "normal" &&
-        item.promotion?.deductPromoStock === true,
+        item.promotion?.promoStockMode === "all",
     };
   });
 
@@ -1024,7 +1041,7 @@ export default function BanHangPage() {
         // → khi suy ngược số suất phải chia thêm conversionValue của SP quà.
         const cumulativePromoInfo = new Map<
           number,
-          { perTime: number; unitMode?: string }
+          { perTime: number; unitMode?: string; autoGift?: boolean }
         >();
         for (const p of [...discoveryGiftPromos, ...giftPromos]) {
           if (!p.cumulative) continue;
@@ -1037,6 +1054,7 @@ export default function BanHangPage() {
             cumulativePromoInfo.set(p.promotionId, {
               perTime,
               unitMode: p.unitMode,
+              autoGift: !!p.autoGift,
             });
           }
         }
@@ -1070,7 +1088,8 @@ export default function BanHangPage() {
               if (disabledForTab.has(promoId)) continue;
               if (reconstructedSel[promoId]?.length) continue;
               const info = cumulativePromoInfo.get(promoId);
-              if (!info || info.perTime <= 0) continue;
+              // Quà tự chọn (autoGift): engine tự sinh, không có phân bổ để tái dựng.
+              if (!info || info.perTime <= 0 || info.autoGift) continue;
               const dbGifts = oldGifts.filter(
                 (g) => g.promotionId === promoId && Number(g.product?.id) > 0
               );
@@ -1153,7 +1172,7 @@ export default function BanHangPage() {
                   cumulative: p.cumulative,
                   matchedProductIds: p.matchedProductIds,
                   deductPromoStock:
-                    p.deductPromoStock === true &&
+                    promoStockModeOf(p) === "all" &&
                     (p.type === "BUY_X_GET_Y" || p.type === "BUY_N_GET_M_SAME"),
                 }));
               }
@@ -1213,7 +1232,7 @@ export default function BanHangPage() {
                       triggerRowId: anchor.rowId,
                       rewardOptions: promo.rewardOptions,
                       requiresChoice: true,
-                      deductPromoStock: !isBuyY,
+                      deductPromoStock: giftUsesPromoStock(promo, isBuyY),
                     });
                     continue;
                   }
@@ -1257,7 +1276,39 @@ export default function BanHangPage() {
                       triggerRowId: anchor.rowId,
                       rewardOptions: promo.rewardOptions,
                       requiresChoice: false,
-                      deductPromoStock: !isBuyY,
+                      deductPromoStock: giftUsesPromoStock(promo, isBuyY),
+                    });
+                  }
+                  continue;
+                }
+
+                // Quà tự chọn (Mua N tặng M cộng dồn): engine sinh sẵn MỌI dòng
+                // quà (mỗi SP 1 dòng, SP đơn giá thấp nhất mỗi suất). Không gắn
+                // rewardOptions → không hiện bộ đổi quà.
+                if (promo.autoGift) {
+                  for (const line of promo.giftLines || []) {
+                    if (Number(line.quantity) <= 0) continue;
+                    newGifts.push({
+                      rowId: `promo_${promo.promotionId}_gift_${line.productId}`,
+                      product: {
+                        id: line.productId,
+                        name: line.productName,
+                        code: line.productCode || "",
+                        basePrice: 0,
+                      },
+                      quantity: Number(line.quantity),
+                      price: 0,
+                      discount: 0,
+                      conditionType: "normal",
+                      isPromoGift: true,
+                      cumulative: true,
+                      promotionId: promo.promotionId,
+                      promotionName: promo.name,
+                      promotionCode: promo.code,
+                      promoLineType: "gift",
+                      triggerRowId: anchor.rowId,
+                      requiresChoice: false,
+                      deductPromoStock: giftUsesPromoStock(promo, false),
                     });
                   }
                   continue;
@@ -1291,7 +1342,7 @@ export default function BanHangPage() {
                   triggerRowId: anchor.rowId,
                   rewardOptions: promo.rewardOptions,
                   requiresChoice: false,
-                  deductPromoStock: !isBuyY,
+                  deductPromoStock: giftUsesPromoStock(promo, isBuyY),
                 });
                 continue;
               }
@@ -1372,9 +1423,10 @@ export default function BanHangPage() {
                 promoLineType: isBuyY ? "discounted_buy" : "gift",
                 triggerRowId: trigger.rowId,
                 triggerProductId: promo.triggerProductId,
-                rewardOptions: promo.rewardOptions,
+                // Quà tự chọn → không cho đổi SP quà.
+                rewardOptions: promo.autoGift ? undefined : promo.rewardOptions,
                 requiresChoice,
-                deductPromoStock: !isBuyY,
+                deductPromoStock: giftUsesPromoStock(promo, isBuyY),
               });
             }
 

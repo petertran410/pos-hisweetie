@@ -1,23 +1,67 @@
 "use client";
 
-import { useState } from "react";
-import { X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { Plus, X } from "lucide-react";
 import { useCategories } from "@/lib/hooks/useCategories";
+import { useTrademarks } from "@/lib/hooks/useTrademarks";
+import { useUnits } from "@/lib/hooks/useUnits";
+import { FilterSearchableSelect } from "@/components/ui/filters";
 import { PromotionProductRef } from "@/lib/types/promotion";
 import { ProductPicker } from "./ProductPicker";
 
 interface Props {
   label: string;
-  /** Danh sách item (SP hoặc category) đang chọn */
+  /** Danh sách item (SP hoặc bộ lọc nhóm hàng) đang chọn */
   items: PromotionProductRef[];
   /** label hiển thị cho productId (map id -> "name (code)") */
   productLabels: Record<number, string>;
-  onChange: (items: PromotionProductRef[], productLabels: Record<number, string>) => void;
+  onChange: (
+    items: PromotionProductRef[],
+    productLabels: Record<number, string>
+  ) => void;
   /** Hiện ô nhập "trần SL tặng" cho từng dòng (chỉ dùng cho nhóm quà Y). */
   showRewardLimit?: boolean;
 }
 
-/** Chọn nhiều sản phẩm cụ thể HOẶC nhiều nhóm hàng (category) cho X / Y. */
+/** Hook map tradeMarkId → tên thương hiệu (dùng chung cho nhãn bộ lọc). */
+export function useTrademarkNames(): Record<number, string> {
+  const { data } = useTrademarks({ silentForbidden: true });
+  return useMemo(() => {
+    const map: Record<number, string> = {};
+    (data || []).forEach((t) => (map[t.id] = t.name));
+    return map;
+  }, [data]);
+}
+
+/**
+ * Nhãn 1 dòng X/Y: SP cụ thể → "Tên (mã)"; bộ lọc → "Mứt · TH Lermao · ĐV Túi".
+ */
+export function describeProductRef(
+  it: PromotionProductRef,
+  productLabels: Record<number, string>,
+  trademarkNames: Record<number, string>
+): string {
+  if (it.productId) return productLabels[it.productId] || `SP#${it.productId}`;
+  const parts: string[] = [];
+  if (it.categoryName) parts.push(it.categoryName);
+  if (it.tradeMarkId)
+    parts.push(`TH ${trademarkNames[it.tradeMarkId] || `#${it.tradeMarkId}`}`);
+  if (it.unitName) parts.push(`ĐV ${it.unitName}`);
+  return `🏷 ${parts.join(" · ") || "(trống)"}`;
+}
+
+const sameFilter = (a: PromotionProductRef, b: PromotionProductRef) =>
+  !a.productId &&
+  !b.productId &&
+  (a.categoryName || "") === (b.categoryName || "") &&
+  (a.tradeMarkId || 0) === (b.tradeMarkId || 0) &&
+  (a.unitName || "").toLowerCase() === (b.unitName || "").toLowerCase();
+
+/**
+ * Chọn nhiều sản phẩm cụ thể HOẶC nhiều bộ lọc nhóm hàng cho X / Y.
+ * Bộ lọc = nhóm hàng (1 trong 3 cấp) + thương hiệu + đơn vị cơ bản ("dạng đóng
+ * gói"), các tiêu chí được chọn kết hợp AND; nhiều dòng thì OR.
+ */
 export function MultiProductPicker({
   label,
   items,
@@ -26,34 +70,61 @@ export function MultiProductPicker({
   showRewardLimit = false,
 }: Props) {
   const [mode, setMode] = useState<"product" | "category">("product");
+  const [draftCategory, setDraftCategory] = useState("");
+  const [draftTrademark, setDraftTrademark] = useState("");
+  const [draftUnit, setDraftUnit] = useState("");
+
   const { data: parent } = useCategories("parent");
   const { data: middle } = useCategories("middle");
   const { data: child } = useCategories("child");
+  const { data: trademarks } = useTrademarks({ silentForbidden: true });
+  const { data: units } = useUnits();
+  const trademarkNames = useTrademarkNames();
 
-  const allCategories: string[] = [
-    ...(parent || []),
-    ...(middle || []),
-    ...(child || []),
-  ].map((c: any) => c.name);
-  const uniqueCategories = [...new Set(allCategories)];
+  const categoryOptions = useMemo(() => {
+    const names = [...(parent || []), ...(middle || []), ...(child || [])].map(
+      (c) => c.name
+    );
+    return [...new Set(names)].map((name) => ({ value: name, label: name }));
+  }, [parent, middle, child]);
+  const trademarkOptions = useMemo(
+    () =>
+      (trademarks || []).map((t) => ({ value: String(t.id), label: t.name })),
+    [trademarks]
+  );
+  const unitOptions = useMemo(
+    () => (units || []).map((u) => ({ value: u.name, label: u.name })),
+    [units]
+  );
 
   const addProduct = (p: { id: number; name: string; code: string }) => {
     if (items.some((it) => it.productId === p.id)) return;
-    onChange(
-      [...items, { productId: p.id }],
-      { ...productLabels, [p.id]: `${p.name} (${p.code})` },
-    );
+    onChange([...items, { productId: p.id }], {
+      ...productLabels,
+      [p.id]: `${p.name} (${p.code})`,
+    });
   };
 
-  const addCategory = (name: string) => {
-    if (!name || items.some((it) => it.categoryName === name)) return;
-    onChange([...items, { categoryName: name }], productLabels);
+  const canAddFilter = !!(draftCategory || draftTrademark || draftUnit);
+  const addFilter = () => {
+    if (!canAddFilter) return;
+    const ref: PromotionProductRef = {
+      categoryName: draftCategory || null,
+      tradeMarkId: draftTrademark ? Number(draftTrademark) : null,
+      unitName: draftUnit || null,
+    };
+    if (!items.some((it) => sameFilter(it, ref))) {
+      onChange([...items, ref], productLabels);
+    }
+    setDraftCategory("");
+    setDraftTrademark("");
+    setDraftUnit("");
   };
 
   const removeAt = (idx: number) => {
     onChange(
       items.filter((_, i) => i !== idx),
-      productLabels,
+      productLabels
     );
   };
 
@@ -61,9 +132,12 @@ export function MultiProductPicker({
     const rewardLimit = value === "" ? null : Number(value);
     onChange(
       items.map((it, i) => (i === idx ? { ...it, rewardLimit } : it)),
-      productLabels,
+      productLabels
     );
   };
+
+  const labelOf = (it: PromotionProductRef) =>
+    describeProductRef(it, productLabels, trademarkNames);
 
   return (
     <div className="space-y-2">
@@ -74,18 +148,16 @@ export function MultiProductPicker({
           type="button"
           onClick={() => setMode("product")}
           className={`rounded px-3 py-1 text-xs ${
-            mode === "product" ? "bg-blue-500 text-white" : "bg-gray-100"
-          }`}
-        >
+            mode === "product" ? "bg-brand text-white" : "bg-gray-100"
+          }`}>
           Sản phẩm
         </button>
         <button
           type="button"
           onClick={() => setMode("category")}
           className={`rounded px-3 py-1 text-xs ${
-            mode === "category" ? "bg-blue-500 text-white" : "bg-gray-100"
-          }`}
-        >
+            mode === "category" ? "bg-brand text-white" : "bg-gray-100"
+          }`}>
           Nhóm hàng
         </button>
       </div>
@@ -93,18 +165,45 @@ export function MultiProductPicker({
       {mode === "product" ? (
         <ProductPicker value={null} onChange={(p) => p && addProduct(p)} />
       ) : (
-        <select
-          className="w-full rounded border border-gray-300 px-3 py-2 text-sm"
-          value=""
-          onChange={(e) => addCategory(e.target.value)}
-        >
-          <option value="">-- Chọn nhóm hàng --</option>
-          {uniqueCategories.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-3 gap-2">
+            <FilterSearchableSelect
+              size="form"
+              options={categoryOptions}
+              value={draftCategory}
+              onChange={setDraftCategory}
+              placeholder="Nhóm hàng"
+            />
+            <FilterSearchableSelect
+              size="form"
+              options={trademarkOptions}
+              value={draftTrademark}
+              onChange={setDraftTrademark}
+              placeholder="Thương hiệu"
+            />
+            <FilterSearchableSelect
+              size="form"
+              options={unitOptions}
+              value={draftUnit}
+              onChange={setDraftUnit}
+              placeholder="Đơn vị (dạng đóng gói)"
+            />
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] text-gray-400">
+              SP phải khớp mọi tiêu chí đã chọn trong 1 dòng; nhiều dòng thì
+              khớp dòng nào cũng được.
+            </p>
+            <button
+              type="button"
+              onClick={addFilter}
+              disabled={!canAddFilter}
+              className="flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40">
+              <Plus className="h-3.5 w-3.5" />
+              Thêm
+            </button>
+          </div>
+        </div>
       )}
 
       {items.length > 0 &&
@@ -113,13 +212,8 @@ export function MultiProductPicker({
             {items.map((it, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs"
-              >
-                <span className="flex-1 truncate">
-                  {it.productId
-                    ? productLabels[it.productId] || `SP#${it.productId}`
-                    : `🏷 ${it.categoryName}`}
-                </span>
+                className="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs">
+                <span className="flex-1 truncate">{labelOf(it)}</span>
                 <span className="text-gray-400">Trần SL:</span>
                 <input
                   type="number"
@@ -132,8 +226,7 @@ export function MultiProductPicker({
                 <button
                   type="button"
                   onClick={() => removeAt(idx)}
-                  className="text-gray-400 hover:text-red-500"
-                >
+                  className="text-gray-400 hover:text-red-500">
                   <X className="h-3 w-3" />
                 </button>
               </div>
@@ -148,16 +241,12 @@ export function MultiProductPicker({
             {items.map((it, idx) => (
               <span
                 key={idx}
-                className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-1 text-xs"
-              >
-                {it.productId
-                  ? productLabels[it.productId] || `SP#${it.productId}`
-                  : `🏷 ${it.categoryName}`}
+                className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-1 text-xs">
+                {labelOf(it)}
                 <button
                   type="button"
                   onClick={() => removeAt(idx)}
-                  className="text-gray-400 hover:text-red-500"
-                >
+                  className="text-gray-400 hover:text-red-500">
                   <X className="h-3 w-3" />
                 </button>
               </span>

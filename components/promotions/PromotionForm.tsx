@@ -9,6 +9,7 @@ import {
   PromotionReward,
   PromotionProductRef,
   CreatePromotionPayload,
+  PromoStockMode,
   PROMOTION_TYPE_LABELS,
 } from "@/lib/types/promotion";
 import {
@@ -22,6 +23,9 @@ import { useSearchCustomers } from "@/lib/hooks/useCustomers";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { ProductPicker } from "./ProductPicker";
 import { MultiProductPicker } from "./MultiProductPicker";
+
+/** Dòng X/Y là bộ lọc nhóm hàng (không chọn SP cụ thể). */
+const isFilterRef = (it: PromotionProductRef) => !it.productId;
 
 interface Props {
   promotion?: Promotion | null;
@@ -40,6 +44,8 @@ const WEEKDAYS = [
 
 // Loại dùng multi-X/Y (chọn nhiều SP + nhóm hàng)
 const MULTI_TYPES: PromotionType[] = ["BUY_X_GET_Y", "BUY_X_BUY_Y_PRICE"];
+// Loại có danh sách X nhiều dòng (SP / bộ lọc nhóm hàng) → hỗ trợ loại trừ SP
+const MULTI_BUY_TYPES: PromotionType[] = [...MULTI_TYPES, "BUY_N_GET_M_SAME"];
 // cần buyQuantity
 const NEEDS_BUY_QTY: PromotionType[] = [
   "BUY_X_GET_Y",
@@ -52,9 +58,33 @@ const UNIT_MODE_TYPES: PromotionType[] = [
   "BUY_N_GET_M_SAME",
   "BUY_X_BUY_Y_PRICE",
 ];
+// Loại sinh quà → chọn nguồn trừ tồn (X+Y / chỉ Y / tồn thường)
 const PROMO_STOCK_TYPES: PromotionType[] = [
   "BUY_X_GET_Y",
   "BUY_N_GET_M_SAME",
+  "GIFT_BY_INVOICE",
+];
+
+const PROMO_STOCK_OPTIONS: {
+  value: PromoStockMode;
+  label: string;
+  hint: string;
+}[] = [
+  {
+    value: "all",
+    label: "Hàng mua + quà trừ tồn KM",
+    hint: "Cả hàng điều kiện (X) và hàng tặng (Y) đều trừ tồn khuyến mãi.",
+  },
+  {
+    value: "gift_only",
+    label: "Chỉ quà trừ tồn KM",
+    hint: "Hàng tặng (Y) trừ tồn khuyến mãi, hàng mua (X) trừ tồn thường.",
+  },
+  {
+    value: "none",
+    label: "Tất cả trừ tồn thường",
+    hint: "Không dùng tồn khuyến mãi: cả hàng mua lẫn hàng tặng trừ tồn thường.",
+  },
 ];
 
 export function PromotionForm({ promotion, onClose }: Props) {
@@ -81,7 +111,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
     priority: 0,
     autoApply: false,
     stackable: false,
-    deductPromoStock: true,
+    promoStockMode: "all",
     forAllBranch: true,
     forAllCustomer: true,
     forAllUser: true,
@@ -101,23 +131,45 @@ export function PromotionForm({ promotion, onClose }: Props) {
   const [rewardLabel, setRewardLabel] = useState<string>("");
   const [buyItemLabels, setBuyItemLabels] = useState<Record<number, string>>({});
   const [rewardItemLabels, setRewardItemLabels] = useState<Record<number, string>>({});
+  const [excludeLabels, setExcludeLabels] = useState<Record<number, string>>({});
   const [customerLabels, setCustomerLabels] = useState<Record<number, string>>({});
 
   useEffect(() => {
     const promotion = detail;
     if (!promotion) return;
     const rw = promotion.rewards?.[0] || { rewardType: "discount_amount" };
-    const buyItems =
+    const buyItems: PromotionProductRef[] =
       promotion.products?.filter((p) => p.role === "buy").map((p) => ({
         productId: p.productId ?? undefined,
         categoryName: p.categoryName ?? undefined,
+        tradeMarkId: p.tradeMarkId ?? undefined,
+        unitName: p.unitName ?? undefined,
       })) || [];
     const rewardItems =
       promotion.products?.filter((p) => p.role === "reward").map((p) => ({
         productId: p.productId ?? undefined,
         categoryName: p.categoryName ?? undefined,
+        tradeMarkId: p.tradeMarkId ?? undefined,
+        unitName: p.unitName ?? undefined,
         rewardLimit: p.rewardLimit ?? null,
       })) || [];
+    const excludeItems =
+      promotion.products
+        ?.filter((p) => p.role === "exclude")
+        .map((p) => ({
+          productId: p.productId ?? undefined,
+          categoryName: p.categoryName ?? undefined,
+          tradeMarkId: p.tradeMarkId ?? undefined,
+          unitName: p.unitName ?? undefined,
+        })) || [];
+    // CT "Mua N tặng M" cũ lưu 1 SP ở buyProductId → hiển thị thành 1 dòng X.
+    if (
+      promotion.type === "BUY_N_GET_M_SAME" &&
+      buyItems.length === 0 &&
+      rw.buyProductId
+    ) {
+      buyItems.push({ productId: rw.buyProductId });
+    }
 
     setForm({
       code: promotion.code,
@@ -127,7 +179,9 @@ export function PromotionForm({ promotion, onClose }: Props) {
       priority: promotion.priority,
       autoApply: promotion.autoApply,
       stackable: promotion.stackable,
-      deductPromoStock: promotion.deductPromoStock ?? true,
+      promoStockMode:
+        promotion.promoStockMode ??
+        (promotion.deductPromoStock === false ? "gift_only" : "all"),
       startDate: promotion.startDate ? promotion.startDate.slice(0, 16) : undefined,
       endDate: promotion.endDate ? promotion.endDate.slice(0, 16) : undefined,
       applyTimeFrom: promotion.applyTimeFrom || undefined,
@@ -162,6 +216,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
           rewardValue: Number(rw.rewardValue ?? 0),
           buyItems: buyItems.length ? buyItems : undefined,
           rewardItems: rewardItems.length ? rewardItems : undefined,
+          excludeItems: excludeItems.length ? excludeItems : undefined,
         },
       ],
     });
@@ -172,15 +227,21 @@ export function PromotionForm({ promotion, onClose }: Props) {
     // labels cho multi từ products.product
     const bl: Record<number, string> = {};
     const rl: Record<number, string> = {};
+    const el: Record<number, string> = {};
     promotion.products?.forEach((p) => {
       if (p.productId && p.product) {
         const lbl = `${p.product.name} (${p.product.code})`;
         if (p.role === "buy") bl[p.productId] = lbl;
+        else if (p.role === "exclude") el[p.productId] = lbl;
         else rl[p.productId] = lbl;
       }
     });
+    if (rw.buyProduct && !bl[rw.buyProduct.id]) {
+      bl[rw.buyProduct.id] = `${rw.buyProduct.name} (${rw.buyProduct.code})`;
+    }
     setBuyItemLabels(bl);
     setRewardItemLabels(rl);
+    setExcludeLabels(el);
     const cl: Record<number, string> = {};
     promotion.customers?.forEach((c) => {
       cl[c.customerId] = c.customer
@@ -214,6 +275,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
           buyCategoryName: null,
           buyItems: undefined,
           rewardItems: undefined,
+          excludeItems: undefined,
         },
       ],
     }));
@@ -221,6 +283,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
     setRewardLabel("");
     setBuyItemLabels({});
     setRewardItemLabels({});
+    setExcludeLabels({});
   };
 
   const toggleWeekday = (d: number) =>
@@ -243,10 +306,23 @@ export function PromotionForm({ promotion, onClose }: Props) {
     if (!form.code.trim()) return toast.error("Vui lòng nhập mã chương trình");
     if (!form.name.trim()) return toast.error("Vui lòng nhập tên chương trình");
 
+    const rw = form.rewards[0];
+    const hasFilterRef = [...(rw.buyItems || []), ...(rw.rewardItems || [])].some(
+      isFilterRef
+    );
     const payload: CreatePromotionPayload = {
       ...form,
       startDate: form.startDate ? new Date(form.startDate).toISOString() : null,
       endDate: form.endDate ? new Date(form.endDate).toISOString() : null,
+      rewards: [
+        {
+          ...rw,
+          // "Mua N tặng M" dùng danh sách X (buyItems), bỏ field đơn cũ.
+          ...(form.type === "BUY_N_GET_M_SAME" ? { buyProductId: null } : {}),
+          // Loại trừ chỉ có nghĩa khi có dòng bộ lọc nhóm hàng.
+          excludeItems: hasFilterRef ? rw.excludeItems || [] : [],
+        },
+      ],
     };
 
     if (isEdit) {
@@ -257,6 +333,28 @@ export function PromotionForm({ promotion, onClose }: Props) {
   };
 
   const isMulti = MULTI_TYPES.includes(form.type);
+  const supportsExclude =
+    MULTI_BUY_TYPES.includes(form.type) &&
+    [...(reward.buyItems || []), ...(reward.rewardItems || [])].some(isFilterRef);
+  const excludeItems = reward.excludeItems || [];
+  const stockMode: PromoStockMode = form.promoStockMode || "all";
+  // "Quà theo hóa đơn" không có hàng mua X → chỉ 2 lựa chọn (quà trừ tồn KM / thường).
+  const stockOptions =
+    form.type === "GIFT_BY_INVOICE"
+      ? [
+          {
+            value: "gift_only" as PromoStockMode,
+            label: "Quà trừ tồn KM",
+            hint: "Hàng tặng trừ tồn khuyến mãi.",
+          },
+          PROMO_STOCK_OPTIONS[2],
+        ]
+      : PROMO_STOCK_OPTIONS;
+  const isStockOptionActive = (v: PromoStockMode) =>
+    form.type === "GIFT_BY_INVOICE" && v === "gift_only"
+      ? stockMode !== "none"
+      : stockMode === v;
+  const activeStockHint = stockOptions.find((o) => isStockOptionActive(o.value))?.hint;
   const showInvoiceDiscountValue =
     form.type === "INVOICE_DISCOUNT" ||
     form.type === "PRODUCT_DISCOUNT" ||
@@ -379,29 +477,32 @@ export function PromotionForm({ promotion, onClose }: Props) {
                   </label>
                 </div>
                 {supportsPromoStock && (
-                  <label className="flex items-start gap-2 rounded-md border border-pink-200 bg-pink-50 px-3 py-2 text-sm text-gray-700">
-                    <input
-                      type="checkbox"
-                      className="mt-0.5"
-                      checked={form.deductPromoStock ?? true}
-                      onChange={(e) =>
-                        setForm({
-                          ...form,
-                          deductPromoStock: e.target.checked,
-                        })
-                      }
-                    />
-                    <span>
-                      <span className="block font-medium">
-                        Trừ toàn bộ vào tồn kho khuyến mãi
-                      </span>
-                      <span className="block text-xs text-gray-500">
-                        Khi bật, cả hàng điều kiện (X) và hàng tặng (Y) đều trừ
-                        tồn khuyến mãi. Hàng bục rách và cận date vẫn giữ cách
-                        trừ hiện tại.
-                      </span>
-                    </span>
-                  </label>
+                  <div className="rounded-md bg-gray-50 p-3">
+                    <label className="text-xs font-medium text-gray-700">
+                      Nguồn trừ tồn kho
+                    </label>
+                    <div className="mt-1.5 flex flex-wrap gap-2">
+                      {stockOptions.map((o) => (
+                        <button
+                          key={o.value}
+                          type="button"
+                          onClick={() =>
+                            setForm({ ...form, promoStockMode: o.value })
+                          }
+                          className={`rounded px-3 py-1.5 text-sm ${
+                            isStockOptionActive(o.value)
+                              ? "bg-brand text-white"
+                              : "bg-white text-gray-700 border border-gray-300"
+                          }`}>
+                          {o.label}
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-1.5 text-[11px] text-gray-500">
+                      {activeStockHint} Hàng bục rách và cận date vẫn trừ đúng
+                      loại tồn của chúng.
+                    </p>
+                  </div>
                 )}
               </section>
 
@@ -465,18 +566,41 @@ export function PromotionForm({ promotion, onClose }: Props) {
                   </div>
                 )}
 
-                {/* BUY_N_GET_M_SAME: 1 sản phẩm */}
+                {/* BUY_N_GET_M_SAME: nhiều SP / bộ lọc nhóm hàng, quà = SP đã mua */}
                 {form.type === "BUY_N_GET_M_SAME" && (
-                  <div>
-                    <label className="text-xs text-gray-500">Sản phẩm (mua N tặng M)</label>
-                    <ProductPicker
-                      value={reward.buyProductId}
-                      productLabel={buyLabel}
-                      onChange={(p) => {
-                        setReward({ buyProductId: p?.id ?? null });
-                        setBuyLabel(p ? `${p.name} (${p.code})` : "");
+                  <div className="space-y-1.5">
+                    <MultiProductPicker
+                      label="Sản phẩm / nhóm hàng áp dụng (mua N tặng M)"
+                      items={reward.buyItems || []}
+                      productLabels={buyItemLabels}
+                      onChange={(items, labels) => {
+                        setReward({ buyItems: items });
+                        setBuyItemLabels(labels);
                       }}
                     />
+                    <p className="text-[11px] text-gray-500">
+                      {form.stackable
+                        ? "Cộng dồn: gộp số lượng mọi SP trong chương trình. Mỗi suất tặng SP có đơn giá bán trên đơn thấp nhất trong suất đó, hệ thống tự chọn."
+                        : "Không cộng dồn: từng SP phải tự đủ N, tặng chính SP đó. Bật \"Cho phép cộng dồn\" để khách được trộn nhiều SP."}
+                    </p>
+                  </div>
+                )}
+
+                {/* Loại trừ SP / nhóm hàng khỏi các dòng bộ lọc nhóm hàng */}
+                {supportsExclude && (
+                  <div className="space-y-1.5">
+                    <MultiProductPicker
+                      label="Loại trừ sản phẩm / nhóm hàng (không áp dụng dù khớp điều kiện)"
+                      items={excludeItems}
+                      productLabels={excludeLabels}
+                      onChange={(items, labels) => {
+                        setReward({ excludeItems: items });
+                        setExcludeLabels(labels);
+                      }}
+                    />
+                    <p className="text-[11px] text-gray-500">
+                      Ví dụ: loại nhóm &quot;Mẫu thử&quot; để túi mẫu thử 100gr không bị tính là 1 thùng.
+                    </p>
                   </div>
                 )}
 

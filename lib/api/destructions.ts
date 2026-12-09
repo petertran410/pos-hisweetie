@@ -9,6 +9,11 @@ export interface DestructionDetail {
   price: number;
   totalValue: number;
   note?: string;
+  /** Phần bục rách / cận date nằm trong SL hủy (còn lại là thường). */
+  damagedQuantity?: number | string;
+  nearExpiryQuantity?: number | string;
+  /** Lô NSX của phần cận date (null = chưa xác định NSX). */
+  soldExpiryDate?: string | null;
 }
 
 export interface Destruction {
@@ -49,6 +54,9 @@ export interface CreateDestructionData {
     quantity: number;
     // Bỏ trống → BE tự lấy giá vốn hiện tại (user thiếu quyền xem giá vốn).
     price?: number;
+    damagedQuantity?: number;
+    nearExpiryQuantity?: number;
+    soldExpiryDate?: string | null;
   }[];
 }
 

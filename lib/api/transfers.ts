@@ -11,6 +11,16 @@ export interface TransferDetail {
   receivePrice: number;
   totalTransfer: number;
   totalReceive: number;
+  /** Phần bục rách / cận date / KM nằm trong SL chuyển (còn lại là thường). */
+  damagedQuantity?: number | string;
+  nearExpiryQuantity?: number | string;
+  promoQuantity?: number | string;
+  /** Phần theo loại trong SL nhận. */
+  damagedReceived?: number | string;
+  nearExpiryReceived?: number | string;
+  promoReceived?: number | string;
+  /** Lô NSX của phần cận date (null = chưa xác định NSX). */
+  soldExpiryDate?: string | null;
 }
 
 export interface Transfer {
@@ -62,6 +72,13 @@ export interface CreateTransferData {
     receivedQuantity?: number;
     // Bỏ trống → backend lấy giá vốn tại chi nhánh chuyển.
     price?: number;
+    damagedQuantity?: number;
+    nearExpiryQuantity?: number;
+    promoQuantity?: number;
+    damagedReceived?: number;
+    nearExpiryReceived?: number;
+    promoReceived?: number;
+    soldExpiryDate?: string | null;
   }[];
 }
 
