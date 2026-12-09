@@ -52,6 +52,7 @@ import {
   useInternalFundSummary,
 } from "@/lib/hooks/useInternalFund";
 import { useBranchStore } from "@/lib/store/branch";
+import { entryHref } from "@/lib/internal-fund/entry-href";
 import type {
   InternalFundQuery,
   InternalFundTransaction,
@@ -101,20 +102,6 @@ const today = () =>
 const dateLabel = (date: string) =>
   new Date(date).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
 const inputClass = "dt-input h-10 w-full";
-// Nhóm phiếu chi hiện ở trang Phiếu chi kho; phiếu khác mở ở Tài chính nội bộ.
-const WAREHOUSE_EXPENSE_CATEGORIES = [
-  "DELIVERY_FEE",
-  "FUEL",
-  "VEHICLE_CARE",
-  "OTHER_EXPENSE",
-];
-const entryHref = (entry: NonNullable<InternalFundTransaction["entry"]>) =>
-  `${
-    entry.direction === "EXPENSE" &&
-    WAREHOUSE_EXPENSE_CATEGORIES.includes(entry.category)
-      ? "/tai-chinh/phieu-chi-kho"
-      : "/tai-chinh/tai-chinh-noi-bo"
-  }?Code=${encodeURIComponent(entry.code)}`;
 
 const LEDGER_COLUMNS = [
   { key: "code", label: "Mã" },
