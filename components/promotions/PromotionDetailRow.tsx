@@ -14,7 +14,9 @@ import {
   PromotionStats,
   PROMOTION_TYPE_LABELS,
   PROMOTION_STATUS_LABELS,
+  PROMO_STOCK_MODE_LABELS,
 } from "@/lib/types/promotion";
+import { describeProductRef, useTrademarkNames } from "./MultiProductPicker";
 import { formatCurrency } from "@/lib/utils";
 import { CodeLink } from "../shared/CodeLink";
 import { DocumentPreviewModal } from "../shared/DocumentPreviewModal";
@@ -36,6 +38,8 @@ const WEEKDAY_LABELS = ["", "T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 // Loại KM dùng nhiều SP/nhóm (lưu ở bảng products), không dùng buyProduct/rewardProduct đơn.
 const MULTI_TYPES = ["BUY_X_GET_Y", "BUY_X_BUY_Y_PRICE"];
+// Loại sinh quà → có cấu hình nguồn trừ tồn.
+const GIFT_TYPES = ["BUY_X_GET_Y", "BUY_N_GET_M_SAME", "GIFT_BY_INVOICE"];
 
 function fmtDateTime(d?: string | null) {
   if (!d) return "—";
@@ -54,33 +58,51 @@ function productLabel(p?: { name: string; code: string } | null) {
 }
 
 /** Gộp danh sách SP/nhóm theo role từ promotion.products. */
-function listProductsByRole(promo: Promotion, role: "buy" | "reward"): string {
+function listProductsByRole(
+  promo: Promotion,
+  role: "buy" | "reward" | "exclude",
+  trademarkNames: Record<number, string> = {}
+): string {
   const items = (promo.products || []).filter((p) => p.role === role);
   if (items.length === 0) return "";
   return items
     .map((p) =>
       p.product
         ? productLabel(p.product)
-        : p.categoryName
-          ? `nhóm "${p.categoryName}"`
+        : p.categoryName || p.tradeMarkId || p.unitName
+          ? `nhóm ${describeProductRef(p, {}, trademarkNames).replace("🏷 ", "")}`
           : "sản phẩm"
     )
     .join(", ");
 }
 
+/** "thùng" khi CT tính theo thùng, rỗng khi theo gói. */
+const unitWord = (promo: Promotion) =>
+  promo.unitMode === "carton" ? " thùng" : "";
+
 /** Mô tả "Điều kiện mua hàng" cho 1 reward theo loại KM. */
-function buyConditionText(promo: Promotion, rw: PromotionReward): string {
+function buyConditionText(
+  promo: Promotion,
+  rw: PromotionReward,
+  trademarkNames: Record<number, string>
+): string {
   const qty = Number(rw.buyQuantity || 0);
+  const excluded = listProductsByRole(promo, "exclude", trademarkNames);
+  const excludeText = excluded ? ` (trừ ${excluded})` : "";
   switch (promo.type) {
     case "BUY_X_GET_Y":
     case "BUY_X_BUY_Y_PRICE": {
-      const list = listProductsByRole(promo, "buy");
-      return `Mua ${qty} ${list || "sản phẩm"}`;
+      const list = listProductsByRole(promo, "buy", trademarkNames);
+      return `Mua ${qty}${unitWord(promo)} ${list || "sản phẩm"}${excludeText}`;
     }
-    case "BUY_N_GET_M_SAME":
-      return rw.buyProduct
-        ? `Mua ${qty} ${productLabel(rw.buyProduct)}`
-        : `Mua ${qty} sản phẩm`;
+    case "BUY_N_GET_M_SAME": {
+      const list =
+        listProductsByRole(promo, "buy", trademarkNames) ||
+        (rw.buyProduct ? productLabel(rw.buyProduct) : "sản phẩm");
+      return `Mua ${qty}${unitWord(promo)} ${list}${excludeText}${
+        promo.stackable ? " · cộng dồn" : ""
+      }`;
+    }
     case "PRODUCT_DISCOUNT":
       return rw.buyProduct
         ? `Mua ${productLabel(rw.buyProduct)}`
@@ -100,18 +122,27 @@ function buyConditionText(promo: Promotion, rw: PromotionReward): string {
 }
 
 /** Mô tả "Khuyến mại" cho 1 reward theo loại KM. */
-function rewardText(promo: Promotion, rw: PromotionReward): string {
+function rewardText(
+  promo: Promotion,
+  rw: PromotionReward,
+  trademarkNames: Record<number, string>
+): string {
   const rewardQty = Number(rw.rewardQuantity || 0);
 
   if (promo.type === "BUY_X_GET_Y") {
-    const list = listProductsByRole(promo, "reward");
-    return `Tặng ${rewardQty} ${list || "sản phẩm"}`;
+    const list = listProductsByRole(promo, "reward", trademarkNames);
+    return `Tặng ${rewardQty}${unitWord(promo)} ${list || "sản phẩm"}`;
   }
   if (promo.type === "BUY_X_BUY_Y_PRICE") {
-    const list = listProductsByRole(promo, "reward");
-    return `Mua kèm ${rewardQty} ${list || "sản phẩm"} giá ${formatCurrency(
-      rw.rewardValue || 0
-    )}`;
+    const list = listProductsByRole(promo, "reward", trademarkNames);
+    return `Mua kèm ${rewardQty}${unitWord(promo)} ${
+      list || "sản phẩm"
+    } giá ${formatCurrency(rw.rewardValue || 0)}`;
+  }
+  if (promo.type === "BUY_N_GET_M_SAME") {
+    return promo.stackable
+      ? `Tặng ${rewardQty}${unitWord(promo)} mỗi suất: SP có đơn giá bán thấp nhất trong suất (tự chọn)`
+      : `Tặng ${rewardQty}${unitWord(promo)} cùng loại`;
   }
 
   switch (rw.rewardType) {
@@ -138,6 +169,7 @@ function rewardText(promo: Promotion, rw: PromotionReward): string {
 
 export function PromotionDetailRow({ promotionId, colSpan }: Props) {
   const { data: promotion, isLoading } = usePromotion(promotionId);
+  const trademarkNames = useTrademarkNames();
   const { data: usage, isLoading: isLoadingUsage } =
     usePromotionUsage(promotionId);
   const { data: stats, isLoading: isLoadingStats } =
@@ -253,6 +285,25 @@ export function PromotionDetailRow({ promotionId, colSpan }: Props) {
                     {PROMOTION_TYPE_LABELS[promotion.type]}
                   </span>
                 </div>
+                {GIFT_TYPES.includes(promotion.type) && (
+                  <div className="flex flex-col gap-1 border-b pb-1">
+                    <label className="text-xs text-gray-500">
+                      Nguồn trừ tồn kho
+                    </label>
+                    <span className="text-sm text-gray-900">
+                      {promotion.type === "GIFT_BY_INVOICE"
+                        ? promotion.promoStockMode === "none"
+                          ? "Quà trừ tồn thường"
+                          : "Quà trừ tồn KM"
+                        : PROMO_STOCK_MODE_LABELS[
+                            promotion.promoStockMode ||
+                              (promotion.deductPromoStock === false
+                                ? "gift_only"
+                                : "all")
+                          ]}
+                    </span>
+                  </div>
+                )}
                 <div className="flex flex-col gap-1 border-b pb-1">
                   <label className="text-xs text-gray-500">Chi nhánh</label>
                   <span className="text-sm text-gray-900">
@@ -320,10 +371,10 @@ export function PromotionDetailRow({ promotionId, colSpan }: Props) {
                               {idx + 1}
                             </td>
                             <td className="px-3 py-2 text-sm text-gray-800">
-                              {buyConditionText(promotion, rw)}
+                              {buyConditionText(promotion, rw, trademarkNames)}
                             </td>
                             <td className="px-3 py-2 text-sm text-gray-800">
-                              {rewardText(promotion, rw)}
+                              {rewardText(promotion, rw, trademarkNames)}
                             </td>
                           </tr>
                         ))

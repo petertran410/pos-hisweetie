@@ -38,9 +38,25 @@ export const PROMOTION_STATUS_LABELS: Record<PromotionStatus, string> = {
   expired: "Hết hạn",
 };
 
+// Nguồn trừ tồn của CTKM sinh quà.
+// all       = hàng mua (X) + quà (Y) trừ tồn khuyến mãi
+// gift_only = chỉ quà (Y) trừ tồn khuyến mãi, hàng mua trừ tồn thường
+// none      = tất cả trừ tồn thường
+export type PromoStockMode = "all" | "gift_only" | "none";
+
+export const PROMO_STOCK_MODE_LABELS: Record<PromoStockMode, string> = {
+  all: "Hàng mua + quà trừ tồn KM",
+  gift_only: "Chỉ quà trừ tồn KM",
+  none: "Tất cả trừ tồn thường",
+};
+
 export interface PromotionProductRef {
   productId?: number | null;
+  // Bộ lọc (khi không chọn SP cụ thể): AND mọi tiêu chí có giá trị.
   categoryName?: string | null;
+  tradeMarkId?: number | null;
+  // Đơn vị cơ bản của SP — "dạng đóng gói" (Túi, Chai…).
+  unitName?: string | null;
   // Chỉ dùng cho rewardItems (Y): trần lifetime riêng cho dòng quà này.
   rewardLimit?: number | null;
 }
@@ -56,6 +72,9 @@ export interface PromotionReward {
   rewardValue?: number;
   buyItems?: PromotionProductRef[];
   rewardItems?: PromotionProductRef[];
+  // SP loại trừ khỏi mọi nhóm hàng/bộ lọc của CT (cả X lẫn Y).
+  // SP hoặc bộ lọc nhóm/TH/đơn vị bị loại khỏi mọi dòng X/Y (vd nhóm "Mẫu thử").
+  excludeItems?: PromotionProductRef[];
   buyProduct?: { id: number; name: string; code: string };
   rewardProduct?: { id: number; name: string; code: string };
 }
@@ -71,6 +90,7 @@ export interface Promotion {
   priority: number;
   stackable: boolean;
   deductPromoStock?: boolean;
+  promoStockMode?: PromoStockMode;
   startDate?: string | null;
   endDate?: string | null;
   applyTimeFrom?: string | null;
@@ -94,9 +114,11 @@ export interface Promotion {
   customerGroups?: { customerGroupId: number }[];
   users?: { userId: number }[];
   products?: {
-    role: string;
+    role: string; // buy | reward | exclude
     productId?: number | null;
     categoryName?: string | null;
+    tradeMarkId?: number | null;
+    unitName?: string | null;
     rewardLimit?: number | null;
     product?: { id: number; name: string; code: string };
   }[];
@@ -191,6 +213,7 @@ export interface CreatePromotionPayload {
   priority?: number;
   stackable?: boolean;
   deductPromoStock?: boolean;
+  promoStockMode?: PromoStockMode;
   startDate?: string | null;
   endDate?: string | null;
   applyTimeFrom?: string | null;
@@ -282,6 +305,10 @@ export interface EligiblePromotion {
   priority: number;
   stackable: boolean;
   deductPromoStock?: boolean;
+  promoStockMode?: PromoStockMode;
+  // true: hệ thống tự chọn SP quà (Mua N tặng M: SP đơn giá thấp nhất mỗi
+  // suất) — không cho thu ngân đổi.
+  autoGift?: boolean;
   discountAmount: number;
   giftLines: PromoGiftLine[];
   discountedBuyLines: PromoDiscountedBuyLine[];
