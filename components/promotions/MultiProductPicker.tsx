@@ -7,7 +7,7 @@ import { useTrademarks } from "@/lib/hooks/useTrademarks";
 import { useUnits } from "@/lib/hooks/useUnits";
 import { FilterSearchableSelect } from "@/components/ui/filters";
 import { PromotionProductRef } from "@/lib/types/promotion";
-import { ProductPicker } from "./ProductPicker";
+import { PickedProduct, ProductPicker } from "./ProductPicker";
 
 interface Props {
   label: string;
@@ -21,6 +21,8 @@ interface Props {
   ) => void;
   /** Hiện ô nhập "trần SL tặng" cho từng dòng (chỉ dùng cho nhóm quà Y). */
   showRewardLimit?: boolean;
+  /** Gợi ý thêm dưới tab "Nhóm hàng" (vd chỉ chỗ loại trừ SP khỏi nhóm). */
+  categoryHint?: string;
 }
 
 /** Hook map tradeMarkId → tên thương hiệu (dùng chung cho nhãn bộ lọc). */
@@ -68,6 +70,7 @@ export function MultiProductPicker({
   productLabels,
   onChange,
   showRewardLimit = false,
+  categoryHint,
 }: Props) {
   const [mode, setMode] = useState<"product" | "category">("product");
   const [draftCategory, setDraftCategory] = useState("");
@@ -97,12 +100,30 @@ export function MultiProductPicker({
     [units]
   );
 
-  const addProduct = (p: { id: number; name: string; code: string }) => {
-    if (items.some((it) => it.productId === p.id)) return;
-    onChange([...items, { productId: p.id }], {
-      ...productLabels,
-      [p.id]: `${p.name} (${p.code})`,
-    });
+  const selectedProductIds = useMemo(
+    () =>
+      items
+        .map((it) => it.productId)
+        .filter((id): id is number => !!id),
+    [items]
+  );
+
+  /** Tick / bỏ tick 1 hoặc nhiều SP trong danh sách tìm kiếm. */
+  const toggleProducts = (products: PickedProduct[], selected: boolean) => {
+    if (selected) {
+      const have = new Set(selectedProductIds);
+      const add = products.filter((p) => !have.has(p.id));
+      if (add.length === 0) return;
+      const labels = { ...productLabels };
+      add.forEach((p) => (labels[p.id] = `${p.name} (${p.code})`));
+      onChange([...items, ...add.map((p) => ({ productId: p.id }))], labels);
+    } else {
+      const drop = new Set(products.map((p) => p.id));
+      onChange(
+        items.filter((it) => !it.productId || !drop.has(it.productId)),
+        productLabels
+      );
+    }
   };
 
   const canAddFilter = !!(draftCategory || draftTrademark || draftUnit);
@@ -163,7 +184,12 @@ export function MultiProductPicker({
       </div>
 
       {mode === "product" ? (
-        <ProductPicker value={null} onChange={(p) => p && addProduct(p)} />
+        <ProductPicker
+          multiple
+          selectedIds={selectedProductIds}
+          onToggleMany={toggleProducts}
+          placeholder="Tìm theo tên / mã rồi tick chọn nhiều sản phẩm..."
+        />
       ) : (
         <div className="space-y-1.5">
           <div className="grid grid-cols-3 gap-2">
@@ -193,6 +219,7 @@ export function MultiProductPicker({
             <p className="text-[11px] text-gray-400">
               SP phải khớp mọi tiêu chí đã chọn trong 1 dòng; nhiều dòng thì
               khớp dòng nào cũng được.
+              {categoryHint && <> {categoryHint}</>}
             </p>
             <button
               type="button"

@@ -46,6 +46,8 @@ const WEEKDAYS = [
 const MULTI_TYPES: PromotionType[] = ["BUY_X_GET_Y", "BUY_X_BUY_Y_PRICE"];
 // Loại có danh sách X nhiều dòng (SP / bộ lọc nhóm hàng) → hỗ trợ loại trừ SP
 const MULTI_BUY_TYPES: PromotionType[] = [...MULTI_TYPES, "BUY_N_GET_M_SAME"];
+const EXCLUDE_HINT =
+  "Cần bỏ bớt SP trong nhóm: thêm nhóm xong, tick SP đó ở mục “Loại trừ” bên dưới.";
 // cần buyQuantity
 const NEEDS_BUY_QTY: PromotionType[] = [
   "BUY_X_GET_Y",
@@ -307,9 +309,9 @@ export function PromotionForm({ promotion, onClose }: Props) {
     if (!form.name.trim()) return toast.error("Vui lòng nhập tên chương trình");
 
     const rw = form.rewards[0];
-    const hasFilterRef = [...(rw.buyItems || []), ...(rw.rewardItems || [])].some(
-      isFilterRef
-    );
+    const hasFilterRef =
+      [...(rw.buyItems || []), ...(rw.rewardItems || [])].some(isFilterRef) ||
+      (form.type === "CATEGORY_DISCOUNT" && !!rw.buyCategoryName?.trim());
     const payload: CreatePromotionPayload = {
       ...form,
       startDate: form.startDate ? new Date(form.startDate).toISOString() : null,
@@ -319,7 +321,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
           ...rw,
           // "Mua N tặng M" dùng danh sách X (buyItems), bỏ field đơn cũ.
           ...(form.type === "BUY_N_GET_M_SAME" ? { buyProductId: null } : {}),
-          // Loại trừ chỉ có nghĩa khi có dòng bộ lọc nhóm hàng.
+          // Loại trừ chỉ có nghĩa khi có nhóm hàng (dòng bộ lọc / giảm giá theo nhóm).
           excludeItems: hasFilterRef ? rw.excludeItems || [] : [],
         },
       ],
@@ -334,8 +336,11 @@ export function PromotionForm({ promotion, onClose }: Props) {
 
   const isMulti = MULTI_TYPES.includes(form.type);
   const supportsExclude =
-    MULTI_BUY_TYPES.includes(form.type) &&
-    [...(reward.buyItems || []), ...(reward.rewardItems || [])].some(isFilterRef);
+    (MULTI_BUY_TYPES.includes(form.type) &&
+      [...(reward.buyItems || []), ...(reward.rewardItems || [])].some(
+        isFilterRef
+      )) ||
+    (form.type === "CATEGORY_DISCOUNT" && !!reward.buyCategoryName?.trim());
   const excludeItems = reward.excludeItems || [];
   const stockMode: PromoStockMode = form.promoStockMode || "all";
   // "Quà theo hóa đơn" không có hàng mua X → chỉ 2 lựa chọn (quà trừ tồn KM / thường).
@@ -517,6 +522,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
                       label="Sản phẩm / nhóm hàng điều kiện mua (X) — gộp tổng số lượng"
                       items={reward.buyItems || []}
                       productLabels={buyItemLabels}
+                      categoryHint={EXCLUDE_HINT}
                       onChange={(items, labels) => {
                         setReward({ buyItems: items });
                         setBuyItemLabels(labels);
@@ -531,6 +537,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
                       items={reward.rewardItems || []}
                       productLabels={rewardItemLabels}
                       showRewardLimit
+                      categoryHint={EXCLUDE_HINT}
                       onChange={(items, labels) => {
                         setReward({ rewardItems: items });
                         setRewardItemLabels(labels);
@@ -573,6 +580,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
                       label="Sản phẩm / nhóm hàng áp dụng (mua N tặng M)"
                       items={reward.buyItems || []}
                       productLabels={buyItemLabels}
+                      categoryHint={EXCLUDE_HINT}
                       onChange={(items, labels) => {
                         setReward({ buyItems: items });
                         setBuyItemLabels(labels);
@@ -599,7 +607,7 @@ export function PromotionForm({ promotion, onClose }: Props) {
                       }}
                     />
                     <p className="text-[11px] text-gray-500">
-                      Ví dụ: loại nhóm &quot;Mẫu thử&quot; để túi mẫu thử 100gr không bị tính là 1 thùng.
+                      Tick từng SP trong nhóm không muốn áp dụng (tab Sản phẩm), hoặc loại cả một nhóm (vd nhóm &quot;Mẫu thử&quot; để túi mẫu thử 100gr không bị tính là 1 thùng).
                     </p>
                   </div>
                 )}
