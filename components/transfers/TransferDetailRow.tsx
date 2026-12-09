@@ -6,6 +6,7 @@ import { Copy, Loader2, Pencil, Printer } from "lucide-react";
 import type { Transfer } from "@/lib/api/transfers";
 import { useCan } from "@/lib/hooks/useCan";
 import { CodeLink } from "../shared/CodeLink";
+import { ConditionSplitBadges } from "@/components/pos/ConditionSplitBadges";
 import { printEntity } from "@/lib/utils/print";
 import { toast } from "sonner";
 
@@ -299,6 +300,23 @@ export function TransferDetailRow({
                           </td>
                           <td className="px-3 py-2 text-sm text-gray-900">
                             {detail.productName}
+                            <ConditionSplitBadges
+                              split={{
+                                damaged: detail.damagedQuantity,
+                                promo: detail.promoQuantity,
+                                nearExpiry: detail.nearExpiryQuantity,
+                              }}
+                              received={
+                                transfer.status === 3
+                                  ? {
+                                      damaged: detail.damagedReceived,
+                                      promo: detail.promoReceived,
+                                      nearExpiry: detail.nearExpiryReceived,
+                                    }
+                                  : undefined
+                              }
+                              soldExpiryDate={detail.soldExpiryDate}
+                            />
                           </td>
                           <td className="px-3 py-2 text-sm text-right text-gray-900">
                             {Number(detail.sendQuantity).toLocaleString()}

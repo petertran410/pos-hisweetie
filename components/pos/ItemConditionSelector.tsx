@@ -226,7 +226,7 @@ const formatAge = (days: number | null): string => {
   return restMonths > 0 ? `${years} năm ${restMonths} tháng` : `${years} năm`;
 };
 
-function NearExpiryLotSelect({
+export function NearExpiryLotSelect({
   productId,
   branchId,
   value,

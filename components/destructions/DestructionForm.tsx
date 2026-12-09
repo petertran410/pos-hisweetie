@@ -3,19 +3,49 @@
 import { useState, useEffect } from "react";
 import { X, Search, Trash2 } from "lucide-react";
 import { useBranches } from "@/lib/hooks/useBranches";
-import { useProducts } from "@/lib/hooks/useProducts";
+import { useConditionSummaryBatch, useProducts } from "@/lib/hooks/useProducts";
 import {
   useCreateDestruction,
   useUpdateDestruction,
 } from "@/lib/hooks/useDestructions";
 import { useBranchStore } from "@/lib/store/branch";
-import type { Destruction } from "@/lib/api/destructions";
+import type { Destruction, DestructionDetail } from "@/lib/api/destructions";
 import { productsApi, type Product } from "@/lib/api/products";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import { NumericInput } from "@/components/ui/NumericInput";
+import { NearExpiryLotSelect } from "@/components/pos/ItemConditionSelector";
+import {
+  ConditionQtyCell,
+  NearExpiryLotLabel,
+} from "@/components/pos/ConditionQtyCell";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
+
+// Phần hàng bục rách / cận date nằm TRONG SL hủy; phần còn lại là hàng
+// thường. Mỗi loại là một ô số lượng trên dòng.
+type SplitKey = "damaged" | "nearExpiry";
+type QtySplit = Record<SplitKey, number>;
+const EMPTY_SPLIT: QtySplit = { damaged: 0, nearExpiry: 0 };
+const splitSum = (s: QtySplit) => s.damaged + s.nearExpiry;
+const SPLIT_COLUMNS: { key: SplitKey; label: string }[] = [
+  { key: "damaged", label: "Bục rách" },
+  { key: "nearExpiry", label: "Cận date" },
+];
+
+function splitFromDetail(
+  detail: DestructionDetail
+): Pick<ProductItem, "split" | "soldExpiryDate"> {
+  const split: QtySplit = {
+    damaged: Number(detail.damagedQuantity || 0),
+    nearExpiry: Number(detail.nearExpiryQuantity || 0),
+  };
+  return {
+    split,
+    soldExpiryDate:
+      split.nearExpiry > 0 ? (detail.soldExpiryDate ?? null) : undefined,
+  };
+}
 
 interface DestructionFormProps {
   destruction?: Destruction | null;
@@ -37,6 +67,10 @@ interface ProductItem {
    * không gửi price → BE tự lấy giá vốn hiện tại, tránh ghi giá trị hủy = 0.
    */
   priceUnknown?: boolean;
+  // Phần bục rách / cận date trong SL hủy (xem QtySplit).
+  split: QtySplit;
+  // Lô NSX của phần cận date: undefined = chưa chọn, null = chưa xác định NSX.
+  soldExpiryDate?: string | null;
 }
 
 export function DestructionForm({
@@ -69,6 +103,29 @@ export function DestructionForm({
     branchId: branchId || undefined,
   });
 
+  // Tồn bục rách / cận date tại kho — chỉ cần khi còn sửa phiếu.
+  const { data: conditionSummary } = useConditionSummaryBatch(
+    isFormDisabled ? [] : products.map((p) => p.productId),
+    branchId || undefined,
+    true
+  );
+  const availableOf = (productId: number): QtySplit => {
+    const s = conditionSummary?.[productId];
+    return {
+      damaged: Number(s?.damaged || 0),
+      nearExpiry: Number(s?.nearExpiry || 0),
+    };
+  };
+  // Chỉ hiện cột loại nào đang có hàng — phiếu toàn hàng thường giữ bảng cũ.
+  const visibleSplitColumns = SPLIT_COLUMNS.filter(({ key }) =>
+    products.some(
+      (p) =>
+        p.split[key] > 0 ||
+        (!isFormDisabled && availableOf(p.productId)[key] > 0)
+    )
+  );
+  const hasSplitColumns = visibleSplitColumns.length > 0;
+
   useEffect(() => {
     if (destruction?.details && branchId) {
       const loadProductsWithInventory = async () => {
@@ -90,6 +147,7 @@ export function DestructionForm({
                 totalValue: Number(detail.totalValue),
                 inventory: Number(inventory?.onHand || 0),
                 note: detail.note,
+                ...splitFromDetail(detail),
               };
             } catch (error) {
               console.error(
@@ -106,6 +164,7 @@ export function DestructionForm({
                 totalValue: Number(detail.totalValue),
                 inventory: 0,
                 note: detail.note,
+                ...splitFromDetail(detail),
               };
             }
           })
@@ -144,6 +203,7 @@ export function DestructionForm({
       inventory: Number(inventory.onHand || 0),
       // BE bỏ `cost` khi thiếu quyền → không gửi 0, để BE tự lấy giá vốn.
       priceUnknown: inventory.cost == null,
+      split: EMPTY_SPLIT,
     };
 
     setProducts((prev) => [newProduct, ...prev]);
@@ -155,14 +215,16 @@ export function DestructionForm({
     setProducts((prev) => prev.filter((_, i) => i !== index));
   };
 
+  // Ô "SL hủy" là phần hàng THƯỜNG; SL hủy = thường + bục rách + cận date.
   const handleQuantityChange = (index: number, value: string) => {
-    const quantity = parseFloat(value) || 0;
+    const normal = parseFloat(value) || 0;
 
-    if (quantity < 0) {
+    if (normal < 0) {
       toast.error("Số lượng không được nhỏ hơn 0");
       return;
     }
 
+    const quantity = normal + splitSum(products[index].split);
     if (quantity > products[index].inventory) {
       toast.error(
         `Số lượng hủy không được lớn hơn tồn kho (${products[index].inventory})`
@@ -170,12 +232,39 @@ export function DestructionForm({
       return;
     }
 
-    setProducts((prev) => {
-      const updated = [...prev];
-      updated[index].quantity = quantity;
-      updated[index].totalValue = quantity * updated[index].price;
-      return updated;
-    });
+    setProducts((prev) =>
+      prev.map((p, i) =>
+        i === index ? { ...p, quantity, totalValue: quantity * p.price } : p
+      )
+    );
+  };
+
+  const handleSplitChange = (index: number, key: SplitKey, value: number) => {
+    const current = products[index];
+    if (!current) return;
+    const split = { ...current.split, [key]: Math.max(0, value) };
+    const quantity =
+      current.quantity - splitSum(current.split) + splitSum(split);
+    if (quantity > current.inventory) {
+      toast.error(
+        `Số lượng hủy không được lớn hơn tồn kho (${current.inventory})`
+      );
+      return;
+    }
+    setProducts((prev) =>
+      prev.map((p, i) =>
+        i === index
+          ? {
+              ...p,
+              split,
+              quantity,
+              totalValue: quantity * p.price,
+              soldExpiryDate:
+                split.nearExpiry > 0 ? p.soldExpiryDate : undefined,
+            }
+          : p
+      )
+    );
   };
 
   const calculateTotalQuantity = () => {
@@ -203,6 +292,16 @@ export function DestructionForm({
       return;
     }
 
+    const missingLot = products.find(
+      (p) => p.split.nearExpiry > 0 && p.soldExpiryDate === undefined
+    );
+    if (missingLot) {
+      toast.error(
+        `Vui lòng chọn lô NSX cho hàng cận date của ${missingLot.productCode} (có thể chọn Chưa xác định NSX)`
+      );
+      return;
+    }
+
     const destructionData = {
       branchId,
       isDraft,
@@ -213,6 +312,10 @@ export function DestructionForm({
         productName: p.productName,
         quantity: p.quantity,
         price: p.priceUnknown ? undefined : p.price,
+        damagedQuantity: p.split.damaged,
+        nearExpiryQuantity: p.split.nearExpiry,
+        soldExpiryDate:
+          p.split.nearExpiry > 0 ? (p.soldExpiryDate ?? null) : null,
       })),
     };
 
@@ -361,8 +464,20 @@ export function DestructionForm({
                         ĐVT
                       </th>
                       <th className="px-4 py-3 text-center text-xs font-medium text-gray-700 uppercase tracking-wider whitespace-nowrap">
-                        SL hủy
+                        {hasSplitColumns ? "Hàng thường" : "SL hủy"}
                       </th>
+                      {visibleSplitColumns.map((col) => (
+                        <th
+                          key={col.key}
+                          className="px-3 py-3 text-center text-xs font-medium text-gray-700 uppercase tracking-wider whitespace-nowrap">
+                          {col.label}
+                        </th>
+                      ))}
+                      {hasSplitColumns && (
+                        <th className="px-3 py-3 text-center text-xs font-medium text-gray-700 uppercase tracking-wider whitespace-nowrap">
+                          Tổng SL
+                        </th>
+                      )}
                       {canViewCostPrice && (
                         <>
                           <th className="px-4 py-3 text-right text-xs font-medium text-gray-700 uppercase tracking-wider whitespace-nowrap">
@@ -398,7 +513,7 @@ export function DestructionForm({
                         </td>
                         <td className="px-4 py-3 whitespace-nowrap">
                           <NumericInput
-                            value={item.quantity}
+                            value={item.quantity - splitSum(item.split)}
                             onValueChange={(next) =>
                               handleQuantityChange(index, String(next))
                             }
@@ -408,6 +523,50 @@ export function DestructionForm({
                             className="w-20 px-2 py-1 border rounded text-center focus:outline-none focus:ring-2 focus:ring-brand disabled:bg-gray-100"
                           />
                         </td>
+                        {visibleSplitColumns.map(({ key }) => (
+                          <td key={key} className="px-3 py-5">
+                            <ConditionQtyCell
+                              value={item.split[key]}
+                              editable={!isFormDisabled}
+                              onChange={(next) =>
+                                handleSplitChange(index, key, next)
+                              }
+                              limit={availableOf(item.productId)[key]}
+                              limitLabel="còn"
+                              warnOverLimit>
+                              {key === "nearExpiry" &&
+                                item.split.nearExpiry > 0 &&
+                                (isFormDisabled ? (
+                                  <NearExpiryLotLabel
+                                    value={item.soldExpiryDate}
+                                  />
+                                ) : (
+                                  <NearExpiryLotSelect
+                                    productId={item.productId}
+                                    branchId={branchId || undefined}
+                                    value={item.soldExpiryDate}
+                                    onChange={(lot) =>
+                                      setProducts((prev) =>
+                                        prev.map((p, i) =>
+                                          i === index
+                                            ? { ...p, soldExpiryDate: lot }
+                                            : p
+                                        )
+                                      )
+                                    }
+                                    posOnly
+                                    lotPriorityVerb="hủy"
+                                    usePortal
+                                  />
+                                ))}
+                            </ConditionQtyCell>
+                          </td>
+                        ))}
+                        {hasSplitColumns && (
+                          <td className="px-3 py-3 whitespace-nowrap text-sm text-center font-semibold text-gray-900">
+                            {formatNumber(item.quantity, "en-US", { max: 3 })}
+                          </td>
+                        )}
                         {canViewCostPrice && (
                           <>
                             <td className="px-4 py-3 whitespace-nowrap text-sm text-right text-gray-900">

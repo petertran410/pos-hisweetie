@@ -12,19 +12,24 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useBranches } from "@/lib/hooks/useBranches";
-import { useProducts } from "@/lib/hooks/useProducts";
+import { useConditionSummaryBatch, useProducts } from "@/lib/hooks/useProducts";
 import {
   useCancelTransfer,
   useCreateTransfer,
   useUpdateTransfer,
 } from "@/lib/hooks/useTransfers";
 import { useBranchStore } from "@/lib/store/branch";
-import type { Transfer } from "@/lib/api/transfers";
+import type { Transfer, TransferDetail } from "@/lib/api/transfers";
 import { productsApi, type Product } from "@/lib/api/products";
 import { toast } from "sonner";
 import { formatCurrency, formatNumber, parseNumberInput } from "@/lib/utils";
 import { useCan } from "@/lib/hooks/useCan";
 import { NumericInput } from "@/components/ui/NumericInput";
+import { NearExpiryLotSelect } from "@/components/pos/ItemConditionSelector";
+import {
+  ConditionQtyCell,
+  NearExpiryLotLabel,
+} from "@/components/pos/ConditionQtyCell";
 
 // Làm tròn về `digits` số thập phân, tránh sai số dấu phẩy động (vd 0.1+0.2).
 // Mirror pattern PurchaseOrderForm / OrderSupplierForm — SL tối đa 2 chữ số
@@ -39,6 +44,49 @@ function roundTo(value: number, digits = 2): number {
 function formatQuantity(value: number): string {
   if (!isFinite(value) || value === 0) return "0";
   return formatNumber(roundTo(value, 2), "en-US", { max: 2 });
+}
+
+// Phần hàng bục rách / KM / cận date nằm TRONG SL chuyển (hoặc SL nhận);
+// phần còn lại là hàng thường. Mỗi loại là một ô số lượng trên dòng.
+type SplitKey = "damaged" | "promo" | "nearExpiry";
+type QtySplit = Record<SplitKey, number>;
+const EMPTY_SPLIT: QtySplit = { damaged: 0, promo: 0, nearExpiry: 0 };
+const splitSum = (s: QtySplit) => s.damaged + s.promo + s.nearExpiry;
+const SPLIT_COLUMNS: { key: SplitKey; label: string; receiveLabel: string }[] = [
+  { key: "damaged", label: "Bục rách", receiveLabel: "Nhận bục rách" },
+  { key: "promo", label: "Hàng KM", receiveLabel: "Nhận hàng KM" },
+  { key: "nearExpiry", label: "Cận date", receiveLabel: "Nhận cận date" },
+];
+
+// Dòng đã lưu → phần theo loại. Bên nhận chưa nhận lần nào → mặc định nhận
+// đủ từng loại như đã chuyển. Sao chép phiếu → bỏ lô (chọn lại theo tồn).
+function splitFromDetail(
+  detail: TransferDetail,
+  isReceiver: boolean,
+  clearLot: boolean
+): Pick<ProductItem, "split" | "receivedSplit" | "soldExpiryDate"> {
+  const split: QtySplit = {
+    damaged: Number(detail.damagedQuantity || 0),
+    promo: Number(detail.promoQuantity || 0),
+    nearExpiry: Number(detail.nearExpiryQuantity || 0),
+  };
+  const received: QtySplit = {
+    damaged: Number(detail.damagedReceived || 0),
+    promo: Number(detail.promoReceived || 0),
+    nearExpiry: Number(detail.nearExpiryReceived || 0),
+  };
+  return {
+    split,
+    receivedSplit: !isReceiver
+      ? EMPTY_SPLIT
+      : Number(detail.receivedQuantity) > 0
+        ? received
+        : split,
+    soldExpiryDate:
+      split.nearExpiry > 0 && !clearLot
+        ? (detail.soldExpiryDate ?? null)
+        : undefined,
+  };
 }
 
 interface TransferFormProps {
@@ -61,6 +109,11 @@ interface ProductItem {
   fromInventory: number;
   toInventory: number;
   note?: string;
+  // Phần theo loại trong SL chuyển / SL nhận (xem QtySplit).
+  split: QtySplit;
+  receivedSplit: QtySplit;
+  // Lô NSX của phần cận date: undefined = chưa chọn, null = chưa xác định NSX.
+  soldExpiryDate?: string | null;
 }
 
 // ─── BranchDropdown ───────────────────────────────────────────────────────────
@@ -210,6 +263,88 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
     branchIds: [fromBranchId, toBranchId].filter((id) => id > 0),
   });
 
+  // Tồn bục rách / KM / cận date tại kho chuyển — chỉ cần khi còn sửa dòng.
+  const { data: conditionSummary } = useConditionSummaryBatch(
+    canEditProducts ? products.map((p) => p.productId) : [],
+    fromBranchId || undefined,
+    true
+  );
+  const availableOf = (productId: number): QtySplit => {
+    const s = conditionSummary?.[productId];
+    return {
+      damaged: Number(s?.damaged || 0),
+      promo: Number(s?.promo || 0),
+      nearExpiry: Number(s?.nearExpiry || 0),
+    };
+  };
+  const qtyEditable = isReceiver ? isInTransit && !isCancelled : canEditProducts;
+  // Chỉ hiện cột loại nào đang có hàng (tồn ở kho chuyển hoặc đã nhập) — phiếu
+  // toàn hàng thường giữ nguyên bảng như cũ.
+  const visibleSplitColumns = SPLIT_COLUMNS.filter(({ key }) =>
+    products.some(
+      (p) =>
+        p.split[key] > 0 ||
+        p.receivedSplit[key] > 0 ||
+        (canEditProducts && availableOf(p.productId)[key] > 0)
+    )
+  );
+  const hasSplitColumns = visibleSplitColumns.length > 0;
+
+  // Sửa ô theo loại. SL chuyển (nhận) = hàng thường + các loại.
+  const handleChangeSplit = (
+    index: number,
+    key: SplitKey,
+    value: number,
+    side: "sent" | "received"
+  ) => {
+    const qty = roundTo(Math.max(0, value), 2);
+    setProducts((prev) =>
+      prev.map((p, i) => {
+        if (i !== index) return p;
+        if (side === "sent") {
+          const normal = p.sendQuantity - splitSum(p.split);
+          const split = { ...p.split, [key]: qty };
+          return {
+            ...p,
+            split,
+            sendQuantity: roundTo(normal + splitSum(split), 2),
+            soldExpiryDate: split.nearExpiry > 0 ? p.soldExpiryDate : undefined,
+          };
+        }
+        const normal = p.receivedQuantity - splitSum(p.receivedSplit);
+        const receivedSplit = { ...p.receivedSplit, [key]: qty };
+        return {
+          ...p,
+          receivedSplit,
+          receivedQuantity: roundTo(normal + splitSum(receivedSplit), 2),
+        };
+      })
+    );
+  };
+
+  // Đổi kho chuyển → lô cận date của kho cũ không còn ý nghĩa.
+  const handleFromBranchChange = (id: number) => {
+    setFromBranchId(id);
+    setProducts((prev) =>
+      prev.map((p) =>
+        p.split.nearExpiry > 0 ? { ...p, soldExpiryDate: undefined } : p
+      )
+    );
+  };
+
+  // Phần theo loại gửi lên API. Chỉ bên nhận gửi phần nhận (như receivedQuantity).
+  const splitPayload = (p: ProductItem) => ({
+    damagedQuantity: p.split.damaged,
+    nearExpiryQuantity: p.split.nearExpiry,
+    promoQuantity: p.split.promo,
+    soldExpiryDate:
+      p.split.nearExpiry > 0 ? (p.soldExpiryDate ?? null) : null,
+    damagedReceived: isReceiver ? p.receivedSplit.damaged : 0,
+    nearExpiryReceived: isReceiver ? p.receivedSplit.nearExpiry : 0,
+    promoReceived: isReceiver ? p.receivedSplit.promo : 0,
+  });
+
+  // Ô SL nhận (và nút −/+) là phần hàng THƯỜNG; tổng = thường + các loại.
   const handleChangeReceivedQuantity = (index: number, quantity: number) => {
     if (quantity < 0) return;
 
@@ -219,11 +354,19 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
     // vào kho nhận; chỉ hoàn shortage khi send > received.
     const rounded = roundTo(quantity, 2);
 
-    setProducts((prev) => {
-      const updated = [...prev];
-      updated[index].receivedQuantity = rounded;
-      return updated;
-    });
+    setProducts((prev) =>
+      prev.map((p, i) =>
+        i === index
+          ? {
+              ...p,
+              receivedQuantity: roundTo(
+                rounded + splitSum(p.receivedSplit),
+                2
+              ),
+            }
+          : p
+      )
+    );
   };
 
   const handleCancel = async () => {
@@ -281,6 +424,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                   defaultPrice: detail.sendPrice == null,
                   fromInventory: Number(fromInventory?.onHand || 0),
                   toInventory: Number(toInventory?.onHand || 0),
+                  ...splitFromDetail(detail, isReceiver, !!copyMode),
                 };
               } catch (error: any) {
                 // 403 (thiếu quyền products:view) / lỗi mạng / product bị xóa:
@@ -302,6 +446,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                   defaultPrice: detail.sendPrice == null,
                   fromInventory: 0,
                   toInventory: 0,
+                  ...splitFromDetail(detail, isReceiver, !!copyMode),
                 };
               }
             })
@@ -328,7 +473,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
         abortController.abort();
       };
     }
-  }, [fromBranchId, toBranchId, transfer, isReceiver]);
+  }, [fromBranchId, toBranchId, transfer, isReceiver, copyMode]);
 
   useEffect(() => {
     if (!fromBranchId || !toBranchId || products.length === 0) return;
@@ -429,6 +574,8 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
       fromInventory: Number(fromInventory?.onHand || 0),
       toInventory: Number(toInventory?.onHand || 0),
       receivedQuantity: 0,
+      split: EMPTY_SPLIT,
+      receivedSplit: EMPTY_SPLIT,
     };
 
     setProducts((prev) => [newProduct, ...prev]);
@@ -440,11 +587,13 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
     const currentProduct = products[index];
     if (!currentProduct) return;
 
+    // Nút −/+ đổi phần hàng THƯỜNG; các ô bục rách / KM / cận date giữ nguyên.
+    const labeled = splitSum(currentProduct.split);
     const newQuantity = roundTo(currentProduct.sendQuantity + delta, 2);
 
     // Cho phép xuống 0 khi bấm − (validate > 0 lúc submit). Thập phân
     // (vd 0.5) được gõ tay qua NumericInput.
-    if (newQuantity < 0) {
+    if (newQuantity - labeled < -1e-9) {
       toast.error("Số lượng chuyển không được nhỏ hơn 0");
       return;
     }
@@ -467,7 +616,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
 
     const newQuantity = roundTo(currentProduct.receivedQuantity + delta, 2);
 
-    if (newQuantity < 0) {
+    if (newQuantity - splitSum(currentProduct.receivedSplit) < -1e-9) {
       toast.error("Số lượng nhận không được nhỏ hơn 0");
       return;
     }
@@ -490,11 +639,14 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
     // Cho phép số lượng chuyển vượt quá tồn kho hiện có — tồn kho chi nhánh
     // nguồn được phép âm (cộng dồn). Cảnh báo hiển thị trực tiếp trên bảng.
 
-    setProducts((prev) => {
-      const updated = [...prev];
-      updated[index].sendQuantity = roundTo(quantity, 2);
-      return updated;
-    });
+    // Ô này là phần hàng THƯỜNG; SL chuyển = thường + các loại.
+    setProducts((prev) =>
+      prev.map((p, i) =>
+        i === index
+          ? { ...p, sendQuantity: roundTo(quantity + splitSum(p.split), 2) }
+          : p
+      )
+    );
   };
 
   const handleSubmit = async (isDraft: boolean) => {
@@ -524,6 +676,16 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
       return;
     }
 
+    const missingLot = products.find(
+      (p) => p.split.nearExpiry > 0 && p.soldExpiryDate === undefined
+    );
+    if (!isReceiver && missingLot) {
+      toast.error(
+        `Vui lòng chọn lô NSX cho hàng cận date của ${missingLot.productCode} (có thể chọn Chưa xác định NSX)`
+      );
+      return;
+    }
+
     let newStatus: number;
     if (isReceiver) {
       newStatus = isDraft ? 2 : 3;
@@ -548,6 +710,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
         // "Đang chuyển" ở planning-summary triệt tiêu về 0 (bug TRF002449).
         receivedQuantity: isReceiver ? p.receivedQuantity : 0,
         price: p.defaultPrice ? undefined : p.price,
+        ...splitPayload(p),
       })),
     };
 
@@ -605,6 +768,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
         sendQuantity: p.sendQuantity,
         receivedQuantity: isReceiver ? p.receivedQuantity : 0,
         price: p.defaultPrice ? undefined : p.price,
+        ...splitPayload(p),
       })),
     };
 
@@ -666,7 +830,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                     options={fromBranchOptions}
                     placeholder="Chọn chi nhánh"
                     disabled={(!!transfer && !copyMode) || isReadOnly}
-                    onChange={setFromBranchId}
+                    onChange={handleFromBranchChange}
                   />
                 </div>
                 <div>
@@ -801,12 +965,26 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                         <th className="px-4 py-3 text-right text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
                           Tồn ({transfer?.toBranchName ?? "Chuyển tới"})
                         </th>
-                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                          SL chuyển
+                        <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
+                          {!isReceiver && hasSplitColumns
+                            ? "Hàng thường"
+                            : "SL chuyển"}
                         </th>
                         {isReceiver && (
-                          <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider">
-                            SL nhận
+                          <th className="px-4 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
+                            {hasSplitColumns ? "Nhận thường" : "SL nhận"}
+                          </th>
+                        )}
+                        {visibleSplitColumns.map((col) => (
+                          <th
+                            key={col.key}
+                            className="px-3 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
+                            {isReceiver ? col.receiveLabel : col.label}
+                          </th>
+                        ))}
+                        {hasSplitColumns && (
+                          <th className="px-3 py-3 text-center text-xs font-semibold text-gray-500 uppercase tracking-wider whitespace-nowrap">
+                            {isReceiver ? "Tổng nhận" : "Tổng SL"}
                           </th>
                         )}
                         {canViewPrice && (
@@ -849,22 +1027,26 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                               </div>
                             )}
                           </td>
+                          {/* Cảnh báo treo dưới số (absolute) để số tồn vẫn
+                              thẳng hàng với các ô khác của dòng. */}
                           <td
-                            className={`px-4 py-3 text-right ${
+                            className={`px-4 text-right ${
                               isOverStock
-                                ? "text-red-600 font-semibold"
-                                : "text-gray-600"
+                                ? "py-5 text-red-600 font-semibold"
+                                : "py-3 text-gray-600"
                             }`}>
-                            {formatNumber(
-                              Number(item.fromInventory ?? 0),
-                              "en-US",
-                              { max: 3 }
-                            )}
-                            {isOverStock && (
-                              <div className="text-[11px] font-normal text-red-500">
-                                Vượt tồn, kho sẽ âm
-                              </div>
-                            )}
+                            <span className="relative inline-block">
+                              {formatNumber(
+                                Number(item.fromInventory ?? 0),
+                                "en-US",
+                                { max: 3 }
+                              )}
+                              {isOverStock && (
+                                <span className="absolute right-0 top-full mt-0.5 text-[11px] leading-4 font-normal text-red-500 whitespace-nowrap">
+                                  Vượt tồn, kho sẽ âm
+                                </span>
+                              )}
+                            </span>
                           </td>
                           <td className="px-4 py-3 text-right text-gray-600">
                             {formatNumber(
@@ -885,13 +1067,17 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                                   disabled={
                                     isReadOnly ||
                                     isReceived ||
-                                    item.sendQuantity <= 0
+                                    item.sendQuantity - splitSum(item.split) <=
+                                      0
                                   }
                                   className="w-7 h-7 border rounded-lg hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-gray-600 flex items-center justify-center">
                                   <Minus className="w-3 h-3" />
                                 </button>
                                 <NumericInput
-                                  value={item.sendQuantity}
+                                  value={roundTo(
+                                    item.sendQuantity - splitSum(item.split),
+                                    2
+                                  )}
                                   onValueChange={(next) =>
                                     handleChangeQuantity(index, next)
                                   }
@@ -913,7 +1099,12 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                               </div>
                             ) : (
                               <div className="text-center text-sm text-gray-900 font-medium">
-                                {formatQuantity(Number(item.sendQuantity ?? 0))}
+                                {formatQuantity(
+                                  Number(item.sendQuantity ?? 0) -
+                                    (!isReceiver && hasSplitColumns
+                                      ? splitSum(item.split)
+                                      : 0)
+                                )}
                               </div>
                             )}
                           </td>
@@ -931,13 +1122,19 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                                     disabled={
                                       isReadOnly ||
                                       isSender ||
-                                      item.receivedQuantity <= 0
+                                      item.receivedQuantity -
+                                        splitSum(item.receivedSplit) <=
+                                        0
                                     }
                                     className="w-7 h-7 border rounded-lg hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed text-gray-600 flex items-center justify-center">
                                     <Minus className="w-3 h-3" />
                                   </button>
                                   <NumericInput
-                                    value={item.receivedQuantity}
+                                    value={roundTo(
+                                      item.receivedQuantity -
+                                        splitSum(item.receivedSplit),
+                                      2
+                                    )}
                                     onValueChange={(next) =>
                                       handleChangeReceivedQuantity(index, next)
                                     }
@@ -960,9 +1157,77 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                               ) : (
                                 <div className="text-center text-sm text-gray-900 font-medium">
                                   {formatQuantity(
-                                    Number(item.receivedQuantity ?? 0)
+                                    Number(item.receivedQuantity ?? 0) -
+                                      (hasSplitColumns
+                                        ? splitSum(item.receivedSplit)
+                                        : 0)
                                   )}
                                 </div>
+                              )}
+                            </td>
+                          )}
+
+                          {visibleSplitColumns.map(({ key }) => (
+                            <td key={key} className="px-3 py-5">
+                              <ConditionQtyCell
+                                value={
+                                  isReceiver
+                                    ? item.receivedSplit[key]
+                                    : item.split[key]
+                                }
+                                editable={qtyEditable}
+                                onChange={(next) =>
+                                  handleChangeSplit(
+                                    index,
+                                    key,
+                                    next,
+                                    isReceiver ? "received" : "sent"
+                                  )
+                                }
+                                limit={
+                                  isReceiver
+                                    ? item.split[key]
+                                    : availableOf(item.productId)[key]
+                                }
+                                limitLabel={isReceiver ? "chuyển" : "còn"}
+                                warnOverLimit={!isReceiver}>
+                                {key === "nearExpiry" &&
+                                  item.split.nearExpiry > 0 &&
+                                  (canEditProducts ? (
+                                    <NearExpiryLotSelect
+                                      productId={item.productId}
+                                      branchId={fromBranchId || undefined}
+                                      value={item.soldExpiryDate}
+                                      onChange={(lot) =>
+                                        setProducts((prev) =>
+                                          prev.map((p, i) =>
+                                            i === index
+                                              ? { ...p, soldExpiryDate: lot }
+                                              : p
+                                          )
+                                        )
+                                      }
+                                      posOnly
+                                      lotPriorityVerb="chuyển"
+                                      usePortal
+                                    />
+                                  ) : (
+                                    <NearExpiryLotLabel
+                                      value={item.soldExpiryDate}
+                                    />
+                                  ))}
+                              </ConditionQtyCell>
+                            </td>
+                          ))}
+
+                          {hasSplitColumns && (
+                            <td className="px-3 py-3 text-center text-sm font-semibold text-gray-900">
+                              {formatQuantity(
+                                Number(
+                                  isReceiver
+                                    ? item.receivedQuantity
+                                    : item.sendQuantity
+                                )
                               )}
                             </td>
                           )}

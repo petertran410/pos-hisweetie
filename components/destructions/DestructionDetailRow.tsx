@@ -13,6 +13,7 @@ import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { toast } from "sonner";
 import Link from "next/link";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { ConditionSplitBadges } from "@/components/pos/ConditionSplitBadges";
 import { usePermission } from "@/lib/hooks/usePermissions";
 
 interface DestructionDetailRowProps {
@@ -355,6 +356,13 @@ export function DestructionDetailRow({
                             </td>
                             <td className="px-[10px] py-2 text-sm text-gray-900">
                               {detail.productName}
+                              <ConditionSplitBadges
+                                split={{
+                                  damaged: detail.damagedQuantity,
+                                  nearExpiry: detail.nearExpiryQuantity,
+                                }}
+                                soldExpiryDate={detail.soldExpiryDate}
+                              />
                             </td>
                             <td className="px-[10px] py-2 text-center text-sm font-medium text-gray-900">
                               {formatNumber(detail.quantity, "en-US", {
