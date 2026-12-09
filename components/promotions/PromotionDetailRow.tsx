@@ -109,7 +109,7 @@ function buyConditionText(
         : "Sản phẩm áp dụng";
     case "CATEGORY_DISCOUNT":
       return rw.buyCategoryName
-        ? `Nhóm hàng "${rw.buyCategoryName}"`
+        ? `Nhóm hàng "${rw.buyCategoryName}"${excludeText}`
         : "Nhóm hàng áp dụng";
     case "INVOICE_DISCOUNT":
     case "GIFT_BY_INVOICE":
