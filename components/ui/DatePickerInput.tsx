@@ -304,21 +304,36 @@ export function DatePickerInput({
     return () => document.removeEventListener("mousedown", h, true);
   }, [open]);
 
+  const computePos = () => {
+    if (!btnRef.current) return;
+    const r = getFixedRect(btnRef.current);
+    const vp = getFixedViewport(r.zoom);
+    // Ưu tiên hiện phía dưới; nếu sát đáy màn hình thì hiện phía trên.
+    const openUp = r.bottom + 340 > vp.height;
+    setPos({
+      top: openUp ? r.top - 340 : r.bottom + 4,
+      left: Math.min(r.left, vp.width - 270),
+    });
+  };
+
+  // Lịch là popup fixed (portal): khi cuộn trang / modal / bảng chứa ô ngày
+  // thì tính lại vị trí để lịch bám theo ô, không đứng yên đè lên nội dung.
+  useEffect(() => {
+    if (!open) return;
+    window.addEventListener("scroll", computePos, true);
+    window.addEventListener("resize", computePos);
+    return () => {
+      window.removeEventListener("scroll", computePos, true);
+      window.removeEventListener("resize", computePos);
+    };
+  }, [open]);
+
   const toggle = () => {
     if (open) {
       setOpen(false);
       return;
     }
-    if (btnRef.current) {
-      const r = getFixedRect(btnRef.current);
-      const vp = getFixedViewport(r.zoom);
-      // Ưu tiên hiện phía dưới; nếu sát đáy màn hình thì hiện phía trên.
-      const openUp = r.bottom + 340 > vp.height;
-      setPos({
-        top: openUp ? r.top - 340 : r.bottom + 4,
-        left: Math.min(r.left, vp.width - 270),
-      });
-    }
+    computePos();
     setOpen(true);
   };
 

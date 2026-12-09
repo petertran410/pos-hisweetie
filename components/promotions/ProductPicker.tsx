@@ -83,10 +83,10 @@ export function ProductPicker({
   const canSelectAll = multiple && !!debounced.trim() && products.length > 0;
 
   const searchBox = (
-    <div className="flex items-center gap-2 rounded border border-gray-300 px-3 py-2">
-      <Search className="h-4 w-4 text-gray-400" />
+    <div className="flex h-[42px] items-center gap-2 rounded-lg border bg-white px-3 transition-colors focus-within:border-brand focus-within:shadow-[0_0_0_3px_var(--dt-color-primary-ring)]">
+      <Search className="h-4 w-4 shrink-0 text-gray-400" />
       <input
-        className="w-full text-sm outline-none"
+        className="w-full bg-transparent text-sm outline-none placeholder:text-gray-400"
         placeholder={placeholder}
         value={search}
         onChange={(e) => {
@@ -103,7 +103,7 @@ export function ProductPicker({
       <div className="relative" ref={ref}>
         {searchBox}
         {open && (
-          <div className="absolute z-50 mt-1 w-full overflow-hidden rounded border border-gray-200 bg-white shadow-lg">
+          <div className="absolute z-50 mt-1 w-full overflow-hidden rounded-lg border border-gray-200 bg-white shadow-lg">
             {canSelectAll && (
               <button
                 type="button"
@@ -177,8 +177,8 @@ export function ProductPicker({
   return (
     <div className="relative" ref={ref}>
       {value && productLabel ? (
-        <div className="flex items-center justify-between gap-2 rounded border border-gray-300 px-3 py-2 text-sm">
-          <span className="truncate">{productLabel}</span>
+        <div className="flex h-[42px] items-center justify-between gap-2 rounded-lg border bg-white px-3 text-sm">
+          <span className="truncate text-gray-900">{productLabel}</span>
           <button
             type="button"
             className="text-red-500 hover:underline"
@@ -192,7 +192,7 @@ export function ProductPicker({
       )}
 
       {open && !value && products.length > 0 && (
-        <div className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded border border-gray-200 bg-white shadow-lg">
+        <div className="absolute z-50 mt-1 max-h-64 w-full overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">
           {products.map((p) => (
             <button
               key={p.id}

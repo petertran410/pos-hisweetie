@@ -11,6 +11,8 @@ import { PickedProduct, ProductPicker } from "./ProductPicker";
 
 interface Props {
   label: string;
+  /** Dòng giải thích nhỏ dưới nhãn. */
+  description?: string;
   /** Danh sách item (SP hoặc bộ lọc nhóm hàng) đang chọn */
   items: PromotionProductRef[];
   /** label hiển thị cho productId (map id -> "name (code)") */
@@ -66,6 +68,7 @@ const sameFilter = (a: PromotionProductRef, b: PromotionProductRef) =>
  */
 export function MultiProductPicker({
   label,
+  description,
   items,
   productLabels,
   onChange,
@@ -162,25 +165,36 @@ export function MultiProductPicker({
 
   return (
     <div className="space-y-2">
-      <label className="text-xs text-gray-500">{label}</label>
-
-      <div className="flex gap-1">
-        <button
-          type="button"
-          onClick={() => setMode("product")}
-          className={`rounded px-3 py-1 text-xs ${
-            mode === "product" ? "bg-brand text-white" : "bg-gray-100"
-          }`}>
-          Sản phẩm
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode("category")}
-          className={`rounded px-3 py-1 text-xs ${
-            mode === "category" ? "bg-brand text-white" : "bg-gray-100"
-          }`}>
-          Nhóm hàng
-        </button>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div className="min-w-0">
+          <label className="block text-sm font-medium text-gray-700">
+            {label}
+          </label>
+          {description && (
+            <p className="mt-0.5 text-xs text-gray-500">{description}</p>
+          )}
+        </div>
+        <div className="inline-flex shrink-0 rounded-lg border bg-gray-50 p-0.5">
+          {(
+            [
+              { key: "product", label: "Sản phẩm" },
+              { key: "category", label: "Nhóm hàng" },
+            ] as const
+          ).map((m) => (
+            <button
+              key={m.key}
+              type="button"
+              aria-pressed={mode === m.key}
+              onClick={() => setMode(m.key)}
+              className={`rounded-md px-3 py-1 text-xs font-medium transition-colors ${
+                mode === m.key
+                  ? "bg-white text-brand shadow-sm"
+                  : "text-gray-500 hover:text-gray-700"
+              }`}>
+              {m.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {mode === "product" ? (
@@ -192,7 +206,7 @@ export function MultiProductPicker({
         />
       ) : (
         <div className="space-y-1.5">
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
             <FilterSearchableSelect
               size="form"
               options={categoryOptions}
@@ -216,7 +230,7 @@ export function MultiProductPicker({
             />
           </div>
           <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] text-gray-400">
+            <p className="text-xs text-gray-400">
               SP phải khớp mọi tiêu chí đã chọn trong 1 dòng; nhiều dòng thì
               khớp dòng nào cũng được.
               {categoryHint && <> {categoryHint}</>}
@@ -225,7 +239,7 @@ export function MultiProductPicker({
               type="button"
               onClick={addFilter}
               disabled={!canAddFilter}
-              className="flex shrink-0 items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-40">
+              className="flex h-8 shrink-0 items-center gap-1 rounded-lg border bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-40">
               <Plus className="h-3.5 w-3.5" />
               Thêm
             </button>
@@ -239,13 +253,13 @@ export function MultiProductPicker({
             {items.map((it, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-2 rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs">
-                <span className="flex-1 truncate">{labelOf(it)}</span>
-                <span className="text-gray-400">Trần SL:</span>
+                className="flex items-center gap-2 rounded-lg border border-gray-200 bg-gray-50 px-3 py-1.5 text-sm">
+                <span className="flex-1 truncate text-gray-800">{labelOf(it)}</span>
+                <span className="text-xs text-gray-400">Trần SL:</span>
                 <input
                   type="number"
                   min={0}
-                  className="w-20 rounded border border-gray-300 px-2 py-1 text-xs"
+                  className="h-8 w-20 rounded-md border bg-white px-2 text-xs"
                   placeholder="∞"
                   value={it.rewardLimit ?? ""}
                   onChange={(e) => setLimitAt(idx, e.target.value)}
@@ -258,7 +272,7 @@ export function MultiProductPicker({
                 </button>
               </div>
             ))}
-            <p className="text-[11px] text-gray-400">
+            <p className="text-xs text-gray-400">
               Trần SL = số quà tối đa được tặng cho dòng này trong suốt chương
               trình (để trống = không giới hạn riêng).
             </p>
@@ -268,7 +282,7 @@ export function MultiProductPicker({
             {items.map((it, idx) => (
               <span
                 key={idx}
-                className="flex items-center gap-1 rounded-full bg-gray-100 px-2 py-1 text-xs">
+                className="inline-flex items-center gap-1 rounded-full border border-gray-200 bg-white py-1 pl-2.5 pr-1.5 text-xs text-gray-700">
                 {labelOf(it)}
                 <button
                   type="button"

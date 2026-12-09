@@ -31,6 +31,8 @@ interface FilterMultiSelectProps {
   renderOptionAction?: (option: FilterOption) => ReactNode;
   /** Ẩn lựa chọn `disabled` cho tới khi gõ tìm (tìm vẫn ra, kèm lý do). */
   hideDisabledUntilSearch?: boolean;
+  /** "form": ô cao như ô nhập trong form (giống FilterSearchableSelect size="form"). */
+  size?: "filter" | "form";
 }
 
 /**
@@ -46,6 +48,7 @@ export function FilterMultiSelect({
   searchPlaceholder = "Tìm kiếm...",
   multiLabel = (n) => `Đã chọn ${n}`,
   panelWidth,
+  size = "filter",
   renderOptionAction,
   hideDisabledUntilSearch = false,
 }: FilterMultiSelectProps) {
@@ -115,7 +118,11 @@ export function FilterMultiSelect({
         ref={triggerRef}
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className={`w-full flex items-center justify-between gap-2 border rounded-lg px-2 py-1 text-sm cursor-pointer transition-colors select-none bg-white ${
+        className={`w-full flex items-center justify-between gap-2 border rounded-lg cursor-pointer transition-colors select-none bg-white ${
+          size === "form"
+            ? "min-h-10 px-3 py-2 text-base sm:text-sm text-left"
+            : "px-2 py-1 text-sm"
+        } ${
           open ? "border-brand ring-2 ring-brand-soft" : "hover:border-gray-400"
         }`}>
         <span
