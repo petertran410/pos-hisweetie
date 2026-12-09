@@ -43,6 +43,17 @@ export interface InternalFundDailyClosing {
   systemReceipt: number | string;
   systemExpense: number | string;
   systemClosingBalance: number | string;
+  /**
+   * Theo đồng kiểm: số hệ thống + phiếu chi đủ 2 tick Quản lý kho & Kế toán
+   * kho mà quỹ chưa trừ (Approval tuần chưa duyệt), tính vào ngày chi của
+   * phiếu như lúc Approval duyệt. Chỉ có ở danh sách, tính trực tiếp.
+   */
+  checkedPendingExpense?: number | string;
+  checkedOpeningBalance?: number | string;
+  checkedReceipt?: number | string;
+  checkedExpense?: number | string;
+  checkedClosingBalance?: number | string;
+  checkedStatus?: "PENDING" | "MATCHED" | "MISMATCHED" | string;
   actualOpeningBalance: number | string | null;
   actualReceipt: number | string | null;
   actualExpense: number | string | null;
@@ -142,18 +153,30 @@ export interface InternalFundReceiptInput {
   tempAdvance?: string;
 }
 
+export interface InternalFundSummary {
+  branchId: number;
+  opening: string;
+  receipt: string;
+  expense: string;
+  closing: string;
+  /** Phiếu đã đồng kiểm chưa ghi quỹ của ngày này. */
+  pendingExpense?: string;
+  pendingEntries?: Array<{
+    id: number;
+    code: string;
+    category: string;
+    amount: string;
+    description: string | null;
+  }>;
+  /** Số quỹ nếu mọi phiếu đã đồng kiểm được ghi (sau khi Approval duyệt). */
+  checkedOpening?: string;
+  checkedExpense?: string;
+  checkedClosing?: string;
+}
+
 export const internalFundApi = {
-  summary: (
-    params: InternalFundQuery,
-  ): Promise<
-    Array<{
-      branchId: number;
-      opening: string;
-      receipt: string;
-      expense: string;
-      closing: string;
-    }>
-  > => apiClient.get("/internal-fund/summary", params),
+  summary: (params: InternalFundQuery): Promise<InternalFundSummary[]> =>
+    apiClient.get("/internal-fund/summary", params),
   access: (): Promise<Record<number, string[]>> =>
     apiClient.get("/internal-fund/access"),
 
