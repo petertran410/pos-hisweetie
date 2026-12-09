@@ -1,11 +1,14 @@
 "use client";
 
-import { ClipboardCheck, LayoutDashboard, PackageCheck, ShieldCheck, Truck } from "lucide-react";
+import { ClipboardCheck, Info, LayoutDashboard, PackageCheck, ShieldCheck, Truck } from "lucide-react";
+import { CustomTooltip } from "@/components/ui/CustomTooltip";
+import DatePickerInput from "@/components/ui/DatePickerInput";
 import { FilterSearchableSelect } from "@/components/ui/filters";
 import { useKhoVanBranches, type KhoVanView } from "@/lib/hooks/useKhoVan";
 import type { DeliveryModeFilter } from "@/lib/api/khoVan";
 
-export type RangePreset = "today" | "7d" | "30d" | "month" | "last-month" | "custom";
+/** "all" = không lọc (chỉ dùng cho thời gian tạo phiếu). */
+export type RangePreset = "all" | "today" | "7d" | "30d" | "month" | "last-month" | "custom";
 
 const VIEWS: { value: KhoVanView; label: string; Icon: typeof Truck }[] = [
   { value: "overview", label: "Tổng quan", Icon: LayoutDashboard },
@@ -23,6 +26,15 @@ const PRESETS: { value: RangePreset; label: string }[] = [
   { value: "last-month", label: "Tháng trước" },
   { value: "custom", label: "Tuỳ chọn…" },
 ];
+
+const SLIP_PRESETS: { value: RangePreset; label: string }[] = [{ value: "all", label: "Không giới hạn" }, ...PRESETS];
+
+/** Trang có lọc thời gian tạo phiếu → tên loại phiếu. */
+const SLIP_LABEL: Partial<Record<KhoVanView, string>> = {
+  packing: "phiếu đóng hàng",
+  loading: "phiếu loading",
+  delivery: "phiếu giao hàng",
+};
 
 const MODES: { value: DeliveryModeFilter; label: string }[] = [
   { value: "direct", label: "Giao tận nơi" },
@@ -48,7 +60,8 @@ export function presetRange(p: RangePreset): { from: string; to: string } {
   return { from: vnToday(29), to: today };
 }
 
-const selectCls = "w-full rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm focus:border-brand focus:outline-none";
+const dateCls =
+  "flex w-full items-center justify-between gap-1 rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-left text-sm focus:border-brand focus:outline-none";
 
 export function KhoVanSidebar({
   view,
@@ -62,6 +75,11 @@ export function KhoVanSidebar({
   onBranchChange,
   mode,
   onModeChange,
+  slipPreset,
+  onSlipPresetChange,
+  slipFrom,
+  slipTo,
+  onSlipRangeChange,
 }: {
   view: KhoVanView;
   onViewChange: (v: KhoVanView) => void;
@@ -74,6 +92,11 @@ export function KhoVanSidebar({
   onBranchChange: (id: number | undefined) => void;
   mode: DeliveryModeFilter | undefined;
   onModeChange: (m: DeliveryModeFilter | undefined) => void;
+  slipPreset: RangePreset;
+  onSlipPresetChange: (p: RangePreset) => void;
+  slipFrom: string;
+  slipTo: string;
+  onSlipRangeChange: (from: string, to: string) => void;
 }) {
   const { data: branches } = useKhoVanBranches();
 
@@ -104,43 +127,29 @@ export function KhoVanSidebar({
           </div>
         </nav>
 
-        <div>
-          <p className="text-sm font-medium text-gray-700 mb-1.5">Thời gian</p>
-          <FilterSearchableSelect
-            options={PRESETS}
-            value={preset}
-            onChange={(v) => onPresetChange((v || "30d") as RangePreset)}
-            searchable={false}
-            allowDeselect={false}
-            showClearOption={false}
+        <RangeFilter
+          label="Thời gian tạo hoá đơn"
+          options={PRESETS}
+          preset={preset}
+          onPresetChange={onPresetChange}
+          from={from}
+          to={to}
+          onRangeChange={onRangeChange}
+          hint="Chọn hoá đơn theo lúc tạo (hoá đơn sửa: lúc tạo hoá đơn gốc). Tối đa 92 ngày."
+        />
+
+        {SLIP_LABEL[view] && (
+          <RangeFilter
+            label={`Thời gian tạo ${SLIP_LABEL[view]}`}
+            options={SLIP_PRESETS}
+            preset={slipPreset}
+            onPresetChange={onSlipPresetChange}
+            from={slipFrom}
+            to={slipTo}
+            onRangeChange={onSlipRangeChange}
+            hint={`Chỉ tính ${SLIP_LABEL[view]} lập trong khoảng này, của các hoá đơn đã chọn ở trên.`}
           />
-          {preset === "custom" && (
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <label className="text-xs text-gray-600">
-                Từ
-                <input
-                  type="date"
-                  value={from}
-                  max={to}
-                  onChange={(e) => e.target.value && onRangeChange(e.target.value, to)}
-                  className={`${selectCls} mt-0.5`}
-                />
-              </label>
-              <label className="text-xs text-gray-600">
-                Đến
-                <input
-                  type="date"
-                  value={to}
-                  min={from}
-                  max={vnToday()}
-                  onChange={(e) => e.target.value && onRangeChange(from, e.target.value)}
-                  className={`${selectCls} mt-0.5`}
-                />
-              </label>
-            </div>
-          )}
-          <p className="mt-1 text-xs text-gray-500">Tối đa 92 ngày một lần xem.</p>
-        </div>
+        )}
 
         <div>
           <p className="text-sm font-medium text-gray-700 mb-1.5">Chi nhánh</p>
@@ -170,5 +179,76 @@ export function KhoVanSidebar({
         </p>
       </div>
     </aside>
+  );
+}
+
+/** Chọn khoảng ngày: lựa chọn nhanh + Tuỳ chọn (2 ô ngày). */
+function RangeFilter({
+  label,
+  options,
+  preset,
+  onPresetChange,
+  from,
+  to,
+  onRangeChange,
+  hint,
+}: {
+  label: string;
+  options: { value: RangePreset; label: string }[];
+  preset: RangePreset;
+  onPresetChange: (p: RangePreset) => void;
+  from: string;
+  to: string;
+  onRangeChange: (from: string, to: string) => void;
+  hint: string;
+}) {
+  return (
+    <div>
+      <div className="mb-1.5 flex items-center gap-1">
+        <p className="text-sm font-medium text-gray-700">{label}</p>
+        <CustomTooltip content={<span className="block max-w-60 whitespace-normal leading-snug">{hint}</span>}>
+          <button
+            type="button"
+            aria-label={`Giải thích: ${hint}`}
+            className="grid h-6 w-6 place-items-center rounded-full text-gray-400 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/40">
+            <Info className="h-3.5 w-3.5" aria-hidden />
+          </button>
+        </CustomTooltip>
+      </div>
+      <FilterSearchableSelect
+        options={options}
+        value={preset}
+        onChange={(v) => onPresetChange((v || options[0].value) as RangePreset)}
+        searchable={false}
+        allowDeselect={false}
+        showClearOption={false}
+      />
+      {preset === "custom" && (
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          {/* Lịch của POS (không dùng ô ngày mặc định của trình duyệt — có nơi mở ra không đóng được) */}
+          <div className="text-xs text-gray-600">
+            Từ
+            <DatePickerInput
+              value={from}
+              maxDate={to}
+              onChange={(v) => v && onRangeChange(v, to)}
+              placeholder="Từ ngày"
+              className={`${dateCls} mt-0.5`}
+            />
+          </div>
+          <div className="text-xs text-gray-600">
+            Đến
+            <DatePickerInput
+              value={to}
+              minDate={from}
+              maxDate={vnToday()}
+              onChange={(v) => v && onRangeChange(from, v)}
+              placeholder="Đến ngày"
+              className={`${dateCls} mt-0.5`}
+            />
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

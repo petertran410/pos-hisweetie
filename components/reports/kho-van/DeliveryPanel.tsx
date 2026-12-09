@@ -1,7 +1,23 @@
 "use client";
 
 import type { IssueType, KhoVanDelivery } from "@/lib/api/khoVan";
-import { Card, Grid, HBars, Kpi, KpiGrid, MiniTable, Note, Toned, VBars, fmtDuration, fmtInt, fmtMoney, fmtPct, toneOf } from "./ui";
+import {
+  Card,
+  Grid,
+  HBars,
+  Kpi,
+  KpiGrid,
+  MiniTable,
+  Note,
+  SlipFilterNote,
+  Toned,
+  VBars,
+  fmtDuration,
+  fmtInt,
+  fmtMoney,
+  fmtPct,
+  toneOf,
+} from "./ui";
 
 const LABEL: Record<string, string> = {
   lt1h: "< 1h",
@@ -19,20 +35,33 @@ const LABEL: Record<string, string> = {
 const PAYMENT: Record<string, string> = { transfer: "Chuyển khoản", cash: "Tiền mặt" };
 
 /** Trang Giao hàng: phiếu giao (giao thành công), chuyến GPS, bảng điểm lái xe (người tạo phiếu loading). */
-export function DeliveryPanel({ data, onOpenIssue }: { data: KhoVanDelivery; onOpenIssue: (t: IssueType) => void }) {
+export function DeliveryPanel({
+  data,
+  slipLabel,
+  onOpenIssue,
+}: {
+  data: KhoVanDelivery;
+  slipLabel: string | null;
+  onOpenIssue: (t: IssueType) => void;
+}) {
   const { flow, trips, costs } = data;
   const sva = data.slipVsArrive;
   const svaTotal = sva.reduce((s, b) => s + b.n, 0);
   return (
     <div className="space-y-4">
+      <SlipFilterNote label={slipLabel} />
       <KpiGrid>
         <Kpi label="Phiếu giao hàng" value={fmtInt(costs.slips)} note={`${fmtInt(costs.cancelled)} phiếu huỷ`} />
-        <Kpi
-          label="Hoá đơn giao thành công"
-          value={fmtPct(flow.withDelivery, flow.total)}
-          note={`${fmtInt(flow.withDelivery)} / ${fmtInt(flow.total)} hoá đơn`}
-          tone={toneOf(flow.withDelivery, flow.total, 0.97, 0.9)}
-        />
+        {slipLabel ? (
+          <Kpi label="Hoá đơn giao thành công" value={fmtInt(flow.withDelivery)} note={`trong ${fmtInt(flow.total)} hoá đơn đã chọn`} />
+        ) : (
+          <Kpi
+            label="Hoá đơn giao thành công"
+            value={fmtPct(flow.withDelivery, flow.total)}
+            note={`${fmtInt(flow.withDelivery)} / ${fmtInt(flow.total)} hoá đơn`}
+            tone={toneOf(flow.withDelivery, flow.total, 0.97, 0.9)}
+          />
+        )}
         <Kpi label="Loading → phiếu giao" value={fmtDuration(flow.minutes.loadingToDelivery)} note="Trung vị" />
         <Kpi label="Điểm đã đến" value={fmtPct(trips.arrived, trips.stops)} note={`${fmtInt(trips.arrived)} / ${fmtInt(trips.stops)} điểm (GPS)`} />
         <Kpi

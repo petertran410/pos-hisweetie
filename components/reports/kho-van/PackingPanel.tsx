@@ -2,7 +2,22 @@
 
 import type { IssueType, KhoVanPacking } from "@/lib/api/khoVan";
 import { TIME_NOTE } from "./OverviewPanel";
-import { Card, Grid, HBars, Kpi, KpiGrid, MiniTable, Note, Toned, VBars, fmtDuration, fmtInt, fmtPct, toneOf } from "./ui";
+import {
+  Card,
+  Grid,
+  HBars,
+  Kpi,
+  KpiGrid,
+  MiniTable,
+  Note,
+  SlipFilterNote,
+  Toned,
+  VBars,
+  fmtDuration,
+  fmtInt,
+  fmtPct,
+  toneOf,
+} from "./ui";
 
 const LABEL: Record<string, string> = {
   lt30m: "< 30′",
@@ -17,7 +32,15 @@ const LABEL: Record<string, string> = {
 };
 
 /** Trang Đóng hàng: phụ kho kiểm đủ hàng theo hoá đơn. */
-export function PackingPanel({ data, onOpenIssue }: { data: KhoVanPacking; onOpenIssue: (t: IssueType) => void }) {
+export function PackingPanel({
+  data,
+  slipLabel,
+  onOpenIssue,
+}: {
+  data: KhoVanPacking;
+  slipLabel: string | null;
+  onOpenIssue: (t: IssueType) => void;
+}) {
   const { flow, slips } = data;
   const cov = (x: { total: number; checked: number }) => ({ n: x.total ? x.checked / x.total : 0, value: `${fmtInt(x.checked)} · ${fmtPct(x.checked, x.total)}` });
   const groups = [
@@ -31,14 +54,19 @@ export function PackingPanel({ data, onOpenIssue }: { data: KhoVanPacking; onOpe
 
   return (
     <div className="space-y-4">
+      <SlipFilterNote label={slipLabel} />
       <KpiGrid>
         <Kpi label="Phiếu đóng hàng" value={fmtInt(slips.slips)} note={`${fmtInt(slips.cancelled)} phiếu huỷ · ${fmtPct(slips.withImages, slips.slips)} có ảnh`} />
-        <Kpi
-          label="Hoá đơn được kiểm"
-          value={fmtPct(flow.withDong, flow.total)}
-          note={`${fmtInt(flow.withDong)} / ${fmtInt(flow.total)} hoá đơn`}
-          tone={toneOf(flow.withDong, flow.total, 0.8, 0.3)}
-        />
+        {slipLabel ? (
+          <Kpi label="Hoá đơn được kiểm" value={fmtInt(flow.withDong)} note={`trong ${fmtInt(flow.total)} hoá đơn đã chọn`} />
+        ) : (
+          <Kpi
+            label="Hoá đơn được kiểm"
+            value={fmtPct(flow.withDong, flow.total)}
+            note={`${fmtInt(flow.withDong)} / ${fmtInt(flow.total)} hoá đơn`}
+            tone={toneOf(flow.withDong, flow.total, 0.8, 0.3)}
+          />
+        )}
         <Kpi label="Số kiện đã đóng" value={fmtInt(slips.packages)} note={slips.slips ? `${(slips.packages / slips.slips).toLocaleString("vi-VN", { maximumFractionDigits: 1 })} kiện / phiếu` : undefined} />
         <Kpi label="Hoá đơn → phiếu đóng" value={fmtDuration(flow.minutes.invoiceToDong)} note="Trung vị" />
         <Kpi

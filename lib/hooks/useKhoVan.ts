@@ -10,6 +10,7 @@ import {
   type KhoVanOverview,
   type KhoVanPacking,
   type KhoVanQuery,
+  type SlipKind,
 } from "@/lib/api/khoVan";
 
 export type KhoVanViewData = {
@@ -36,7 +37,10 @@ export function useKhoVanData<V extends KhoVanView>(view: V, q: KhoVanQuery) {
   });
 }
 
-export function useKhoVanIssues(q: KhoVanQuery & { type: IssueType; page: number; pageSize: number }, enabled: boolean) {
+export function useKhoVanIssues(
+  q: KhoVanQuery & { type: IssueType; slipKind?: SlipKind; page: number; pageSize: number },
+  enabled: boolean,
+) {
   return useQuery({
     queryKey: ["kho-van", "issues", q],
     queryFn: () => khoVanApi.issues(q),
