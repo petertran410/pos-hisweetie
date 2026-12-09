@@ -14,6 +14,7 @@ import {
   Target,
   MessageCircle,
   HeartHandshake,
+  Warehouse,
 } from "lucide-react";
 import {
   useReportAccess,
@@ -79,6 +80,13 @@ const REPORT_GROUPS: ReportGroup[] = [
     label: "CSKH",
     href: "/bao-cao/CSKH",
     icon: HeartHandshake,
+    available: true,
+  },
+  {
+    key: "kho-van",
+    label: "Kho vận",
+    href: "/bao-cao/kho-van",
+    icon: Warehouse,
     available: true,
   },
   {
