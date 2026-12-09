@@ -1,13 +1,38 @@
 "use client";
 
 import type { IssueType, KhoVanLoading } from "@/lib/api/khoVan";
-import { Card, Grid, HBars, Kpi, KpiGrid, MiniTable, Note, Toned, VBars, MODE_LABEL, fmtDuration, fmtInt, fmtPct, toneOf } from "./ui";
+import {
+  Card,
+  Grid,
+  HBars,
+  Kpi,
+  KpiGrid,
+  MiniTable,
+  Note,
+  SlipFilterNote,
+  Toned,
+  VBars,
+  MODE_LABEL,
+  fmtDuration,
+  fmtInt,
+  fmtPct,
+  toneOf,
+} from "./ui";
 
 /** Trang Loading: 1 phiếu loading = 1 chuyến xe. */
-export function LoadingPanel({ data, onOpenIssue }: { data: KhoVanLoading; onOpenIssue: (t: IssueType) => void }) {
+export function LoadingPanel({
+  data,
+  slipLabel,
+  onOpenIssue,
+}: {
+  data: KhoVanLoading;
+  slipLabel: string | null;
+  onOpenIssue: (t: IssueType) => void;
+}) {
   const { totals, trips, flow } = data;
   return (
     <div className="space-y-4">
+      <SlipFilterNote label={slipLabel} />
       <KpiGrid>
         <Kpi label="Phiếu loading (chuyến)" value={fmtInt(totals.slips)} note={`${fmtInt(totals.cancelled)} phiếu huỷ`} />
         <Kpi label="Xe chạy" value={fmtInt(totals.vehicles)} note={`${fmtInt(totals.withVehicle)} phiếu có ghi xe`} />

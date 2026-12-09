@@ -191,7 +191,8 @@ export function MiniTable({
   caption?: string;
 }) {
   return (
-    <div className="overflow-x-auto">
+    // relative: caption sr-only (absolute) nằm trong khung, không kéo dài trang
+    <div className="relative overflow-x-auto">
       <table className="w-full text-[13px]">
         {caption && <caption className="sr-only">{caption}</caption>}
         <thead className="bg-gray-50 text-xs text-gray-500">
@@ -233,6 +234,17 @@ export function MiniTable({
 /** Giá trị có màu cảnh báo trong bảng. */
 export function Toned({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={tone === "neutral" ? "" : `font-semibold ${TONE_TEXT[tone]}`}>{children}</span>;
+}
+
+/** Đang lọc thời gian tạo phiếu: tỉ lệ % chia trên mọi hoá đơn đã chọn theo thời gian tạo hoá đơn. */
+export function SlipFilterNote({ label }: { label: string | null }) {
+  if (!label) return null;
+  return (
+    <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      Đang chỉ tính {label}. Số phiếu và số hoá đơn có phiếu là chính xác; tỉ lệ % vẫn chia trên mọi hoá đơn đã chọn
+      theo thời gian tạo hoá đơn, nên chỉ dùng để tham khảo.
+    </p>
+  );
 }
 
 export function PanelState({ loading, error, empty }: { loading?: boolean; error?: unknown; empty?: boolean }) {

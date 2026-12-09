@@ -6,7 +6,7 @@ import { CodeLink } from "@/components/shared/CodeLink";
 import { TablePagination } from "@/components/shared/TablePagination";
 import { useEscapeClose } from "@/lib/hooks/useEscapeClose";
 import { useKhoVanIssues } from "@/lib/hooks/useKhoVan";
-import type { IssueType, KhoVanQuery } from "@/lib/api/khoVan";
+import type { IssueType, KhoVanQuery, SlipKind } from "@/lib/api/khoVan";
 import { MODE_LABEL, fmtDateTime, fmtInt } from "./ui";
 
 export const ISSUE_TITLE: Record<IssueType, string> = {
@@ -25,7 +25,7 @@ export function IssueDrawer({
   onClose,
 }: {
   type: IssueType | null;
-  query: KhoVanQuery;
+  query: KhoVanQuery & { slipKind?: SlipKind };
   onClose: () => void;
 }) {
   const [page, setPage] = useState(1);

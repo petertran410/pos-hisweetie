@@ -9,7 +9,13 @@ export type KhoVanQuery = {
   to: string;
   branchId?: number;
   mode?: DeliveryModeFilter;
+  /** Thời gian tạo phiếu (trang Đóng hàng / Loading / Giao hàng), YYYY-MM-DD giờ VN — cần đủ cả hai. */
+  slipFrom?: string;
+  slipTo?: string;
 };
+
+/** Loại phiếu của trang: lọc thời gian tạo phiếu áp cho loại này. */
+export type SlipKind = "dong" | "loading" | "delivery";
 
 export type Bucket = { key: string; n: number };
 
@@ -218,6 +224,8 @@ export const khoVanApi = {
   loading: (q: KhoVanQuery): Promise<KhoVanLoading> => apiClient.get(`${base}/loading`, q),
   delivery: (q: KhoVanQuery): Promise<KhoVanDelivery> => apiClient.get(`${base}/delivery`, q),
   compliance: (q: KhoVanQuery): Promise<KhoVanCompliance> => apiClient.get(`${base}/compliance`, q),
-  issues: (q: KhoVanQuery & { type: IssueType; page?: number; pageSize?: number }): Promise<IssueList> =>
+  issues: (
+    q: KhoVanQuery & { type: IssueType; slipKind?: SlipKind; page?: number; pageSize?: number },
+  ): Promise<IssueList> =>
     apiClient.get(`${base}/issues`, q),
 };
