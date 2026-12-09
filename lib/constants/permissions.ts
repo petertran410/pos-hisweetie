@@ -145,6 +145,7 @@ export const ACTION_LABELS: Record<string, string> = {
   smax: "Báo cáo Smax chat",
   cskh_reorder: "Nhắc khách đặt hàng",
   cskh_reorder_all: "Nhắc khách đặt hàng - xem tất cả & hiệu quả",
+  kho_van: "Báo cáo Kho vận",
   analytics_business: "Phân tích - Kinh doanh",
   analytics_management: "Phân tích - Quản trị",
   analytics_customer: "Phân tích - Khách hàng",
@@ -364,6 +365,11 @@ export const REPORT_SUBGROUPS: ReportSubgroup[] = [
     actions: ["cskh_reorder", "cskh_reorder_all"],
   },
   {
+    key: "reports_kho_van",
+    label: "Báo cáo Kho vận",
+    actions: ["kho_van"],
+  },
+  {
     key: "reports_financial",
     label: "Báo cáo tài chính",
     actions: ["financial", "export_financial"],
@@ -448,6 +454,7 @@ export const REPORT_LEAF_LABELS: Record<string, string> = {
   smax: "Xem báo cáo Smax chat",
   cskh_reorder: "Nhắc khách đặt hàng (khách mình phụ trách)",
   cskh_reorder_all: "Xem tất cả khách, nhóm đối chứng & hiệu quả",
+  kho_van: "Xem báo cáo Kho vận (đóng hàng, loading, giao hàng)",
   // Quyền xuất Excel theo nhóm.
   export_eod: "Xuất Excel",
   export_sale: "Xuất Excel",

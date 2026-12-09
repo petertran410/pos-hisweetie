@@ -1,0 +1,46 @@
+"use client";
+
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import {
+  khoVanApi,
+  type IssueType,
+  type KhoVanCompliance,
+  type KhoVanDelivery,
+  type KhoVanLoading,
+  type KhoVanOverview,
+  type KhoVanPacking,
+  type KhoVanQuery,
+} from "@/lib/api/khoVan";
+
+export type KhoVanViewData = {
+  overview: KhoVanOverview;
+  packing: KhoVanPacking;
+  loading: KhoVanLoading;
+  delivery: KhoVanDelivery;
+  compliance: KhoVanCompliance;
+};
+export type KhoVanView = keyof KhoVanViewData;
+
+/** Chi nhánh người xem có quyền xem báo cáo Kho vận. */
+export function useKhoVanBranches() {
+  return useQuery({ queryKey: ["kho-van", "branches"], queryFn: khoVanApi.branches, staleTime: 10 * 60_000 });
+}
+
+/** Số liệu một trang của báo cáo Kho vận (Tổng quan / Đóng hàng / Loading / Giao hàng / Tuân thủ). */
+export function useKhoVanData<V extends KhoVanView>(view: V, q: KhoVanQuery) {
+  return useQuery<KhoVanViewData[V]>({
+    queryKey: ["kho-van", view, q],
+    queryFn: () => khoVanApi[view](q) as Promise<KhoVanViewData[V]>,
+    placeholderData: keepPreviousData,
+    staleTime: 60_000,
+  });
+}
+
+export function useKhoVanIssues(q: KhoVanQuery & { type: IssueType; page: number; pageSize: number }, enabled: boolean) {
+  return useQuery({
+    queryKey: ["kho-van", "issues", q],
+    queryFn: () => khoVanApi.issues(q),
+    enabled,
+    placeholderData: keepPreviousData,
+  });
+}

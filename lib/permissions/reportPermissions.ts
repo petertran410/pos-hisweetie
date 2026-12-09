@@ -16,7 +16,8 @@ export type ReportGroupKey =
   | "phan-tich"
   | "lead"
   | "smax"
-  | "cskh";
+  | "cskh"
+  | "kho-van";
 
 // Map (group, viewTypeValue) → key quyền backend (reports:xxx).
 // Phải khớp VIEWTYPE_KEY_MAP trong reports-permission.guard.ts.
@@ -75,6 +76,10 @@ export const REPORT_VIEWTYPE_PERMISSION: Record<
   // CSKH: Nhắc khách đặt hàng. Sale chỉ thấy khách mình phụ trách; reports:cskh_reorder_all xem tất cả + hiệu quả.
   cskh: {
     "nhac-khach-dat-hang": "reports:cskh_reorder",
+  },
+  // Kho vận: đóng hàng → loading → giao hàng. Backend chỉ trả số liệu các chi nhánh có quyền reports:kho_van.
+  "kho-van": {
+    _all: "reports:kho_van",
   },
   // Tài chính gộp 1 quyền cho cả nhóm.
   "tai-chinh": {

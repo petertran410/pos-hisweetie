@@ -21,6 +21,7 @@ const GROUP_ROUTES: { group: ReportGroupKey; href: string }[] = [
   { group: "phan-tich", href: "/bao-cao/phan-tich" },
   { group: "lead", href: "/bao-cao/lead" },
   { group: "cskh", href: "/bao-cao/CSKH/nhac-khach-dat-hang" },
+  { group: "kho-van", href: "/bao-cao/kho-van" },
 ];
 
 export default function BaoCaoIndexPage() {
