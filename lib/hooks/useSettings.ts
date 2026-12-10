@@ -28,6 +28,14 @@ export function useUpdateSettings() {
   });
 }
 
+/** Xe Kho HN cho ô chọn xe trừ tiền ứng xăng (/cai-dat/tai-chinh-noi-bo). */
+export function useFuelAdvanceVehicles() {
+  return useQuery({
+    queryKey: ["fuelAdvanceVehicles"],
+    queryFn: () => settingsApi.getFuelAdvanceVehicles(),
+  });
+}
+
 export function useLarkRecipients() {
   return useQuery({
     queryKey: ["larkRecipients"],

@@ -21,18 +21,32 @@ export interface SystemSettings {
    * vì vào Approval tuần; `to = null` là đang bật (/cai-dat/tai-chinh-noi-bo).
    */
   fuelAdvancePeriods: FuelAdvancePeriod[];
+  /** Xe Kho HN đang chọn trừ tiền ứng; null = chưa chọn (mọi xe Kho HN). */
+  fuelAdvanceVehicleIds: number[] | null;
 }
 
 export interface FuelAdvancePeriod {
   from: string;
   to: string | null;
+  /** Xe áp dụng trong khoảng; null = mọi xe Kho HN. */
+  vehicleIds: number[] | null;
+}
+
+/** Xe Kho HN chọn được để trừ tiền ứng xăng (cả xe ngừng dùng). */
+export interface FuelAdvanceVehicle {
+  id: number;
+  label: string;
+  plate: string;
+  isActive: boolean;
 }
 
 export type UpdateSettingsInput = Partial<
-  Omit<SystemSettings, "id" | "fuelAdvancePeriods">
+  Omit<SystemSettings, "id" | "fuelAdvancePeriods" | "fuelAdvanceVehicleIds">
 > & {
   /** Bật / tắt trừ tiền ứng xăng từ lúc bấm. */
   fuelAdvanceEnabled?: boolean;
+  /** Xe Kho HN trừ tiền ứng; đang bật thì áp dụng từ lúc lưu. */
+  fuelAdvanceVehicleIds?: number[];
 };
 
 /** taxCode = tin riêng khi KH đổi mã số thuế; newCustomerTask = task Lark khi có KH mới. */
@@ -56,6 +70,8 @@ export const settingsApi = {
     apiClient.put("/settings", data),
   getLarkRecipients: (): Promise<LarkRecipient[]> =>
     apiClient.get("/settings/lark-recipients"),
+  getFuelAdvanceVehicles: (): Promise<FuelAdvanceVehicle[]> =>
+    apiClient.get("/settings/fuel-advance-vehicles"),
   testLarkNotify: (kind: LarkNotifyKind): Promise<LarkNotifyTestResult> =>
     apiClient.post("/settings/lark-notify/test", { kind }),
 };

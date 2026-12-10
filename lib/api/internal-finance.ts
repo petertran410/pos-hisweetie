@@ -522,8 +522,15 @@ export interface FuelAdvanceResponse {
   byCreator: FuelAdvanceCreator[];
   /** false: phiếu xăng có giờ đổ từ lúc tắt vào Approval tuần (Cài đặt › Tài chính nội bộ). */
   enabled: boolean;
-  /** Các khoảng (theo ngày giờ đổ) phiếu xăng trừ vào tiền ứng; `to = null`: đang bật. */
-  periods: Array<{ from: string; to: string | null }>;
+  /**
+   * Các khoảng (theo ngày giờ đổ) phiếu xăng trừ vào tiền ứng; `to = null`:
+   * đang bật; `vehicleIds` null = mọi xe Kho HN.
+   */
+  periods: Array<{
+    from: string;
+    to: string | null;
+    vehicleIds: number[] | null;
+  }>;
 }
 
 export interface SalaryAdvanceQuery {
