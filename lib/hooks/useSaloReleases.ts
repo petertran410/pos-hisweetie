@@ -45,7 +45,7 @@ export function pickSaloFiles(files: File[]) {
 }
 
 /**
- * Phát hành: kiểm tra release.json với 2 file app, gửi zip rồi dmg theo từng đoạn 4 MB (báo tiến độ qua `onProgress`),
+ * Phát hành: kiểm tra release.json với 2 file app, gửi zip rồi dmg theo từng đoạn 1 MB (báo tiến độ qua `onProgress`),
  * rồi bảo server hoàn tất.
  */
 export function usePublishSaloRelease() {

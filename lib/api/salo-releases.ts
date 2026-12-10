@@ -8,13 +8,17 @@ import { saloVersionLabel } from "@/components/settings/saloFormat";
 /** Tải về file app ~25 MB: chờ lâu hơn 30 s mặc định. */
 const DOWNLOAD_TIMEOUT_MS = 10 * 60 * 1000;
 /**
- * Tải lên từng đoạn 4 MB: một request ~50 MB bị proxy (Cloudflare → Synology → nginx) cắt sau ~2 phút trên mạng chậm,
- * còn mỗi đoạn nhỏ chỉ mất vài giây và lỗi thì chỉ gửi lại đoạn đó. Backend nhận tối đa 8 MB một đoạn.
+ * Tải lên từng đoạn 1 MB. Đo 10/12/2026 từ văn phòng: đường qua Cloudflare Singapore lúc tốt gửi 4 MB trong ~2 s, lúc
+ * xấu chỉ còn 15–40 KB/s rồi bị cắt sau ~100–170 s — đoạn 4 MB khi đó không bao giờ kịp xong, cứ gửi lại mãi. Đoạn
+ * 1 MB vẫn xong trong ~25–70 s ở tốc độ đó, lỗi thì chỉ gửi lại đoạn đó. Backend nhận tối đa 8 MB một đoạn.
  */
-export const SALO_CHUNK_BYTES = 4 * 1024 * 1024;
-/** Đã gặp mạng tải lên ~50 KB/s: 4 MB mất ~80 s, nên để dư nhiều (lỗi quá giờ vẫn được thử lại). */
-const CHUNK_TIMEOUT_MS = 5 * 60 * 1000;
-const CHUNK_ATTEMPTS = 3;
+export const SALO_CHUNK_BYTES = 1024 * 1024;
+/** Ngắn hơn lúc Cloudflare tự cắt (~100–170 s) để thử lại sớm; 1 MB ở 15 KB/s mất ~70 s. */
+const CHUNK_TIMEOUT_MS = 2 * 60 * 1000;
+/** Mỗi lần thử chỉ tốn tối đa 2 phút nên cho thử nhiều lần: đường chập chờn thường thông lại sau vài lần. */
+const CHUNK_ATTEMPTS = 6;
+/** Hoàn tất: server kiểm tra rồi đổi tên file, giữ mức chờ dư như trước. */
+const COMMIT_TIMEOUT_MS = 5 * 60 * 1000;
 
 /**
  * Phần cần biết trong release.json (do scripts/release-update.sh tạo). `version` gồm cả build ("1.4.1"); `build` là
@@ -109,27 +113,41 @@ export const saloReleasesApi = {
     apiClient.post<PublishSaloReleaseResult>(
       "/salo-releases/commit",
       { release, ...(notes.trim() ? { notes: notes.trim() } : {}) },
-      CHUNK_TIMEOUT_MS,
+      COMMIT_TIMEOUT_MS,
     ),
 
-  /** Gửi một file theo từng đoạn; lỗi mạng thử lại đoạn đó, lệch vị trí (409) thì gửi lại file từ đầu. */
+  /**
+   * Gửi một file theo từng đoạn, đoạn sau đi tiếp từ số byte server báo đã nhận (`received`). Lỗi mạng thì gửi lại
+   * đoạn đó: nếu lần trước server đã ghi rồi (chỉ mất phản hồi) thì server bỏ qua phần đã có, không phải gửi lại cả
+   * file. Chỉ khi lệch hẳn (409) mới gửi lại file từ đầu.
+   */
   uploadFile: async (file: File, onSent: (bytes: number) => void) => {
     let offset = 0;
     let restarts = 0;
     while (offset < file.size) {
       const chunk = file.slice(offset, offset + SALO_CHUNK_BYTES);
       try {
+        let received = 0;
         for (let attempt = 1; ; attempt++) {
           try {
-            await saloReleasesApi.uploadChunk(file.name, offset, chunk);
+            ({ received } = await saloReleasesApi.uploadChunk(
+              file.name,
+              offset,
+              chunk,
+            ));
             break;
           } catch (error) {
             if (attempt >= CHUNK_ATTEMPTS || !isRetryable(error)) throw error;
             await sleep(1000 * attempt);
           }
         }
-        offset += chunk.size;
-        onSent(chunk.size);
+        // Server là nguồn đúng; số lạ (không tiến lên, vượt quá file) thì đi theo đoạn vừa gửi như trước.
+        const next =
+          received > offset && received <= file.size
+            ? received
+            : offset + chunk.size;
+        onSent(next - offset);
+        offset = next;
       } catch (error) {
         const status = (error as { status?: number }).status;
         if (status !== 409 || restarts >= 2) throw error;
