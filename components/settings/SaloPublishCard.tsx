@@ -18,7 +18,7 @@ import {
   saloVersionLabel,
 } from "./saloFormat";
 
-/** Dưới mức này (≈ 4 MB mất hơn 20 giây) thì nhắc giữ trang mở. */
+/** Dưới mức này (≈ 1 MB mất hơn 5 giây) thì nhắc giữ trang mở. */
 const SLOW_UPLOAD_BYTES_PER_SECOND = 200 * 1024;
 
 const input =
