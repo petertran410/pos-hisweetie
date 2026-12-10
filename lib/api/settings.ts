@@ -16,9 +16,24 @@ export interface SystemSettings {
   larkTaxCodeNotifyUserIds: number[];
   larkNewCustomerTaskUserIds: number[];
   larkNewCustomerTaskDueDays: number;
+  /**
+   * Các khoảng (theo ngày giờ đổ) phiếu xăng Kho HN trừ vào tiền ứng xăng thay
+   * vì vào Approval tuần; `to = null` là đang bật (/cai-dat/tai-chinh-noi-bo).
+   */
+  fuelAdvancePeriods: FuelAdvancePeriod[];
 }
 
-export type UpdateSettingsInput = Partial<Omit<SystemSettings, "id">>;
+export interface FuelAdvancePeriod {
+  from: string;
+  to: string | null;
+}
+
+export type UpdateSettingsInput = Partial<
+  Omit<SystemSettings, "id" | "fuelAdvancePeriods">
+> & {
+  /** Bật / tắt trừ tiền ứng xăng từ lúc bấm. */
+  fuelAdvanceEnabled?: boolean;
+};
 
 /** taxCode = tin riêng khi KH đổi mã số thuế; newCustomerTask = task Lark khi có KH mới. */
 export type LarkNotifyKind = "taxCode" | "newCustomerTask";

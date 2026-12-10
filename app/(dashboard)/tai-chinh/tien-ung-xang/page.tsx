@@ -329,6 +329,23 @@ export default function TienUngXangPage() {
         }`
       : "Từ khi bắt đầu";
   const scopeLabel = `Kho Hà Nội · ${rangeLabel}`;
+  // Đang tắt trừ tiền ứng (Cài đặt › Tài chính nội bộ): lúc tắt gần nhất.
+  const disabledAt =
+    ledger && !ledger.enabled
+      ? ledger.periods.reduce<string | null>(
+          (latest, period) =>
+            period.to && (!latest || period.to > latest) ? period.to : latest,
+          null,
+        )
+      : null;
+  const disabledNote =
+    ledger && !ledger.enabled ? (
+      <span className="whitespace-nowrap rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+        Đã tắt trừ tiền ứng
+        {disabledAt && ` từ ${dateLabel(disabledAt, true)}`}: phiếu xăng mới vào
+        Approval tuần
+      </span>
+    ) : null;
 
   const personChip = person ? (
     <button
@@ -398,6 +415,7 @@ export default function TienUngXangPage() {
             onOpenFilter={() => setShowFilters(true)}
             actions={
               <>
+                {disabledNote}
                 {personChip}
                 <button
                   type="button"
@@ -473,6 +491,7 @@ export default function TienUngXangPage() {
                     Kho Hà Nội
                     {ledger && ` · tính từ ${dateLabel(ledger.startDate)}`}
                   </span>
+                  {disabledNote}
                 </div>
                 {personChip}
               </div>

@@ -19,6 +19,7 @@ import {
   Bell,
   Sparkles,
   Laptop,
+  Fuel,
 } from "lucide-react";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import "@/app/dashboard.css";
@@ -72,6 +73,12 @@ export default function SettingsLayout({
       label: "Sổ quỹ",
       icon: Wallet,
       permission: { resource: "bank_accounts", action: "view" },
+    },
+    {
+      href: "/cai-dat/tai-chinh-noi-bo",
+      label: "Tài chính nội bộ",
+      icon: Fuel,
+      permission: { resource: "settings", action: "update" },
     },
     {
       href: "/cai-dat/tk-ngan-hang-sale",
