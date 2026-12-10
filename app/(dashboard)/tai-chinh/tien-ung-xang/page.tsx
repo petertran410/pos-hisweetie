@@ -338,14 +338,22 @@ export default function TienUngXangPage() {
           null,
         )
       : null;
-  const disabledNote =
-    ledger && !ledger.enabled ? (
-      <span className="whitespace-nowrap rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
-        Đã tắt trừ tiền ứng
-        {disabledAt && ` từ ${dateLabel(disabledAt, true)}`}: phiếu xăng mới vào
-        Approval tuần
-      </span>
-    ) : null;
+  // Đang bật cho một số xe: phiếu xăng xe khác vào Approval tuần, không có trong sổ.
+  const openVehicleIds =
+    ledger?.periods.find((period) => period.to === null)?.vehicleIds ?? null;
+  const disabledNote = !ledger ? null : !ledger.enabled ? (
+    <span className="whitespace-nowrap rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-700">
+      Đã tắt trừ tiền ứng
+      {disabledAt && ` từ ${dateLabel(disabledAt, true)}`}: phiếu xăng mới vào
+      Approval tuần
+    </span>
+  ) : openVehicleIds ? (
+    <span
+      title="Xe khác vào Approval tuần (Cài đặt › Tài chính nội bộ)"
+      className="whitespace-nowrap rounded bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-600">
+      Chỉ trừ tiền ứng cho {openVehicleIds.length} xe đã chọn
+    </span>
+  ) : null;
 
   const personChip = person ? (
     <button
