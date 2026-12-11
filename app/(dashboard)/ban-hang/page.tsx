@@ -55,7 +55,12 @@ import {
 } from "@/lib/types/order";
 import { promotionsApi } from "@/lib/api/promotions";
 import { paymentNotesApi } from "@/lib/api/paymentNotes";
-import type { AppliedPromotion } from "@/lib/types/promotion";
+import type {
+  AppliedPromotion,
+  GiftSwap,
+  RewardOption,
+} from "@/lib/types/promotion";
+import { isDefaultGiftSwap, isValidGiftSwap } from "@/lib/utils/gift-swap";
 import {
   getDefaultAddress,
   addressToDeliveryInfo,
@@ -139,6 +144,9 @@ export interface CartItem {
     remaining?: number | null;
   }[];
   requiresChoice?: boolean; // dòng quà cần thu ngân chọn SP
+  // Mua N tặng M: còn suất ghép đổi được → nút "Đổi quà" ở khối khuyến mãi.
+  // Không dùng rewardOptions (field đó bật dropdown đổi SP ở từng dòng).
+  giftSwap?: GiftSwap & { options: RewardOption[] };
   // Dòng quà cộng dồn: neo theo promotionId (không theo 1 triggerProductId).
   cumulative?: boolean;
   // Dòng SP thường: các promotionId được thu ngân bật áp dụng (opt-in).
@@ -1041,20 +1049,31 @@ export default function BanHangPage() {
         // → khi suy ngược số suất phải chia thêm conversionValue của SP quà.
         const cumulativePromoInfo = new Map<
           number,
-          { perTime: number; unitMode?: string; autoGift?: boolean }
+          {
+            perTime: number;
+            unitMode?: string;
+            autoGift?: boolean;
+            swappable?: boolean;
+          }
         >();
         for (const p of [...discoveryGiftPromos, ...giftPromos]) {
           if (!p.cumulative) continue;
           const rt = Number(p.rewardTimes || 0);
-          const perTime =
-            rt > 0
+          // rewardQuantity của quà tự chọn tính theo gói → dùng perTime của giftSwap.
+          const perTime = p.giftSwap
+            ? p.giftSwap.perTime
+            : rt > 0
               ? Number(p.rewardQuantity || 0) / rt
               : Number(p.rewardQuantity || 0);
-          if (perTime > 0 && !cumulativePromoInfo.has(p.promotionId)) {
+          // Bản đã áp (giftPromos) có giftSwap thì ghi đè bản discovery không có
+          // (vd khi vài dòng bị loại khỏi CT).
+          const known = cumulativePromoInfo.get(p.promotionId);
+          if (perTime > 0 && (!known || (p.giftSwap && !known.swappable))) {
             cumulativePromoInfo.set(p.promotionId, {
               perTime,
               unitMode: p.unitMode,
               autoGift: !!p.autoGift,
+              swappable: !!p.giftSwap,
             });
           }
         }
@@ -1088,10 +1107,16 @@ export default function BanHangPage() {
               if (disabledForTab.has(promoId)) continue;
               if (reconstructedSel[promoId]?.length) continue;
               const info = cumulativePromoInfo.get(promoId);
-              // Quà tự chọn (autoGift): engine tự sinh, không có phân bổ để tái dựng.
-              if (!info || info.perTime <= 0 || info.autoGift) continue;
+              // Quà tự chọn chỉ tái dựng khi đổi được suất ghép.
+              if (!info || info.perTime <= 0) continue;
+              if (info.autoGift && !info.swappable) continue;
               const dbGifts = oldGifts.filter(
-                (g) => g.promotionId === promoId && Number(g.product?.id) > 0
+                (g) =>
+                  g.promotionId === promoId &&
+                  Number(g.product?.id) > 0 &&
+                  // Quà tự chọn: chỉ đọc lại dòng từ đơn/HĐ đã lưu, không đọc
+                  // dòng engine vừa sinh ở lượt trước (sẽ ghim quà mặc định cũ).
+                  !(info.autoGift && g.cumulative)
               );
               if (dbGifts.length === 0) continue;
               // Lấy conversionValue của từng SP quà từ rewardOptions của CT (carton).
@@ -1284,9 +1309,56 @@ export default function BanHangPage() {
 
                 // Quà tự chọn (Mua N tặng M cộng dồn): engine sinh sẵn MỌI dòng
                 // quà (mỗi SP 1 dòng, SP đơn giá thấp nhất mỗi suất). Không gắn
-                // rewardOptions → không hiện bộ đổi quà.
+                // rewardOptions. Còn suất ghép (giftSwap) thì theo phân bổ thu
+                // ngân đã đổi, nếu còn khớp giỏ hiện tại.
                 if (promo.autoGift) {
-                  for (const line of promo.giftLines || []) {
+                  const swap = promo.giftSwap;
+                  const options = promo.rewardOptions || [];
+                  const chosen: Record<number, number> = {};
+                  for (const sel of reconstructedSel[promo.promotionId] || []) {
+                    chosen[sel.productId] =
+                      (chosen[sel.productId] || 0) +
+                      Number(sel.rewardTimes || 0);
+                  }
+                  const hasChoice = Object.keys(chosen).length > 0;
+                  const useChoice =
+                    !!swap &&
+                    hasChoice &&
+                    isValidGiftSwap(swap, chosen) &&
+                    !isDefaultGiftSwap(swap, chosen);
+                  if (!useChoice && reconstructedSel[promo.promotionId]) {
+                    // Thùng đã đổi không còn áp được (kể cả khi giỏ mới hết suất
+                    // ghép) → báo cho thu ngân. Trùng mặc định thì bỏ im lặng.
+                    if (
+                      hasChoice &&
+                      !(swap && isDefaultGiftSwap(swap, chosen))
+                    ) {
+                      toast.info(
+                        `${promo.code}: giỏ hàng thay đổi, quà đã tính lại theo mặc định`,
+                        { id: `gift-swap-${promo.promotionId}` }
+                      );
+                    }
+                    delete reconstructedSel[promo.promotionId];
+                  }
+
+                  const lines =
+                    swap && useChoice
+                      ? options
+                          .filter((o) => (chosen[o.productId] || 0) > 0)
+                          .map((o) => ({
+                            productId: o.productId,
+                            productName: o.productName || "",
+                            productCode: o.productCode,
+                            quantity: Math.round(
+                              chosen[o.productId] *
+                                swap.perTime *
+                                (promo.unitMode === "carton"
+                                  ? Number(o.conversionValue || 1)
+                                  : 1)
+                            ),
+                          }))
+                      : promo.giftLines || [];
+                  for (const line of lines) {
                     if (Number(line.quantity) <= 0) continue;
                     newGifts.push({
                       rowId: `promo_${promo.promotionId}_gift_${line.productId}`,
@@ -1308,6 +1380,7 @@ export default function BanHangPage() {
                       promoLineType: "gift",
                       triggerRowId: anchor.rowId,
                       requiresChoice: false,
+                      giftSwap: swap ? { ...swap, options } : undefined,
                       deductPromoStock: giftUsesPromoStock(promo, false),
                     });
                   }

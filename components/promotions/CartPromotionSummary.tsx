@@ -6,7 +6,12 @@ import type {
   CartItem,
   CumulativeGiftSelection,
 } from "@/app/(dashboard)/ban-hang/page";
-import type { PromotionProgress } from "@/lib/types/promotion";
+import type { GiftSwap, PromotionProgress } from "@/lib/types/promotion";
+import {
+  isDefaultGiftSwap,
+  isValidGiftSwap,
+  swappableIds,
+} from "@/lib/utils/gift-swap";
 
 /**
  * Làm tròn tối đa 2 chữ số thập phân cho hiển thị số lượng (thùng/gói).
@@ -109,9 +114,28 @@ export function CartPromotionSummary({
     return (giftItem?.rewardOptions as RewardOpt[]) || [];
   };
 
+  // Mua N tặng M còn suất ghép đổi được (engine gửi kèm trên dòng quà).
+  const swapOf = (promotionId: number) =>
+    cartItems.find(
+      (it) =>
+        it.isPromoGift && it.promotionId === promotionId && !!it.giftSwap
+    )?.giftSwap;
+
+  // Số suất đang áp cho từng SP: theo lựa chọn nếu còn khớp, không thì mặc định.
+  const swapTimes = (promotionId: number, swap: GiftSwap) => {
+    const chosen: Record<number, number> = {};
+    for (const sel of cumulativeGiftSelections?.[promotionId] || []) {
+      chosen[sel.productId] = Number(sel.rewardTimes || 0);
+    }
+    return Object.keys(chosen).length && isValidGiftSwap(swap, chosen)
+      ? chosen
+      : swap.defaultTimes;
+  };
+
   const pickerPromo = cumulativeProgress.find(
     (p) => p.promotionId === pickerPromoId
   );
+  const pickerSwap = pickerPromo ? swapOf(pickerPromo.promotionId) : undefined;
 
   // ── Nội dung danh sách KM ──
   const listContent = (
@@ -125,6 +149,8 @@ export function CartPromotionSummary({
         );
         const options = rewardOptionsOf(p.promotionId);
         const requiresChoice = options.length > 1;
+        const swap = swapOf(p.promotionId);
+        const swapNow = swap ? swapTimes(p.promotionId, swap) : {};
         const selections =
           cumulativeGiftSelections?.[p.promotionId] || [];
         const allocatedTimes = selections.reduce(
@@ -211,7 +237,44 @@ export function CartPromotionSummary({
                   <strong>{fmt(p.earnedRewardQuantity)} {u}</strong>
                 </div>
 
-                {requiresChoice ? (
+                {swap ? (
+                  <>
+                    <div className="space-y-0.5">
+                      {swap.options
+                        .filter((o) => (swapNow[o.productId] || 0) > 0)
+                        .map((o) => {
+                          const qty = swapNow[o.productId] * swap.perTime;
+                          return (
+                            <div
+                              key={o.productId}
+                              className="flex justify-between gap-2 text-xs text-gray-700">
+                              <span>{o.productName || `SP#${o.productId}`}</span>
+                              <span className="whitespace-nowrap">
+                                {p.unitMode === "carton"
+                                  ? `${fmt(qty)} thùng (${Math.round(qty * Number(o.conversionValue || 1))} gói)`
+                                  : `${fmt(qty)} quà`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        onClick={() => setPickerPromoId(p.promotionId)}
+                        className="rounded bg-pink-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-pink-700">
+                        Đổi quà
+                      </button>
+                      <span className="text-xs text-gray-500">
+                        Đổi được{" "}
+                        {fmt(
+                          swap.groups.reduce((s, g) => s + g.times, 0) *
+                            swap.perTime
+                        )}{" "}
+                        {u} quà ghép giữa các sản phẩm cùng giá
+                      </span>
+                    </div>
+                  </>
+                ) : requiresChoice ? (
                   <>
                     {selections.length > 0 && (
                       <div className="space-y-0.5">
@@ -275,9 +338,19 @@ export function CartPromotionSummary({
       {pickerPromo && (
         <GiftAllocationDialog
           promo={pickerPromo}
-          options={rewardOptionsOf(pickerPromo.promotionId)}
+          swap={pickerSwap}
+          options={
+            pickerSwap?.options || rewardOptionsOf(pickerPromo.promotionId)
+          }
           selections={
-            cumulativeGiftSelections?.[pickerPromo.promotionId] || []
+            pickerSwap
+              ? Object.entries(
+                  swapTimes(pickerPromo.promotionId, pickerSwap)
+                ).map(([productId, rewardTimes]) => ({
+                  productId: Number(productId),
+                  rewardTimes,
+                }))
+              : cumulativeGiftSelections?.[pickerPromo.promotionId] || []
           }
           onClose={() => setPickerPromoId(null)}
           onConfirm={(sel) => {
@@ -330,22 +403,26 @@ export function CartPromotionSummary({
 /**
  * Dialog/bottom-sheet phân bổ quà cộng dồn theo suất.
  * Người dùng tăng/giảm số suất cho từng SP quà, tổng suất phải = completedTimes.
+ * Có `swap` (Mua N tặng M): suất đủ theo từng SP bị khóa, chỉ đổi suất ghép
+ * giữa các SP cùng giá.
  */
 function GiftAllocationDialog({
   promo,
   options,
   selections,
+  swap,
   onClose,
   onConfirm,
 }: {
   promo: PromotionProgress;
   options: RewardOpt[];
   selections: CumulativeGiftSelection[];
+  swap?: GiftSwap;
   onClose: () => void;
   onConfirm: (sel: CumulativeGiftSelection[]) => void;
 }) {
-  const totalTimes = promo.completedTimes;
-  const perTime = promo.rewardQuantityPerTime;
+  const totalTimes = swap ? swap.totalTimes : promo.completedTimes;
+  const perTime = swap ? swap.perTime : promo.rewardQuantityPerTime;
   const isCarton = promo.unitMode === "carton";
   const u = isCarton ? "thùng" : "quà";
 
@@ -359,6 +436,34 @@ function GiftAllocationDialog({
   const allocated = Object.values(draft).reduce((s, n) => s + (n || 0), 0);
   const remaining = totalTimes - allocated;
 
+  const swappable = swap ? swappableIds(swap) : new Set<number>();
+  // Đổi quà: chỉ hiện SP đang được tặng hoặc nhận được suất ghép.
+  const shown = swap
+    ? options.filter(
+        (o) =>
+          swappable.has(o.productId) || (swap.defaultTimes[o.productId] || 0) > 0
+      )
+    : options;
+  const minTimesFor = (productId: number) => {
+    if (!swap) return 0;
+    return swappable.has(productId)
+      ? swap.lockedTimes[productId] || 0
+      : swap.defaultTimes[productId] || 0;
+  };
+  // Suất ghép còn trống trong nhóm giá của SP.
+  const freeInGroup = (productId: number) => {
+    const group = swap?.groups.find((g) => g.productIds.includes(productId));
+    if (!swap || !group) return 0;
+    return group.productIds.reduce(
+      (free, id) => free - ((draft[id] || 0) - (swap.lockedTimes[id] || 0)),
+      group.times
+    );
+  };
+  const canIncrease = (o: RewardOpt) =>
+    swap
+      ? freeInGroup(o.productId) > 0
+      : remaining > 0 && (draft[o.productId] || 0) < maxTimesFor(o);
+
   // Suất tối đa của 1 SP = min(số suất còn trống + suất đang giữ, trần remaining/perTime).
   const maxTimesFor = (opt: RewardOpt): number => {
     const byRemaining =
@@ -369,6 +474,15 @@ function GiftAllocationDialog({
   };
 
   const setTimes = (productId: number, next: number) => {
+    if (swap) {
+      const current = draft[productId] || 0;
+      const value = Math.min(
+        Math.max(next, minTimesFor(productId)),
+        current + freeInGroup(productId)
+      );
+      setDraft({ ...draft, [productId]: value });
+      return;
+    }
     setDraft((prev) => {
       const clampedNonNeg = Math.max(0, next);
       const others = Object.entries(prev).reduce(
@@ -393,14 +507,19 @@ function GiftAllocationDialog({
         productName: o.productName,
         rewardTimes: draft[o.productId],
       }));
-    onConfirm(sel);
+    onConfirm(swap && isDefaultGiftSwap(swap, draft) ? [] : sel);
   };
+  const canConfirm = swap
+    ? isValidGiftSwap(swap, draft)
+    : allocated === totalTimes && allocated > 0;
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center bg-black/40 sm:items-center">
       <div className="w-full max-w-lg rounded-t-2xl bg-white shadow-xl sm:rounded-2xl">
         <div className="flex items-center justify-between border-b px-4 py-3">
-          <h3 className="text-base font-semibold">Phân bổ quà khuyến mãi</h3>
+          <h3 className="text-base font-semibold">
+            {swap ? "Đổi quà khuyến mãi" : "Phân bổ quà khuyến mãi"}
+          </h3>
           <button onClick={onClose}>
             <X className="h-5 w-5 text-gray-500" />
           </button>
@@ -415,26 +534,43 @@ function GiftAllocationDialog({
               Số gói thực tế = số thùng × định lượng đóng gói của từng SP quà.
             </span>
           )}
+          {swap && (
+            <span className="mt-1 block text-xs text-gray-500">
+              Suất đủ theo từng sản phẩm được giữ nguyên. Chỉ suất ghép đổi được
+              giữa các sản phẩm cùng giá: giảm ở sản phẩm này rồi tăng ở sản
+              phẩm khác.
+            </span>
+          )}
         </div>
 
         <div className="max-h-[50vh] space-y-1 overflow-auto px-4 py-2">
-          {options.map((o) => {
+          {shown.map((o) => {
             const times = draft[o.productId] || 0;
-            const outOfStock = o.remaining != null && o.remaining <= 0;
+            const outOfStock = !swap && o.remaining != null && o.remaining <= 0;
             return (
               <div
                 key={o.productId}
                 className="flex items-center justify-between gap-3 border-b py-2 last:border-b-0">
                 <div className="min-w-0">
-                  <div className="truncate text-sm font-medium text-gray-800">
+                  <div className="break-words text-sm font-medium text-gray-800">
                     {o.productName || `SP#${o.productId}`}
                     {o.productCode ? ` · ${o.productCode}` : ""}
                   </div>
                   <div className="text-xs text-gray-500">
-                    Tồn khuyến mãi {o.availableStock}
-                    {o.remaining != null
-                      ? ` · Còn được tặng ${fmt(o.remaining)} ${u}`
-                      : " · Không giới hạn"}
+                    {swap ? (
+                      <>
+                        Tồn {o.availableStock}
+                        {minTimesFor(o.productId) > 0 &&
+                          ` · Giữ tối thiểu ${minTimesFor(o.productId)} suất`}
+                      </>
+                    ) : (
+                      <>
+                        Tồn khuyến mãi {o.availableStock}
+                        {o.remaining != null
+                          ? ` · Còn được tặng ${fmt(o.remaining)} ${u}`
+                          : " · Không giới hạn"}
+                      </>
+                    )}
                     {isCarton &&
                       Number(o.conversionValue || 0) > 0 &&
                       ` · ${o.conversionValue} gói/thùng`}
@@ -446,7 +582,7 @@ function GiftAllocationDialog({
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => setTimes(o.productId, times - 1)}
-                      disabled={times <= 0}
+                      disabled={times <= minTimesFor(o.productId)}
                       className="h-7 w-7 rounded border border-gray-300 text-gray-600 disabled:opacity-40">
                       −
                     </button>
@@ -455,7 +591,7 @@ function GiftAllocationDialog({
                     </span>
                     <button
                       onClick={() => setTimes(o.productId, times + 1)}
-                      disabled={remaining <= 0 || times >= maxTimesFor(o)}
+                      disabled={!canIncrease(o)}
                       className="h-7 w-7 rounded border border-gray-300 text-gray-600 disabled:opacity-40">
                       +
                     </button>
@@ -496,6 +632,13 @@ function GiftAllocationDialog({
         </div>
 
         <div className="flex justify-end gap-2 border-t px-4 py-3">
+          {swap && (
+            <button
+              onClick={() => onConfirm([])}
+              className="mr-auto rounded px-2 py-2 text-sm text-brand hover:underline">
+              Về mặc định
+            </button>
+          )}
           <button
             onClick={onClose}
             className="rounded border border-gray-300 px-4 py-2 text-sm">
@@ -503,7 +646,7 @@ function GiftAllocationDialog({
           </button>
           <button
             onClick={handleConfirm}
-            disabled={allocated !== totalTimes || allocated === 0}
+            disabled={!canConfirm}
             className="flex items-center gap-1 rounded bg-brand px-4 py-2 text-sm text-white hover:bg-brand-dark disabled:opacity-50">
             <Check className="h-4 w-4" />
             Xác nhận
