@@ -294,6 +294,18 @@ export interface RewardOption {
   conversionValue?: number;
 }
 
+/**
+ * Mua N tặng M cộng dồn: suất ghép (gom từ phần lẻ nhiều SP) được đổi giữa các
+ * SP đã mua cùng giá/thùng; suất đủ N của riêng 1 SP bị khóa.
+ */
+export interface GiftSwap {
+  totalTimes: number;
+  perTime: number; // SL quà mỗi suất, đơn vị CT (gói/thùng)
+  defaultTimes: Record<number, number>;
+  lockedTimes: Record<number, number>;
+  groups: { times: number; productIds: number[] }[];
+}
+
 export interface EligiblePromotion {
   promotionId: number;
   code: string;
@@ -307,8 +319,9 @@ export interface EligiblePromotion {
   deductPromoStock?: boolean;
   promoStockMode?: PromoStockMode;
   // true: hệ thống tự chọn SP quà (Mua N tặng M: SP đơn giá thấp nhất mỗi
-  // suất) — không cho thu ngân đổi.
+  // suất). Chỉ đổi được suất ghép khi có giftSwap.
   autoGift?: boolean;
+  giftSwap?: GiftSwap;
   discountAmount: number;
   giftLines: PromoGiftLine[];
   discountedBuyLines: PromoDiscountedBuyLine[];
