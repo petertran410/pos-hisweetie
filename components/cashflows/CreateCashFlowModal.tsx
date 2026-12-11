@@ -23,7 +23,15 @@ import { TablePagination, paginate } from "../shared/TablePagination";
 import { invoicesApi } from "@/lib/api/invoices";
 import { cashflowsApi } from "@/lib/api/cashflows";
 import { purchaseOrdersApi } from "@/lib/api/purchase-orders";
-import { formatCurrency } from "@/lib/utils";
+import {
+  clampMoneyInput,
+  formatCurrency,
+  formatNumber,
+  formatNumberInput,
+  moneyToInput,
+  parseNumberInput,
+  roundMoney,
+} from "@/lib/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 interface CreateCashFlowModalProps {
@@ -54,15 +62,6 @@ const formatCNY = (value: number) =>
   new Intl.NumberFormat("vi-VN", {
     maximumFractionDigits: 2,
   }).format(value) + " CNY";
-
-const formatNumberInput = (value: string) => {
-  const number = value.replace(/\D/g, "");
-  return new Intl.NumberFormat("en-US").format(Number(number) || 0);
-};
-
-const parseNumberInput = (value: string) => {
-  return Number(value.replace(/,/g, "")) || 0;
-};
 
 const formatDateTime = (date: Date) => {
   const day = String(date.getDate()).padStart(2, "0");
@@ -254,7 +253,7 @@ export function CreateCashFlowModal({
     if (partnerType !== "C" || !unpaidInvoicesData?.data) return [];
     return unpaidInvoicesData.data
       .filter((invoice: any) => {
-        const debtAmount = Number(invoice.debtAmount);
+        const debtAmount = roundMoney(Number(invoice.debtAmount));
         if (debtAmount <= 0) return false;
         if (invoice.status === 2) return false;
         const returnOrderAmount = Number(
@@ -310,7 +309,7 @@ export function CreateCashFlowModal({
       (sum: number, inv: any) => sum + Number(inv.debtAmount),
       0
     );
-    return Math.max(0, totalUnpaid - customerDebt);
+    return Math.max(0, roundMoney(totalUnpaid - customerDebt));
   }, [unpaidInvoices, customerDebt, partnerType, isReceipt, selectedPartner]);
 
   const importAvailableCredit = useMemo(() => {
@@ -428,7 +427,7 @@ export function CreateCashFlowModal({
     );
     if (defaultOffset > 0) {
       setInvoiceDebtOffsets({
-        [oldestInvoice.id]: formatNumberInput(defaultOffset.toString()),
+        [oldestInvoice.id]: moneyToInput(defaultOffset),
       });
     }
   }, [
@@ -456,7 +455,7 @@ export function CreateCashFlowModal({
     const defaultOffset = Math.min(importCreditCNY, poDebtCNY);
     if (defaultOffset > 0) {
       setPurchaseOrderDebtOffsets({
-        [oldestPO.id]: formatNumberInput(defaultOffset.toString()),
+        [oldestPO.id]: moneyToInput(defaultOffset),
       });
     }
   }, [
@@ -516,7 +515,7 @@ export function CreateCashFlowModal({
   };
 
   const handleAmountChange = (value: string) => {
-    const formatted = formatNumberInput(value);
+    const formatted = formatNumberInput(value, 2);
     setAmount(formatted);
 
     if (allocateToInvoices && unpaidInvoices.length > 0) {
@@ -533,10 +532,8 @@ export function CreateCashFlowModal({
         );
         const maxForInvoice = Math.max(0, debtAmount - debtOffsetForInvoice);
         const paymentForThisInvoice = Math.min(remaining, maxForInvoice);
-        newPayments[invoice.id] = formatNumberInput(
-          paymentForThisInvoice.toString()
-        );
-        remaining -= paymentForThisInvoice;
+        newPayments[invoice.id] = moneyToInput(paymentForThisInvoice);
+        remaining = roundMoney(remaining - paymentForThisInvoice);
       }
 
       setInvoicePayments(newPayments);
@@ -562,7 +559,7 @@ export function CreateCashFlowModal({
         );
         const maxForPOCNY = Math.max(0, poDebtCNY - debtOffsetCNY);
         const paymentCNY = Math.min(remainingCNY, maxForPOCNY);
-        newPOPayments[po.id] = formatNumberInput(paymentCNY.toString());
+        newPOPayments[po.id] = moneyToInput(paymentCNY);
         remainingCNY -= paymentCNY;
       }
       setPurchaseOrderPayments(newPOPayments);
@@ -579,9 +576,10 @@ export function CreateCashFlowModal({
       purchaseOrderDebtOffsets[poId] || "0"
     );
     const maxCNY = Math.max(0, poDebtCNY - debtOffsetCNY);
-    const numericValue = parseNumberInput(value);
-    const limited = Math.min(numericValue, maxCNY);
-    const formatted = formatNumberInput(limited.toString());
+    const { text: formatted } = clampMoneyInput(
+      value,
+      maxCNY
+    );
     setPurchaseOrderPayments((prev) => ({ ...prev, [poId]: formatted }));
   };
 
@@ -591,15 +589,16 @@ export function CreateCashFlowModal({
     if (!po) return;
     const poRate = Number(po.exchangeRate) || effectiveRate;
     const poDebtCNY = Number(po.debtAmount) / poRate;
-    const numericValue = parseNumberInput(value);
     const otherTotalCNY = Object.entries(purchaseOrderDebtOffsets)
       .filter(([id]) => Number(id) !== poId)
       .reduce((sum, [, amt]) => sum + parseNumberInput(amt), 0);
     const importCreditCNY = importAvailableCredit / effectiveRate;
     const remainingCNY = Math.max(0, importCreditCNY - otherTotalCNY);
     const maxAmountCNY = Math.min(poDebtCNY, remainingCNY);
-    const limited = Math.min(numericValue, maxAmountCNY);
-    const formatted = formatNumberInput(limited.toString());
+    const { text: formatted, value: limited } = clampMoneyInput(
+      value,
+      maxAmountCNY
+    );
     setPurchaseOrderDebtOffsets((prev) => ({ ...prev, [poId]: formatted }));
 
     // Cap lại tiền trả nếu vượt phần còn lại sau cấn trừ
@@ -610,7 +609,7 @@ export function CreateCashFlowModal({
     if (currentPayment > maxPaymentCNY) {
       setPurchaseOrderPayments((prev) => ({
         ...prev,
-        [poId]: formatNumberInput(maxPaymentCNY.toString()),
+        [poId]: moneyToInput(maxPaymentCNY),
       }));
     }
   };
@@ -626,10 +625,10 @@ export function CreateCashFlowModal({
       0,
       Number(invoice.debtAmount) - debtOffsetForInvoice
     );
-    const numericValue = parseNumberInput(value);
-    const limitedValue = Math.min(numericValue, maxAmount);
-
-    const formatted = formatNumberInput(limitedValue.toString());
+    const { text: formatted } = clampMoneyInput(
+      value,
+      maxAmount
+    );
     setInvoicePayments((prev) => ({
       ...prev,
       [invoiceId]: formatted,
@@ -640,7 +639,7 @@ export function CreateCashFlowModal({
       [invoiceId]: formatted,
     }).reduce((sum, [_, amount]) => sum + parseNumberInput(amount), 0);
 
-    setAmount(formatNumberInput(actualTotal.toString()));
+    setAmount(moneyToInput(actualTotal));
   };
 
   const handleInvoiceDebtOffsetChange = (invoiceId: number, value: string) => {
@@ -653,9 +652,10 @@ export function CreateCashFlowModal({
 
     const remaining = Math.max(0, availableCredit - otherTotal);
     const maxAmount = Math.min(Number(invoice.debtAmount), remaining);
-    const numericValue = parseNumberInput(value);
-    const limitedValue = Math.min(numericValue, maxAmount);
-    const formatted = formatNumberInput(limitedValue.toString());
+    const { text: formatted, value: limitedValue } = clampMoneyInput(
+      value,
+      maxAmount
+    );
     setInvoiceDebtOffsets((prev) => ({
       ...prev,
       [invoiceId]: formatted,
@@ -667,7 +667,7 @@ export function CreateCashFlowModal({
     if (currentPayment > maxPayment) {
       const newPayments = {
         ...invoicePayments,
-        [invoiceId]: formatNumberInput(maxPayment.toString()),
+        [invoiceId]: moneyToInput(maxPayment),
       };
       setInvoicePayments(newPayments);
 
@@ -676,7 +676,7 @@ export function CreateCashFlowModal({
         (sum, [_, amt]) => sum + parseNumberInput(amt),
         0
       );
-      setAmount(formatNumberInput(actualTotal.toString()));
+      setAmount(moneyToInput(actualTotal));
     }
   };
 
@@ -703,9 +703,9 @@ export function CreateCashFlowModal({
       0
     );
 
-    if (totalDebtOffset > availableCredit) {
+    if (roundMoney(totalDebtOffset) > availableCredit) {
       alert(
-        `Tổng cấn trừ nợ (${formatNumberInput(totalDebtOffset.toString())}) vượt quá giới hạn cho phép (${formatNumberInput(availableCredit.toString())})`
+        `Tổng cấn trừ nợ (${formatNumber(totalDebtOffset)}) vượt quá giới hạn cho phép (${formatNumber(availableCredit)})`
       );
       return;
     }
@@ -1311,6 +1311,7 @@ export function CreateCashFlowModal({
                   </label>
                   <input
                     type="text"
+                    inputMode="decimal"
                     value={amount}
                     onChange={(e) => handleAmountChange(e.target.value)}
                     placeholder="0"
@@ -1352,6 +1353,7 @@ export function CreateCashFlowModal({
                 <label className="block text-sm font-medium mb-2">Số tiền</label>
                 <input
                   type="text"
+                  inputMode="decimal"
                   value={amount}
                   onChange={(e) => handleAmountChange(e.target.value)}
                   placeholder="0"
@@ -1480,7 +1482,7 @@ export function CreateCashFlowModal({
                           <div className="px-4 py-2 bg-brand-soft border-b text-xs text-brand-dark">
                             Có thể cấn trừ tối đa{" "}
                             <span className="font-semibold">
-                              {formatNumberInput(availableCredit.toString())}
+                              {formatNumber(availableCredit)}
                             </span>{" "}
                             từ credit hiện có của khách hàng
                           </div>
@@ -1519,24 +1521,19 @@ export function CreateCashFlowModal({
                                   ).toLocaleDateString("vi-VN")}
                                 </td>
                                 <td className="px-3 py-2 text-right">
-                                  {formatNumberInput(
-                                    invoice.grandTotal.toString()
-                                  )}
+                                  {formatNumber(invoice.grandTotal)}
                                 </td>
                                 <td className="px-3 py-2 text-right">
-                                  {formatNumberInput(
-                                    invoice.paidAmount.toString()
-                                  )}
+                                  {formatNumber(invoice.paidAmount)}
                                 </td>
                                 <td className="px-3 py-2 text-right">
-                                  {formatNumberInput(
-                                    invoice.debtAmount.toString()
-                                  )}
+                                  {formatNumber(invoice.debtAmount)}
                                 </td>
                                 {availableCredit > 0 && (
                                   <td className="px-3 py-2">
                                     <input
                                       type="text"
+                                      inputMode="decimal"
                                       value={
                                         invoiceDebtOffsets[invoice.id] || ""
                                       }
@@ -1554,6 +1551,7 @@ export function CreateCashFlowModal({
                                 <td className="px-3 py-2">
                                   <input
                                     type="text"
+                                    inputMode="decimal"
                                     value={invoicePayments[invoice.id] || "0"}
                                     onChange={(e) =>
                                       handleInvoicePaymentChange(
@@ -1728,6 +1726,7 @@ export function CreateCashFlowModal({
                                     <td className="px-3 py-2">
                                       <input
                                         type="text"
+                                        inputMode="decimal"
                                         value={
                                           purchaseOrderDebtOffsets[po.id] || ""
                                         }
@@ -1745,6 +1744,7 @@ export function CreateCashFlowModal({
                                   <td className="px-3 py-2">
                                     <input
                                       type="text"
+                                      inputMode="decimal"
                                       value={
                                         purchaseOrderPayments[po.id] || ""
                                       }

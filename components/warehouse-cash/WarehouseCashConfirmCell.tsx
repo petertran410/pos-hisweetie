@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { Check, Loader2, Pencil, X } from "lucide-react";
 import type { WarehouseReceipt } from "@/lib/api/internal-finance";
-import { formatCurrency, formatNumberInput } from "@/lib/utils";
-
-const digitsOnly = (value: string) => value.replace(/\D/g, "");
+import {
+  formatCurrency,
+  formatNumberInput,
+  roundMoney,
+  toRawMoney,
+} from "@/lib/utils";
 
 const confirmedTime = (value?: string | null) =>
   value
@@ -80,7 +83,7 @@ export function WarehouseCashConfirmCell({
               type="button"
               title="Sửa số xác nhận"
               onClick={() => {
-                setText(mode === "MANUAL" ? String(Math.round(confirmed)) : "");
+                setText(mode === "MANUAL" ? String(roundMoney(confirmed)) : "");
                 setEditing(true);
               }}
               className={iconButton}>
@@ -106,7 +109,7 @@ export function WarehouseCashConfirmCell({
       </div>
     );
 
-  const typed = digitsOnly(text);
+  const typed = toRawMoney(text);
   const commit = () => {
     setEditing(false);
     if (!typed) return;
@@ -120,10 +123,10 @@ export function WarehouseCashConfirmCell({
     <div className="flex justify-end">
       <input
         autoFocus={editing}
-        inputMode="numeric"
+        inputMode="decimal"
         placeholder="Số thực nhận"
-        value={formatNumberInput(text)}
-        onChange={(event) => setText(digitsOnly(event.target.value))}
+        value={formatNumberInput(text, 2)}
+        onChange={(event) => setText(toRawMoney(event.target.value))}
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.key === "Enter") (event.target as HTMLInputElement).blur();

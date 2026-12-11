@@ -23,7 +23,11 @@ import {
   uploadPackingSlipExpenseFiles,
   type UploadedExpenseFile,
 } from "@/lib/hooks/usePackingSlips";
-import { formatNumberInput } from "@/lib/utils";
+import {
+  formatNumberInput,
+  parseNumberInput,
+  roundMoney,
+} from "@/lib/utils";
 
 // Tiền mặt của 2 kho và 2 văn phòng.
 const WAREHOUSE_IDS = [6, 1, 4, 7];
@@ -111,7 +115,7 @@ export function WarehouseCashForm({
   }
   const [amount, setAmount] = useState(
     receipt
-      ? formatNumberInput(String(Math.round(Number(receipt.amount))))
+      ? formatNumberInput(String(roundMoney(Number(receipt.amount))), 2)
       : "",
   );
   const [occurredAt, setOccurredAt] = useState(
@@ -224,7 +228,7 @@ export function WarehouseCashForm({
       );
       return;
     }
-    const parsedAmount = Number(amount.replace(/\D/g, ""));
+    const parsedAmount = parseNumberInput(amount);
     if (!parsedAmount) {
       toast.error("Số tiền phải lớn hơn 0");
       return;
@@ -307,10 +311,10 @@ export function WarehouseCashForm({
             <label className="flex min-w-0 flex-col gap-1.5 text-xs font-medium text-gray-600 sm:col-span-2">
               Số tiền
               <input
-                inputMode="numeric"
+                inputMode="decimal"
                 value={amount}
                 onChange={(event) =>
-                  setAmount(formatNumberInput(event.target.value))
+                  setAmount(formatNumberInput(event.target.value, 2))
                 }
                 className="dt-input h-10 w-full"
                 required

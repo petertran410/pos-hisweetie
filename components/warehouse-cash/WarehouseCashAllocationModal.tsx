@@ -11,7 +11,12 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { formatCurrency, formatNumberInput } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatNumberInput,
+  roundMoney,
+  toRawMoney,
+} from "@/lib/utils";
 import {
   usePostWarehouseReceipt,
   useWarehouseReceipt,
@@ -62,8 +67,8 @@ const suggestInvoices = (invoices: InvoiceRow[], amount: number) => {
     if (remaining <= 0) break;
     const take = Math.min(invoice.debt, remaining);
     if (take > 0) {
-      next[invoice.id] = String(take);
-      remaining -= take;
+      next[invoice.id] = String(roundMoney(take));
+      remaining = roundMoney(remaining - take);
     }
   }
   return next;
@@ -83,7 +88,7 @@ export function WarehouseCashAllocationModal({
   const detail = useWarehouseReceipt(id);
   const post = usePostWarehouseReceipt();
   const receipt = detail.data;
-  const target = Number(receipt?.confirmedAmount || 0);
+  const target = roundMoney(Number(receipt?.confirmedAmount || 0));
   const initialRows = useMemo<AllocRow[]>(() => {
     if (!receipt) return [];
     const customers = receipt.customers?.length
@@ -103,7 +108,7 @@ export function WarehouseCashAllocationModal({
         .map((invoice) => ({
           id: invoice.id,
           code: invoice.code,
-          debt: Math.max(0, Number(invoice.debtAmount || 0)),
+          debt: Math.max(0, roundMoney(Number(invoice.debtAmount || 0))),
           purchaseDate: invoice.purchaseDate,
           inPackingSlip:
             ("inPackingSlip" in invoice && Boolean(invoice.inPackingSlip)) ||
@@ -131,7 +136,7 @@ export function WarehouseCashAllocationModal({
   const rows = draft || initialRows;
 
   const sum = rows.reduce((total, row) => total + (Number(row.amount) || 0), 0);
-  const diff = Math.round((target - sum) * 100) / 100;
+  const diff = roundMoney(target - sum);
   const paying = rows.filter((row) => Number(row.amount) > 0);
   const balanced = target > 0 && diff === 0 && paying.length > 0;
 
@@ -155,11 +160,12 @@ export function WarehouseCashAllocationModal({
             : total + (Number(item.amount) || 0),
         0,
       );
-      let value = digits === "" ? 0 : Number(digits);
-      value = Math.min(Math.max(0, value), Math.max(0, target - other));
+      const typed = Number(digits) || 0;
+      const value = Math.min(typed, Math.max(0, roundMoney(target - other)));
       return {
         ...row,
-        amount: digits === "" ? "" : String(value),
+        // Chưa vượt trần thì giữ chuỗi đang gõ ("1." / "1.50").
+        amount: value === typed ? digits : String(value),
         invoices: suggestInvoices(visibleInvoices(row), value),
       };
     });
@@ -177,18 +183,17 @@ export function WarehouseCashAllocationModal({
           Number(key) === invoiceId ? total : total + (Number(amount) || 0),
         0,
       );
-      let value = digits === "" ? 0 : Number(digits);
-      value = Math.min(
-        value,
+      const typed = Number(digits) || 0;
+      const value = Math.min(
+        typed,
         invoice?.debt || 0,
-        Math.max(0, customerAmount - other),
+        Math.max(0, roundMoney(customerAmount - other)),
       );
-      value = Math.max(0, value);
       return {
         ...row,
         invoices: {
           ...row.invoices,
-          [invoiceId]: digits === "" ? "" : String(value),
+          [invoiceId]: value === typed ? digits : String(value),
         },
       };
     });
@@ -251,7 +256,7 @@ export function WarehouseCashAllocationModal({
       (total, amount) => total + (Number(amount) || 0),
       0,
     );
-    return invoiceSum - (Number(row.amount) || 0) > 0.001;
+    return roundMoney(invoiceSum - (Number(row.amount) || 0)) > 0;
   });
 
   const submit = () => {
@@ -639,7 +644,7 @@ function WarehouseCustomerInvoiceAllocator({
       unpaid.invoices.map((invoice) => ({
         id: invoice.id,
         code: invoice.code,
-        debt: Math.max(0, Number(invoice.debtAmount || 0)),
+        debt: Math.max(0, roundMoney(Number(invoice.debtAmount || 0))),
         purchaseDate: invoice.purchaseDate,
         inPackingSlip: false,
       })),
@@ -669,7 +674,7 @@ function WarehouseCustomerInvoiceAllocator({
     (total, amount) => total + (Number(amount) || 0),
     0,
   );
-  const credit = Math.max(0, allocated - invoiceSum);
+  const credit = Math.max(0, roundMoney(allocated - invoiceSum));
   const loadingInvoices = row.added && unpaid.isLoading;
 
   return (
@@ -711,10 +716,10 @@ function WarehouseCustomerInvoiceAllocator({
           </label>
           <input
             id={`warehouse-amount-${row.customerId}`}
-            inputMode="numeric"
-            value={row.amount ? formatNumberInput(row.amount) : ""}
+            inputMode="decimal"
+            value={row.amount ? formatNumberInput(row.amount, 2) : ""}
             onChange={(event) =>
-              onAmountChange(event.target.value.replace(/\D/g, ""))
+              onAmountChange(toRawMoney(event.target.value))
             }
             placeholder="0"
             className="dt-input w-36 rounded-lg text-right"
@@ -783,16 +788,16 @@ function WarehouseCustomerInvoiceAllocator({
                   </td>
                   <td className="px-2.5 py-1.5 text-right">
                     <input
-                      inputMode="numeric"
+                      inputMode="decimal"
                       value={
                         row.invoices[invoice.id]
-                          ? formatNumberInput(row.invoices[invoice.id])
+                          ? formatNumberInput(row.invoices[invoice.id], 2)
                           : ""
                       }
                       onChange={(event) =>
                         onInvoiceAmountChange(
                           invoice.id,
-                          event.target.value.replace(/\D/g, ""),
+                          toRawMoney(event.target.value),
                         )
                       }
                       placeholder="0"

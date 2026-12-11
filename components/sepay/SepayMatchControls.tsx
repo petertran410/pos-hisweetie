@@ -46,7 +46,12 @@ import {
   ChevronDown,
   ShoppingCart,
 } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import {
+  formatCurrency,
+  formatNumberInput,
+  roundMoney,
+  toRawMoney,
+} from "@/lib/utils";
 import Swal from "sweetalert2";
 
 const STATUS_BADGE: Record<string, { label: string; cls: string }> = {
@@ -509,9 +514,8 @@ interface AllocRow {
   invoices: Record<number, string>; // invoiceId -> tiền thu (chuỗi)
 }
 
-const onlyDigitsStr = (raw: string) => raw.replace(/[^\d]/g, "");
-const displayAmount = (v: string) =>
-  v === "" ? "" : Number(v).toLocaleString("en-US");
+// State giữ chuỗi không dấu phẩy ("1234.5"), hiển thị thêm phân cách hàng nghìn.
+const displayAmount = (v: string) => formatNumberInput(v, 2);
 
 /**
  * Khối phân bổ tiền vào hóa đơn của 1 khách trong phiếu thu.
@@ -555,8 +559,8 @@ function CustomerInvoiceAllocator({
     for (const inv of invoices) {
       if (remaining <= 0) break;
       const pay = Math.min(remaining, inv.debtAmount);
-      if (pay > 0) next[inv.id] = String(pay);
-      remaining -= pay;
+      if (pay > 0) next[inv.id] = String(roundMoney(pay));
+      remaining = roundMoney(remaining - pay);
     }
     onInvoicesChange(next);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -564,18 +568,20 @@ function CustomerInvoiceAllocator({
 
   const setInvoiceAmount = (inv: UnpaidInvoice, raw: string) => {
     setTouched(true);
-    const digits = onlyDigitsStr(raw);
-    let val = digits === "" ? 0 : Number(digits);
+    let text = toRawMoney(raw);
+    let val = Number(text) || 0;
     if (val > inv.debtAmount) val = inv.debtAmount;
     // Không cho tổng gắn vào hóa đơn vượt số tiền thu của khách.
     const otherSum = Object.entries(row.invoices).reduce(
       (s, [id, amt]) => (Number(id) === inv.id ? s : s + (Number(amt) || 0)),
       0
     );
-    const remainAllowed = Math.max(0, allocated - otherSum);
+    const remainAllowed = Math.max(0, roundMoney(allocated - otherSum));
     if (val > remainAllowed) val = remainAllowed;
     const next = { ...row.invoices };
-    if (val > 0) next[inv.id] = String(val);
+    // Bị kẹp trần thì ghi số trần, không thì giữ chuỗi đang gõ ("1." / "1.50").
+    if (val !== (Number(text) || 0)) text = String(val);
+    if (text) next[inv.id] = text;
     else delete next[inv.id];
     onInvoicesChange(next);
   };
@@ -584,7 +590,7 @@ function CustomerInvoiceAllocator({
     (s, v) => s + (Number(v) || 0),
     0
   );
-  const credit = Math.max(0, allocated - invoiceSum);
+  const credit = Math.max(0, roundMoney(allocated - invoiceSum));
 
   return (
     <div className="border rounded-lg p-3 space-y-3">
@@ -613,11 +619,11 @@ function CustomerInvoiceAllocator({
           <label className="text-xs text-gray-500">Số tiền thu</label>
           <input
             type="text"
-            inputMode="numeric"
+            inputMode="decimal"
             value={displayAmount(row.amount)}
             onChange={(e) => {
               setTouched(false);
-              onAmountChange(onlyDigitsStr(e.target.value));
+              onAmountChange(toRawMoney(e.target.value));
             }}
             placeholder="0"
             className="w-36 px-3 py-2 border rounded-lg text-sm text-right focus:outline-none focus:ring-2 focus:ring-brand"
@@ -669,7 +675,7 @@ function CustomerInvoiceAllocator({
                   <td className="px-2.5 py-1.5 text-right">
                     <input
                       type="text"
-                      inputMode="numeric"
+                      inputMode="decimal"
                       value={displayAmount(row.invoices[inv.id] || "")}
                       onChange={(e) => setInvoiceAmount(inv, e.target.value)}
                       placeholder="0"
@@ -775,13 +781,12 @@ function AllocationModal({
       (s, r, i) => (i === idx ? s : s + (Number(r.amount) || 0)),
       0
     );
-    const remaining = Math.max(0, targetAmount - otherSum);
-    if (val > remaining) val = remaining;
-    setRow(idx, { amount: String(val) });
+    const remaining = Math.max(0, roundMoney(targetAmount - otherSum));
+    setRow(idx, { amount: val > remaining ? String(remaining) : digits });
   };
 
   const sum = rows.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-  const diff = Math.round((targetAmount - sum) * 100) / 100;
+  const diff = roundMoney(targetAmount - sum);
   const balanced = diff === 0;
   const allPositive = rows.every((r) => Number(r.amount) > 0);
 

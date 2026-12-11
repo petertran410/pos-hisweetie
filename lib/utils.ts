@@ -65,6 +65,34 @@ export function parseNumberInput(value: string): number {
   return Number(value.replace(/,/g, "")) || 0;
 }
 
+/** Làm tròn tiền 2 số lẻ — cùng luật với `roundMoney` ở backend. */
+export const roundMoney = (value: number): number =>
+  Math.round(value * 100) / 100;
+
+/** Chuỗi gõ vào → chuỗi lưu trong state: bỏ dấu phẩy, tối đa 2 số lẻ ("1234."). */
+export const toRawMoney = (input: string): string =>
+  formatNumberInput(input, 2).replace(/,/g, "");
+
+/** Số tiền → chuỗi cho ô nhập: 1234.5 → "1,234.5". */
+export const moneyToInput = (value: number): string =>
+  formatNumberInput(String(roundMoney(value)), 2);
+
+/**
+ * Một lần gõ vào ô tiền có trần `max`. Chưa vượt trần thì giữ nguyên chuỗi đang
+ * gõ ("1." / "1.50"), vượt thì thay bằng trần.
+ */
+export function clampMoneyInput(
+  raw: string,
+  max = Infinity
+): { text: string; value: number } {
+  const text = formatNumberInput(raw, 2);
+  const value = parseNumberInput(text);
+  const limit = roundMoney(max);
+  return value > limit
+    ? { text: moneyToInput(limit), value: limit }
+    : { text, value };
+}
+
 export function limitDecimals(value: string, max: number): string {
   const normalized = value.replace(",", ".");
   const dotIndex = normalized.indexOf(".");

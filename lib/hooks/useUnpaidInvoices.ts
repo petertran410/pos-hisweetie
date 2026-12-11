@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { invoicesApi } from "@/lib/api/invoices";
+import { roundMoney } from "@/lib/utils";
 
 export interface UnpaidInvoice {
   id: number;
@@ -36,7 +37,7 @@ export function useUnpaidInvoices(customerId: number, enabled: boolean) {
     return (
       (data?.data || [])
         .filter((invoice: InvoiceApiRow) => {
-          const debtAmount = Number(invoice.debtAmount);
+          const debtAmount = roundMoney(Number(invoice.debtAmount));
           if (debtAmount <= 0) return false;
           if (invoice.status === 2) return false;
           const returnOrderAmount = Number(invoice.returnOrderAmount || 0);
@@ -53,7 +54,7 @@ export function useUnpaidInvoices(customerId: number, enabled: boolean) {
           code: inv.code,
           purchaseDate: inv.purchaseDate,
           grandTotal: Number(inv.grandTotal),
-          debtAmount: Number(inv.debtAmount),
+          debtAmount: roundMoney(Number(inv.debtAmount)),
         })) || []
     );
   }, [data]);
