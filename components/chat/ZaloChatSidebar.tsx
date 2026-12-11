@@ -1159,6 +1159,14 @@ function ChannelChat({ ctx }: { ctx: ChatContext }) {
   const group = groups.find((g) => g.id === groupId) ?? groups[0];
   const other = zaloweb ? undefined : others.find((c) => c.pagePid === channel.pagePid);
   const contact = zaloweb ? (kind === "group" ? group : user) : other;
+  // Khách cùng gắn số Zalo cá nhân này (vd chủ quán có nhiều chi nhánh, mỗi chi nhánh 1 mã khách)
+  const userCustomers: LinkedCustomer[] =
+    zaloweb && kind === "user" && user
+      ? [
+          { id: ctx.customer.id, code: ctx.customer.code, name: ctx.customer.name, contactId: user.id },
+          ...(user.sharedWith ?? []),
+        ].sort((a, b) => a.contactId - b.contactId)
+      : [];
   // Khách cùng gắn hội thoại kênh khác này (vd 1 fanpage chat chung nhiều chi nhánh)
   const otherCustomers: LinkedCustomer[] = other
     ? [
@@ -1344,6 +1352,14 @@ function ChannelChat({ ctx }: { ctx: ChatContext }) {
                 group={other}
                 link={{ kind: "user", pagePid: channel.pagePid }}
                 customers={otherCustomers}
+                currentId={ctx.customer.id}
+                onSelect={switchCustomer}
+              />
+            ) : zaloweb && kind === "user" && user ? (
+              <GroupCustomersBar
+                group={user}
+                link={{ kind: "user", pagePid: channel.pagePid, keepExisting: true }}
+                customers={userCustomers}
                 currentId={ctx.customer.id}
                 onSelect={switchCustomer}
               />
