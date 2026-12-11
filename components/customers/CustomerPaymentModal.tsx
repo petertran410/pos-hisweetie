@@ -6,7 +6,14 @@ import { invoicesApi } from "@/lib/api/invoices";
 import { cashflowsApi } from "@/lib/api/cashflows";
 import { useUsers, useUsersForFilter } from "@/lib/hooks/useUsers";
 import { useAuthStore } from "@/lib/store/auth";
-import { formatCurrency } from "@/lib/utils";
+import {
+  clampMoneyInput,
+  formatCurrency,
+  formatNumberInput,
+  moneyToInput,
+  parseNumberInput,
+  roundMoney,
+} from "@/lib/utils";
 import {
   X,
   Calendar,
@@ -25,17 +32,6 @@ interface CustomerPaymentModalProps {
   includeChildren?: boolean;
   onClose: () => void;
 }
-
-const formatNumberInput = (value: string): string => {
-  const numericValue = value.replace(/,/g, "");
-  if (!numericValue || isNaN(Number(numericValue))) return "0";
-  return Number(numericValue).toLocaleString("en-US");
-};
-
-const parseNumberInput = (value: string): number => {
-  const numericValue = value.replace(/,/g, "");
-  return Number(numericValue) || 0;
-};
 
 const formatDateTime = (date: Date) => {
   const day = String(date.getDate()).padStart(2, "0");
@@ -194,7 +190,7 @@ export function CustomerPaymentModal({
     return (
       invoicesData?.data
         .filter((invoice: any) => {
-          const debtAmount = Number(invoice.debtAmount);
+          const debtAmount = roundMoney(Number(invoice.debtAmount));
           if (debtAmount <= 0) return false;
           if (invoice.status === 2) return false;
           // Loại invoice đã bị trả hàng đủ số lượng ở bước 2 (returnOrderAmount >= debtAmount)
@@ -221,7 +217,7 @@ export function CustomerPaymentModal({
       (sum: number, inv: any) => sum + Number(inv.debtAmount),
       0
     );
-    return Math.max(0, totalUnpaid - customerDebt);
+    return Math.max(0, roundMoney(totalUnpaid - customerDebt));
   }, [unpaidInvoices, customerDebt]);
 
   useEffect(() => {
@@ -237,7 +233,7 @@ export function CustomerPaymentModal({
     );
     if (defaultOffset > 0) {
       setInvoiceDebtOffsets({
-        [oldestInvoice.id]: formatNumberInput(defaultOffset.toString()),
+        [oldestInvoice.id]: moneyToInput(defaultOffset),
       });
     }
   }, [unpaidInvoices, availableCredit]);
@@ -270,7 +266,7 @@ export function CustomerPaymentModal({
   };
 
   const handleTotalAmountChange = (value: string) => {
-    const formatted = formatNumberInput(value);
+    const formatted = formatNumberInput(value, 2);
     setTotalAmount(formatted);
 
     if (allocateToInvoices && unpaidInvoices.length > 0) {
@@ -288,10 +284,8 @@ export function CustomerPaymentModal({
           );
           const maxForInvoice = Math.max(0, debtAmount - debtOffsetForInvoice);
           const paymentForThisInvoice = Math.min(remaining, maxForInvoice);
-          newPayments[invoice.id] = formatNumberInput(
-            paymentForThisInvoice.toString()
-          );
-          remaining -= paymentForThisInvoice;
+          newPayments[invoice.id] = moneyToInput(paymentForThisInvoice);
+          remaining = roundMoney(remaining - paymentForThisInvoice);
         }
 
         setInvoicePayments(newPayments);
@@ -312,10 +306,10 @@ export function CustomerPaymentModal({
       0,
       Number(invoice.debtAmount) - debtOffsetForInvoice
     );
-    const numericValue = parseNumberInput(value);
-    const limitedValue = Math.min(numericValue, maxAmount);
-
-    const formatted = formatNumberInput(limitedValue.toString());
+    const { text: formatted } = clampMoneyInput(
+      value,
+      maxAmount
+    );
     const nextPayments = { ...invoicePayments, [invoiceId]: formatted };
     setInvoicePayments(nextPayments);
 
@@ -325,8 +319,8 @@ export function CustomerPaymentModal({
       (sum, amt) => sum + parseNumberInput(amt),
       0
     );
-    if (allocated > parseNumberInput(totalAmount)) {
-      setTotalAmount(formatNumberInput(allocated.toString()));
+    if (roundMoney(allocated) > parseNumberInput(totalAmount)) {
+      setTotalAmount(moneyToInput(allocated));
     }
   };
 
@@ -340,9 +334,10 @@ export function CustomerPaymentModal({
 
     const remaining = Math.max(0, availableCredit - otherTotal);
     const maxAmount = Math.min(Number(invoice.debtAmount), remaining);
-    const numericValue = parseNumberInput(value);
-    const limitedValue = Math.min(numericValue, maxAmount);
-    const formatted = formatNumberInput(limitedValue.toString());
+    const { text: formatted, value: limitedValue } = clampMoneyInput(
+      value,
+      maxAmount
+    );
     setInvoiceDebtOffsets((prev) => ({
       ...prev,
       [invoiceId]: formatted,
@@ -354,7 +349,7 @@ export function CustomerPaymentModal({
     if (currentPayment > maxPayment) {
       setInvoicePayments((prev) => ({
         ...prev,
-        [invoiceId]: formatNumberInput(maxPayment.toString()),
+        [invoiceId]: moneyToInput(maxPayment),
       }));
     }
   };
@@ -400,7 +395,7 @@ export function CustomerPaymentModal({
       (sum, d) => sum + d.amount,
       0
     );
-    if (totalDebtOffset > availableCredit) {
+    if (roundMoney(totalDebtOffset) > availableCredit) {
       alert(
         `Tổng cấn trừ nợ (${formatCurrency(totalDebtOffset)}) vượt quá giới hạn cho phép (${formatCurrency(availableCredit)})`
       );
@@ -432,9 +427,9 @@ export function CustomerPaymentModal({
         0
       );
       if (finalTotalAmount <= 0 && invoicesToPay.length > 0) {
-        finalTotalAmount = invoicesTotal;
+        finalTotalAmount = roundMoney(invoicesTotal);
       }
-      if (invoicesTotal > finalTotalAmount) {
+      if (roundMoney(invoicesTotal) > finalTotalAmount) {
         alert(
           `Tổng tiền gắn vào hóa đơn (${formatCurrency(invoicesTotal)}) vượt số tiền thu (${formatCurrency(finalTotalAmount)})`
         );
@@ -743,6 +738,7 @@ export function CustomerPaymentModal({
                 </label>
                 <input
                   type="text"
+                  inputMode="decimal"
                   value={totalAmount}
                   onChange={(e) => handleTotalAmountChange(e.target.value)}
                   placeholder="0"
@@ -945,6 +941,7 @@ export function CustomerPaymentModal({
                           <td className="px-4 py-3">
                             <input
                               type="text"
+                              inputMode="decimal"
                               value={invoiceDebtOffsets[invoice.id] || ""}
                               onChange={(e) =>
                                 handleInvoiceDebtOffsetChange(
@@ -960,6 +957,7 @@ export function CustomerPaymentModal({
                         <td className="px-4 py-3">
                           <input
                             type="text"
+                            inputMode="decimal"
                             value={invoicePayments[invoice.id] || ""}
                             onChange={(e) =>
                               handleInvoicePaymentChange(
