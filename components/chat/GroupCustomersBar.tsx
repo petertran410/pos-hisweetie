@@ -17,8 +17,9 @@ import type { LinkedCustomer } from "@/lib/types/smaxChat";
 export async function linkGroupCustomers(
   customers: ChatCustomerRef[],
   group: { zaloId: string; name?: string },
-  // Hội thoại kênh khác Zalo cá nhân: gắn dạng "user" kèm kênh (pagePid)
-  link: { kind: "user" | "group"; pagePid?: string } = { kind: "group" },
+  // Hội thoại Zalo cá nhân / kênh khác: gắn dạng "user" kèm kênh (pagePid). keepExisting: khách đã có số Zalo khác
+  // trên kênh thì báo lỗi, không thay số đó
+  link: { kind: "user" | "group"; pagePid?: string; keepExisting?: boolean } = { kind: "group" },
 ): Promise<LinkedCustomer[]> {
   const linked: LinkedCustomer[] = [];
   for (const c of customers) {
@@ -28,6 +29,7 @@ export async function linkGroupCustomers(
         zaloId: group.zaloId,
         name: group.name,
         pagePid: link.pagePid,
+        ...(link.keepExisting ? { keepExisting: true } : {}),
       });
       linked.push({ ...c, contactId: contact.id });
     } catch (e) {
@@ -170,7 +172,7 @@ export function CustomerSearchSelect({
 }
 
 /**
- * Nhóm Zalo gắn nhiều khách: chip chọn khách đang xem (thông tin POS, gửi nhanh công nợ/QR/đơn
+ * Hội thoại (Zalo cá nhân, nhóm Zalo, kênh khác) gắn nhiều khách: chip chọn khách đang xem (thông tin POS, gửi nhanh công nợ/QR/đơn
  * theo khách này) và gắn thêm khách.
  */
 export function GroupCustomersBar({
@@ -181,8 +183,8 @@ export function GroupCustomersBar({
   link,
 }: {
   group: { zaloId: string; name: string | null };
-  // Mặc định nhóm Zalo; hội thoại kênh khác: { kind: "user", pagePid }
-  link?: { kind: "user" | "group"; pagePid?: string };
+  // Mặc định nhóm Zalo; hội thoại Zalo cá nhân / kênh khác: { kind: "user", pagePid }
+  link?: { kind: "user" | "group"; pagePid?: string; keepExisting?: boolean };
   // Mọi khách gắn nhóm, gồm khách đang chọn
   customers: LinkedCustomer[];
   currentId: number;
