@@ -60,6 +60,8 @@ import {
 
 interface CustomerFormProps {
   customer?: Customer;
+  // Nhân bản: tạo khách mới điền sẵn thông tin + địa chỉ của khách này (tên, mã phải khác)
+  duplicateFrom?: Customer;
   onClose: () => void;
   onSuccess?: (customer?: any) => void;
   // Chỉ khi tạo mới: điền sẵn (vd tạo khách từ lead)
@@ -164,6 +166,7 @@ const getInvoiceMissing = (data: Record<string, unknown>): string[] => {
 
 export function CustomerForm({
   customer,
+  duplicateFrom,
   onClose,
   onSuccess,
   initialValues,
@@ -198,7 +201,8 @@ export function CustomerForm({
       isDefault: l.isDefault,
     })) ?? []
   );
-  const [carriersTouched, setCarriersTouched] = useState(false);
+  // Nhân bản: gửi luôn danh sách chành của khách gốc
+  const [carriersTouched, setCarriersTouched] = useState(!!duplicateFrom);
 
   const [cities, setCities] = useState<City[]>([]);
   const [invoiceProvinces, setInvoiceProvinces] = useState<Province[]>([]);
@@ -229,9 +233,11 @@ export function CustomerForm({
   // không bắt người dùng sang trang theo dõi công nợ để chỉnh.
   const canManageDebtPolicy = usePermission("debt_tracking", "update_policy");
   const canAssignSalePic = usePermission("customers", "assign_sale_pic");
+  // Nhân bản: nạp thiết lập công nợ + Sale PIC của khách gốc
+  const policySourceId = customer?.id ?? duplicateFrom?.id;
   const { data: debtPolicyData } = useDebtPolicy(
-    (canManageDebtPolicy || canAssignSalePic) && customer?.id
-      ? customer.id
+    (canManageDebtPolicy || canAssignSalePic) && policySourceId
+      ? policySourceId
       : undefined
   );
   const { data: usersForPic } = useUsersForFilter();
@@ -450,10 +456,12 @@ export function CustomerForm({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Populate khi edit
+  // Populate khi edit / nhân bản (nhân bản: để trống mã → tự tạo, tên phải đổi)
   useEffect(() => {
-    if (customer) {
-      setValue("code", customer.code || "");
+    const source = customer ?? duplicateFrom;
+    if (source) {
+      const customer = source;
+      setValue("code", duplicateFrom ? "" : customer.code || "");
       setValue("name", customer.name);
       setValue("contactNumber", customer.contactNumber || "");
       setValue("phone", customer.phone || "");
@@ -517,7 +525,12 @@ export function CustomerForm({
         );
 
       if (customer.addresses && customer.addresses.length > 0) {
-        setAddresses(customer.addresses);
+        // Nhân bản: bỏ id để tạo địa chỉ mới cho khách mới
+        setAddresses(
+          duplicateFrom
+            ? customer.addresses.map((a) => ({ ...a, id: undefined }))
+            : customer.addresses
+        );
       } else {
         setAddresses([createEmptyAddress(true)]);
       }
@@ -625,6 +638,21 @@ export function CustomerForm({
       return;
     }
 
+    if (duplicateFrom) {
+      const same = (a?: string | null, b?: string | null) =>
+        !!a?.trim() && a.trim().toLowerCase() === (b ?? "").trim().toLowerCase();
+      if (same(data.name, duplicateFrom.name)) {
+        toast.error("Tên khách hàng phải khác khách gốc");
+        setActiveFormTab("basic");
+        return;
+      }
+      if (same(data.code, duplicateFrom.code)) {
+        toast.error("Mã khách hàng phải khác khách gốc");
+        setActiveFormTab("basic");
+        return;
+      }
+    }
+
     const validationError = validateAddresses();
     if (validationError) {
       toast.error(validationError);
@@ -684,6 +712,7 @@ export function CustomerForm({
             ? []
             : undefined,
       code: data.code || undefined,
+      duplicateFromId: duplicateFrom?.id,
       email: data.email || undefined,
       phone: data.phone || undefined,
       // Sửa KH: xóa trắng ghi chú phải gửi "" để backend xóa (undefined bị bỏ qua).
@@ -777,6 +806,14 @@ export function CustomerForm({
         }
       );
     } else {
+      if (duplicateFrom && canManageDebtPolicy) {
+        const debtError = validateDebtPolicyForm(debtPolicyForm);
+        if (debtError) {
+          toast.error(debtError);
+          setActiveFormTab("debt");
+          return;
+        }
+      }
       createCustomer.mutate(formattedData as any, {
         onSuccess: async (createdCustomer) => {
           if (canManageDebtPolicy) {
@@ -817,7 +854,7 @@ export function CustomerForm({
   const addressError = submitAttempted ? validateAddresses() : null;
   const invoiceMissing = submitAttempted ? getInvoiceMissing(formValues) : [];
   const debtError =
-    submitAttempted && canManageDebtPolicy && customer
+    submitAttempted && canManageDebtPolicy && (customer || duplicateFrom)
       ? validateDebtPolicyForm(debtPolicyForm)
       : null;
   const invoiceFieldError = (name: string) => invoiceMissing.includes(name);
@@ -834,8 +871,8 @@ export function CustomerForm({
     debt: !!debtError,
   };
 
-  // Công nợ chỉ thiết lập được khi khách đã tồn tại
-  const showDebtTab = canManageDebtPolicy && !!customer;
+  // Công nợ chỉ thiết lập được khi khách đã tồn tại, hoặc khi nhân bản (chép của khách gốc)
+  const showDebtTab = canManageDebtPolicy && !!(customer || duplicateFrom);
   const tabs: { key: "basic" | "invoice" | "debt"; label: string }[] = [
     { key: "basic", label: "Thông tin chung" },
     { key: "invoice", label: "Xuất hóa đơn" },
@@ -874,12 +911,18 @@ export function CustomerForm({
         <div className="flex flex-shrink-0 items-start justify-between gap-3 px-4 pb-3 pt-4 sm:px-6 sm:pt-5">
           <div className="min-w-0">
             <h2 className="text-base font-semibold text-gray-900 sm:text-lg">
-              {customer ? "Chỉnh sửa khách hàng" : "Tạo khách hàng mới"}
+              {customer
+                ? "Chỉnh sửa khách hàng"
+                : duplicateFrom
+                  ? "Nhân bản khách hàng"
+                  : "Tạo khách hàng mới"}
             </h2>
             <p className="mt-0.5 truncate text-sm text-gray-500">
               {customer
                 ? [customer.code, customer.name].filter(Boolean).join(" · ")
-                : "Điền thông tin liên hệ và địa chỉ giao hàng của khách"}
+                : duplicateFrom
+                  ? `Từ ${[duplicateFrom.code, duplicateFrom.name].filter(Boolean).join(" · ")} — đổi tên (mã để trống sẽ tự tạo) rồi bấm Lưu`
+                  : "Điền thông tin liên hệ và địa chỉ giao hàng của khách"}
             </p>
           </div>
           <button

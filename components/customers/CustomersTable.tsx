@@ -34,6 +34,7 @@ interface CustomersTableProps {
   filters: CustomerFilters;
   onCreateClick: () => void;
   onEditClick: (customer: Customer) => void;
+  onDuplicateClick?: (customer: Customer) => void;
   onImportClick: () => void;
   onImportDebtClick: () => void;
 }
@@ -226,6 +227,7 @@ export function CustomersTable({
   filters,
   onCreateClick,
   onEditClick,
+  onDuplicateClick,
   onImportClick,
   onImportDebtClick,
 }: CustomersTableProps) {
@@ -593,6 +595,7 @@ export function CustomersTable({
                         customerId={customer.id}
                         colSpan={colSpan}
                         onEditClick={onEditClick}
+                        onDuplicateClick={onDuplicateClick}
                       />
                     )}
                   </Fragment>

@@ -12,6 +12,7 @@ import {
   Network,
   Link2,
   Power,
+  Copy,
 } from "lucide-react";
 import { useUpdateCustomerStatus } from "@/lib/hooks/useCustomers";
 import { CustomerInvoicesTab } from "./CustomerInvoicesTab";
@@ -28,17 +29,20 @@ import { CustomerJourneyTab } from "../journey/CustomerJourneyTab";
 import { LEAD_SOURCE_LABEL, leadHref } from "@/lib/leads/constants";
 import { StatBox } from "./CustomerTabUI";
 import { CustomerInfoPanel } from "./CustomerInfoPanel";
+import type { Customer } from "@/lib/types/customer";
 
 interface CustomerDetailRowProps {
   customerId: number;
   colSpan: number;
   onEditClick: (customer: any) => void;
+  onDuplicateClick?: (customer: Customer) => void;
 }
 
 export function CustomerDetailRow({
   customerId,
   colSpan,
   onEditClick,
+  onDuplicateClick,
 }: CustomerDetailRowProps) {
   const { data: customer, isLoading } = useCustomer(customerId);
   const updateStatus = useUpdateCustomerStatus();
@@ -57,6 +61,8 @@ export function CustomerDetailRow({
   >("info");
 
   const canUpdateCustomer = useCan("customers", "update");
+  const canCreateCustomer = useCan("customers", "create");
+  const canDuplicate = canCreateCustomer && !!onDuplicateClick;
   // Quyền customers:delete hiển thị là "Ngừng hoạt động" (không xóa thật)
   const canChangeStatus = useCan("customers", "delete");
   const canViewDebt = useCan("customers", "view_debt");
@@ -430,7 +436,7 @@ export function CustomerDetailRow({
             </div>
 
             {/* ===== Action footer ===== */}
-            {(canChangeStatus || canUpdateCustomer) && (
+            {(canChangeStatus || canUpdateCustomer || canDuplicate) && (
               <div className="flex items-center justify-between gap-2 border-t px-5 py-3">
                 <div className="flex gap-2">
                   {canChangeStatus && (
@@ -440,6 +446,15 @@ export function CustomerDetailRow({
                       className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50">
                       <Power className="h-4 w-4" />
                       {customer.isActive ? "Ngừng hoạt động" : "Kích hoạt"}
+                    </button>
+                  )}
+                  {canDuplicate && (
+                    <button
+                      onClick={() => onDuplicateClick?.(customer)}
+                      title="Tạo khách mới cùng thông tin và địa chỉ nhận hàng"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50">
+                      <Copy className="h-4 w-4" />
+                      Nhân bản
                     </button>
                   )}
                 </div>

@@ -19,6 +19,8 @@ export default function CustomersPage() {
   const [showImportModal, setShowImportModal] = useState(false);
   const [showImportDebtModal, setShowImportDebtModal] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [duplicatingCustomer, setDuplicatingCustomer] =
+    useState<Customer | null>(null);
   const [filters, setFilters] = useState<CustomerFilters>(() => ({
     pageSize: 15,
     currentItem: 0,
@@ -66,6 +68,7 @@ export default function CustomersPage() {
           filters={filters}
           onCreateClick={() => setShowCreateForm(true)}
           onEditClick={(customer) => setEditingCustomer(customer)}
+          onDuplicateClick={(customer) => setDuplicatingCustomer(customer)}
           onImportClick={() => setShowImportModal(true)}
           onImportDebtClick={() => setShowImportDebtModal(true)}
         />
@@ -93,6 +96,14 @@ export default function CustomersPage() {
           customer={editingCustomer}
           onClose={() => setEditingCustomer(null)}
           onSuccess={() => setEditingCustomer(null)}
+        />
+      )}
+
+      {duplicatingCustomer && (
+        <CustomerForm
+          duplicateFrom={duplicatingCustomer}
+          onClose={() => setDuplicatingCustomer(null)}
+          onSuccess={() => setDuplicatingCustomer(null)}
         />
       )}
 
