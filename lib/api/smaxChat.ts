@@ -154,7 +154,8 @@ export const smaxChatApi = {
   createContact: (
     customerId: number,
     // zaloId: số Zalo, hoặc tid hội thoại kênh khác (fb…, zl…) kèm pagePid
-    body: { kind: ZaloContactKind; zaloId: string; name?: string; pagePid?: string }
+    // keepExisting: "Gắn thêm khách" từ hội thoại — khách đã có số Zalo khác trên kênh thì báo lỗi, không thay
+    body: { kind: ZaloContactKind; zaloId: string; name?: string; pagePid?: string; keepExisting?: boolean }
     // linkedLead: lead chưa gắn cùng ID Zalo / hội thoại → backend tự gắn vào khách
   ): Promise<ZaloContact & { linkedLead?: { id: number; code: string } | null }> =>
     apiClient.post(`${base(customerId)}/contacts`, body),
