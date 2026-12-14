@@ -20,6 +20,11 @@ import {
   useCreatePosInvoiceFromOrder,
 } from "@/lib/hooks/useInvoices";
 import { toast } from "sonner";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  useActiveSalesEvent,
+  useSalesEventStock,
+} from "@/lib/hooks/useSalesEvents";
 import {
   X,
   Plus,
@@ -28,6 +33,7 @@ import {
   ShoppingCart,
   FileSpreadsheet,
   Lock,
+  CalendarHeart,
 } from "lucide-react";
 import {
   PosProductImportModal,
@@ -799,6 +805,84 @@ export default function BanHangPage() {
     );
     return true;
   };
+
+  // ── Bán hàng sự kiện: (khách, chi nhánh) có sự kiện đang bật → chỉ bán SP trong phiếu chuyển,
+  // tồn = tồn phiếu. Suy ra theo tab đang mở nên áp cho mọi cách mở tab (tạo mới, sửa, copy, HĐ từ đơn).
+  const queryClient = useQueryClient();
+  const salesEventEligible =
+    activeTab?.type === "order" || activeTab?.type === "invoice";
+  const { data: activeSalesEvent } = useActiveSalesEvent(
+    salesEventEligible ? activeTab?.selectedCustomer?.id : null,
+    selectedBranch?.id
+  );
+  const salesEvent = salesEventEligible ? (activeSalesEvent ?? null) : null;
+  // Đang sửa đơn/HĐ hoặc tạo HĐ từ đơn → tồn đã cộng lại SL của chính chứng từ đó
+  const salesEventExcludeOrderId =
+    activeTab?.type === "order"
+      ? activeTab.isEditMode
+        ? activeTab.documentId
+        : undefined
+      : activeTab?.sourceOrderId;
+  const salesEventExcludeInvoiceId =
+    activeTab?.type === "invoice" && activeTab.isEditMode
+      ? activeTab.documentId
+      : undefined;
+  const { data: salesEventStockRows, refetch: refetchSalesEventStock } =
+    useSalesEventStock(salesEvent?.id, {
+      excludeOrderId: salesEventExcludeOrderId,
+      excludeInvoiceId: salesEventExcludeInvoiceId,
+    });
+  const salesEventStockMap = useMemo(
+    () =>
+      salesEvent && salesEventStockRows
+        ? new Map(salesEventStockRows.map((r) => [r.productId, r]))
+        : undefined,
+    [salesEvent, salesEventStockRows]
+  );
+  /**
+   * Chứng từ của khách sự kiện: SP ngoài phiếu chuyển hoặc vượt tồn phiếu → báo lỗi,
+   * trả về true để caller dừng lưu. Lấy tồn mới nhất trước khi kiểm (nhiều thu ngân cùng bán).
+   */
+  const blockIfSalesEventOverStock = async () => {
+    if (!salesEvent || !activeTab) return false;
+    const fresh = await refetchSalesEventStock();
+    if (!fresh.data) {
+      toast.error("Không tải được tồn phiếu sự kiện, vui lòng thử lại");
+      return true;
+    }
+    const stock = new Map(fresh.data.map((r) => [r.productId, r]));
+    const selling = new Map<number, { label: string; qty: number }>();
+    for (const it of activeTab.cartItems) {
+      const pid = Number(it.product?.id);
+      if (!pid) continue;
+      const cur = selling.get(pid);
+      selling.set(pid, {
+        label: `${it.product?.code ?? ""} ${it.product?.name ?? ""}`.trim(),
+        qty: (cur?.qty ?? 0) + Number(it.quantity || 0),
+      });
+    }
+    const notInTransfer: string[] = [];
+    const over: string[] = [];
+    for (const [pid, { label, qty }] of selling) {
+      if (qty <= 0) continue;
+      const row = stock.get(pid);
+      if (!row || row.received <= 0) notInTransfer.push(label);
+      else if (qty > row.remaining)
+        over.push(
+          `${label}: còn ${Math.max(0, row.remaining)}, đang bán ${qty}`
+        );
+    }
+    if (!notInTransfer.length && !over.length) return false;
+    const parts: string[] = [];
+    if (notInTransfer.length)
+      parts.push(
+        `Không có trong phiếu chuyển của sự kiện: ${notInTransfer.join(", ")}`
+      );
+    if (over.length) parts.push(`Vượt tồn phiếu sự kiện — ${over.join("; ")}`);
+    toast.error(parts.join(". "), { duration: 10000 });
+    return true;
+  };
+
   useRegisterCustomerInView(
     activeTab?.selectedCustomer,
     "Bán hàng (tab đang mở)"
@@ -1813,6 +1897,7 @@ export default function BanHangPage() {
     targetUrl: string,
     options?: { shouldRedirect?: boolean }
   ) => {
+    queryClient.invalidateQueries({ queryKey: ["salesEventStock"] });
     const isMobile = typeof window !== "undefined" && window.innerWidth < 1024;
     // Nếu là hóa đơn, sau khi in hóa đơn sẽ tự động in phiếu giao hàng
     const followUpDelivery = templateFor === "invoice";
@@ -3343,6 +3428,11 @@ export default function BanHangPage() {
 
     isSubmittingRef.current = true;
     setIsSubmitting(true);
+    if (await blockIfSalesEventOverStock()) {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
     try {
       if (
         !(await ensureCustomerHasSalePic(activeTab.selectedCustomer, "hóa đơn"))
@@ -4035,6 +4125,11 @@ export default function BanHangPage() {
     if (activeTab.type === "order") {
       isSubmittingRef.current = true;
       setIsSubmitting(true);
+      if (await blockIfSalesEventOverStock()) {
+        isSubmittingRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
       try {
         const proceed = await confirmPriceMismatch("đơn hàng");
         if (!proceed) return;
@@ -4251,6 +4346,11 @@ export default function BanHangPage() {
 
     isSubmittingRef.current = true;
     setIsSubmitting(true);
+    if (await blockIfSalesEventOverStock()) {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
     try {
       const proceed = await confirmPriceMismatch("hóa đơn");
       if (!proceed) return;
@@ -4554,6 +4654,11 @@ export default function BanHangPage() {
 
     isSubmittingRef.current = true;
     setIsSubmitting(true);
+    if (await blockIfSalesEventOverStock()) {
+      isSubmittingRef.current = false;
+      setIsSubmitting(false);
+      return;
+    }
 
     // Đơn hàng / hóa đơn bắt buộc khách đã gắn Sale PIC (ký gửi không áp dụng).
     if (
@@ -4949,6 +5054,18 @@ export default function BanHangPage() {
     </button>
   );
 
+  const salesEventBanner = salesEvent ? (
+    <div className="flex-shrink-0 flex items-start gap-2 px-3 py-2 bg-amber-100 text-amber-700 text-sm">
+      <CalendarHeart className="w-4 h-4 mt-0.5 flex-shrink-0" />
+      <span>
+        Sự kiện <b>{salesEvent.name}</b>: chỉ bán hàng trong phiếu chuyển của
+        sự kiện, tồn tính theo phiếu.
+        {salesEvent.bankAccount &&
+          ` QR thanh toán: ${salesEvent.bankAccount.bankCode} ${salesEvent.bankAccount.accountNumber} — ${salesEvent.bankAccount.accountHolder}.`}
+      </span>
+    </div>
+  ) : null;
+
   return (
     <div className="h-full flex flex-col bg-brand-dark">
       {/* ══════════════════════════════════════════
@@ -4962,6 +5079,8 @@ export default function BanHangPage() {
                 <ProductSearchDropdown
                   onAddProduct={addToCart}
                   selectedPriceBookId={activeTab.selectedPriceBookId}
+                  salesEventId={salesEvent?.id}
+                  salesEventStock={salesEventStockMap}
                 />
               </div>
               {importButton}
@@ -4982,6 +5101,8 @@ export default function BanHangPage() {
               <ProductSearchDropdown
                 onAddProduct={addToCart}
                 selectedPriceBookId={activeTab.selectedPriceBookId}
+                salesEventId={salesEvent?.id}
+                salesEventStock={salesEventStockMap}
               />
             </div>
             {importButton}
@@ -5006,6 +5127,7 @@ export default function BanHangPage() {
                   <span>{ITEMS_LOCKED_MESSAGE}</span>
                 </div>
               )}
+              {salesEventBanner}
               <OrderItemsList
                 cartItems={activeTab.cartItems}
                 onUpdateItem={updateCartItem}
@@ -5030,6 +5152,7 @@ export default function BanHangPage() {
                 }
                 onTogglePromotion={togglePromotionCumulative}
                 onSetGiftSelection={setCumulativeGiftSelection}
+                salesEventStock={salesEventStockMap}
                 className="w-full flex-1 bg-white flex flex-col min-h-0"
               />
               {/* Mobile action buttons */}
@@ -5142,6 +5265,7 @@ export default function BanHangPage() {
               className={`${
                 mobilePosView === "items" ? "flex" : "hidden"
               } lg:flex flex-col w-full lg:w-[60%] min-h-0 flex-1 lg:flex-none`}>
+              {salesEventBanner}
               <InvoiceItemsList
                 cartItems={activeTab.cartItems}
                 onUpdateItem={updateCartItem}
@@ -5164,6 +5288,7 @@ export default function BanHangPage() {
                 }
                 onTogglePromotion={togglePromotionCumulative}
                 onSetGiftSelection={setCumulativeGiftSelection}
+                salesEventStock={salesEventStockMap}
                 className="w-full flex-1 bg-white flex flex-col min-h-0"
               />
               {/* Mobile action buttons */}

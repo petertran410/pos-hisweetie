@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import type { SalesEventStockRow } from "@/lib/types/sales-event";
 import { toast } from "sonner";
 import {
   AlertCircle,
@@ -78,6 +79,8 @@ import {
 } from "./quantity-utils";
 
 interface CartItemsListProps {
+  /** Bán hàng sự kiện: tồn theo phiếu chuyển thay cho tồn chi nhánh */
+  salesEventStock?: Map<number, SalesEventStockRow>;
   cartItems: CartItem[];
   onUpdateItem: (rowId: string, updates: Partial<CartItem>) => void;
   onRemoveItem: (rowId: string) => void;
@@ -133,6 +136,7 @@ export function OrderItemsList({
   disabledCumulativePromoIds,
   onTogglePromotion,
   onSetGiftSelection,
+  salesEventStock,
 }: CartItemsListProps) {
   const [quantityDisplays, setQuantityDisplays] = useState<
     Record<string, string>
@@ -211,6 +215,33 @@ export function OrderItemsList({
 
   const getItemOnHand = (item: CartItem): number | null =>
     getItemOnHandHelper(item, selectedBranch?.id);
+
+  // Bán hàng sự kiện: SL đang bán theo SP (cộng mọi dòng, kể cả quà) so với tồn phiếu
+  const eventQtyByProduct = useMemo(() => {
+    const map = new Map<number, number>();
+    for (const it of cartItems) {
+      const pid = Number(it.product?.id);
+      if (!pid) continue;
+      map.set(pid, (map.get(pid) || 0) + Number(it.quantity || 0));
+    }
+    return map;
+  }, [cartItems]);
+
+  const renderEventStock = (item: CartItem, sizeCls: string) => {
+    const remaining = salesEventStock?.get(item.product.id)?.remaining ?? 0;
+    const selling = eventQtyByProduct.get(item.product.id) ?? 0;
+    const over = selling > remaining;
+    return (
+      <div
+        className={`${sizeCls} ${
+          over ? "text-red-600 font-medium" : "italic text-black"
+        }`}>
+        Tồn phiếu sự kiện: {remaining.toLocaleString("en-US")} | Đang bán:{" "}
+        {selling.toLocaleString("en-US")}
+        {over ? " — vượt tồn phiếu" : ""}
+      </div>
+    );
+  };
 
   const getOnHandRealtime = (item: CartItem): number => {
     const live = inventoryMap.get(item.product.id);
@@ -919,7 +950,9 @@ export function OrderItemsList({
                         </div>
 
                         {/* Dòng tồn theo chi nhánh, hiển thị cho cả hàng mua và quà KM */}
-                        {canViewInventory && (
+                        {salesEventStock ? (
+                          renderEventStock(item, "text-[11px]")
+                        ) : canViewInventory && (
                           <div className="text-[11px] italic text-black">
                             Tồn: {getOnHandRealtime(item)} | KH Đặt:{" "}
                             {getCustomerOrdered(item).toLocaleString()} | Đặt
@@ -1065,7 +1098,9 @@ export function OrderItemsList({
                           </div>
 
                           {/* Dòng tồn theo chi nhánh, hiển thị cho cả hàng mua và quà KM */}
-                          {canViewInventory && (
+                          {salesEventStock ? (
+                            renderEventStock(item, "text-xs whitespace-nowrap")
+                          ) : canViewInventory && (
                             <div className="text-xs italic text-black whitespace-nowrap">
                               Tồn: {getOnHandRealtime(item)} | KH Đặt:{" "}
                               {getCustomerOrdered(item).toLocaleString()} | Đặt

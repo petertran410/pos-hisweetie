@@ -9,6 +9,7 @@ import { useBranchStore } from "@/lib/store/branch";
 import { Search, Barcode } from "lucide-react";
 import { usePriceBook } from "@/lib/hooks/usePriceBooks";
 import { toast } from "sonner";
+import type { SalesEventStockRow } from "@/lib/types/sales-event";
 
 interface ProductSearchDropdownProps {
   onAddProduct: (
@@ -18,11 +19,16 @@ interface ProductSearchDropdownProps {
     soldExpiryDate?: string
   ) => void;
   selectedPriceBookId?: number | null;
+  /** Bán hàng sự kiện: chỉ tìm SP trong phiếu chuyển, tồn = tồn phiếu */
+  salesEventId?: number | null;
+  salesEventStock?: Map<number, SalesEventStockRow>;
 }
 
 export function ProductSearchDropdown({
   onAddProduct,
   selectedPriceBookId,
+  salesEventId,
+  salesEventStock,
 }: ProductSearchDropdownProps) {
   const { selectedBranch } = useBranchStore();
   const [search, setSearch] = useState("");
@@ -60,6 +66,7 @@ export function ProductSearchDropdown({
       search: searchDebounced,
       limit: 500,
       branchId: selectedBranch?.id,
+      salesEventId: salesEventId ?? undefined,
       priceBookId: activePriceBookId ?? undefined,
       onlyInPriceBook: isStrictPriceBook ? true : undefined,
       // Chỉ cho phép bán những sản phẩm được đánh dấu bán trực tiếp.
@@ -197,6 +204,13 @@ export function ProductSearchDropdown({
   // không truyền) — việc chọn Bục rách / Cận date được làm TRÊN CARD trong giỏ
   // hàng (giống nút khuyến mãi), không chọn ở dropdown tìm kiếm nữa.
   const safeAdd = (product: any, quantity: number = 1): boolean => {
+    if (salesEventId) {
+      const remaining = salesEventStock?.get(product.id)?.remaining ?? 0;
+      if (remaining <= 0) {
+        toast.error(`Sản phẩm "${product.name}" đã hết tồn phiếu sự kiện`);
+        return false;
+      }
+    }
     if (isStrictPriceBook && !isProductInPriceBook(product.id)) {
       toast.error(
         `Sản phẩm "${product.name}" không có trong bảng giá đang chọn`
@@ -351,6 +365,22 @@ export function ProductSearchDropdown({
                       <div className="text-xs text-gray-500">
                         {product.code}
                       </div>
+                      {salesEventId ? (
+                        <div className="mt-1 text-xs">
+                          <span
+                            className={`px-2 py-0.5 rounded font-medium ${
+                              (salesEventStock?.get(product.id)?.remaining ??
+                                0) > 0
+                                ? "bg-amber-100 text-amber-700"
+                                : "bg-red-100 text-red-700"
+                            }`}>
+                            Tồn phiếu:{" "}
+                            {(
+                              salesEventStock?.get(product.id)?.remaining ?? 0
+                            ).toLocaleString("en-US")}
+                          </span>
+                        </div>
+                      ) : (
                       <div className="flex items-center gap-2 mt-1 text-xs text-gray-600 flex-wrap">
                         <span>Tồn: {getInventoryQuantity(product)}</span>
                         <span className="text-gray-300">|</span>
@@ -367,6 +397,7 @@ export function ProductSearchDropdown({
                           Khách đặt: {(pendingMap[product.id] ?? 0).toLocaleString()}
                         </span>
                       </div>
+                      )}
                     </div>
                     <div className="text-right flex-shrink-0">
                       <div className="text-price font-semibold">
