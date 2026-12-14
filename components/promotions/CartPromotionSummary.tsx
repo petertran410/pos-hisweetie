@@ -8,6 +8,7 @@ import type {
 } from "@/app/(dashboard)/ban-hang/page";
 import type { GiftSwap, PromotionProgress } from "@/lib/types/promotion";
 import {
+  canAddGift,
   isDefaultGiftSwap,
   isValidGiftSwap,
   swappableIds,
@@ -270,7 +271,7 @@ export function CartPromotionSummary({
                           swap.groups.reduce((s, g) => s + g.times, 0) *
                             swap.perTime
                         )}{" "}
-                        {u} quà ghép giữa các sản phẩm cùng giá
+                        {u} quà ghép sang sản phẩm đã mua cùng giá hoặc rẻ hơn
                       </span>
                     </div>
                   </>
@@ -450,18 +451,9 @@ function GiftAllocationDialog({
       ? swap.lockedTimes[productId] || 0
       : swap.defaultTimes[productId] || 0;
   };
-  // Suất ghép còn trống trong nhóm giá của SP.
-  const freeInGroup = (productId: number) => {
-    const group = swap?.groups.find((g) => g.productIds.includes(productId));
-    if (!swap || !group) return 0;
-    return group.productIds.reduce(
-      (free, id) => free - ((draft[id] || 0) - (swap.lockedTimes[id] || 0)),
-      group.times
-    );
-  };
   const canIncrease = (o: RewardOpt) =>
     swap
-      ? freeInGroup(o.productId) > 0
+      ? canAddGift(swap, draft, o.productId)
       : remaining > 0 && (draft[o.productId] || 0) < maxTimesFor(o);
 
   // Suất tối đa của 1 SP = min(số suất còn trống + suất đang giữ, trần remaining/perTime).
@@ -476,11 +468,11 @@ function GiftAllocationDialog({
   const setTimes = (productId: number, next: number) => {
     if (swap) {
       const current = draft[productId] || 0;
-      const value = Math.min(
-        Math.max(next, minTimesFor(productId)),
-        current + freeInGroup(productId)
-      );
-      setDraft({ ...draft, [productId]: value });
+      if (next > current && !canAddGift(swap, draft, productId)) return;
+      setDraft({
+        ...draft,
+        [productId]: Math.max(next, minTimesFor(productId)),
+      });
       return;
     }
     setDraft((prev) => {
@@ -536,9 +528,9 @@ function GiftAllocationDialog({
           )}
           {swap && (
             <span className="mt-1 block text-xs text-gray-500">
-              Suất đủ theo từng sản phẩm được giữ nguyên. Chỉ suất ghép đổi được
-              giữa các sản phẩm cùng giá: giảm ở sản phẩm này rồi tăng ở sản
-              phẩm khác.
+              Suất đủ theo từng sản phẩm được giữ nguyên. Suất ghép đổi được
+              sang sản phẩm cùng giá hoặc rẻ hơn: giảm ở sản phẩm này rồi tăng ở
+              sản phẩm khác.
             </span>
           )}
         </div>
@@ -562,6 +554,10 @@ function GiftAllocationDialog({
                         Tồn {o.availableStock}
                         {minTimesFor(o.productId) > 0 &&
                           ` · Giữ tối thiểu ${minTimesFor(o.productId)} suất`}
+                        {remaining > 0 &&
+                          swappable.has(o.productId) &&
+                          !canIncrease(o) &&
+                          " · Đắt hơn suất đang trống"}
                       </>
                     ) : (
                       <>
