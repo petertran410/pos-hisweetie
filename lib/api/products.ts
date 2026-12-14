@@ -44,6 +44,8 @@ export interface ProductQueryParams {
   page?: number;
   limit?: number;
   search?: string;
+  /** Bán hàng sự kiện: chỉ SP trong phiếu chuyển của sự kiện */
+  salesEventId?: number;
   categoryIds?: string;
   isActive?: boolean;
   branchId?: number;

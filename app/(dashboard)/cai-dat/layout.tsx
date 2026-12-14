@@ -20,6 +20,7 @@ import {
   Sparkles,
   Laptop,
   Fuel,
+  CalendarHeart,
 } from "lucide-react";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import "@/app/dashboard.css";
@@ -85,6 +86,12 @@ export default function SettingsLayout({
       label: "TK ngân hàng theo sale",
       icon: CreditCard,
       permission: { resource: "bank_accounts", action: "view" },
+    },
+    {
+      href: "/cai-dat/su-kien",
+      label: "Sự kiện bán hàng",
+      icon: CalendarHeart,
+      permission: { resource: "settings", action: "update" },
     },
     {
       href: "/cai-dat/nguoi-ky-hop-dong",

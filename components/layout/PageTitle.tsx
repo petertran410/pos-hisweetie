@@ -91,6 +91,7 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/cai-dat/nguoi-dung", title: "Người dùng" },
   { prefix: "/cai-dat/so-quy", title: "Sổ quỹ" },
   { prefix: "/cai-dat/tk-ngan-hang-sale", title: "TK ngân hàng sale" },
+  { prefix: "/cai-dat/su-kien", title: "Sự kiện bán hàng" },
   { prefix: "/cai-dat/vai-tro", title: "Vai trò" },
   { prefix: "/cai-dat", title: "Cài đặt" },
 
