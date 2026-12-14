@@ -191,7 +191,7 @@ export function SalesEventsTable({
                               })
                             }
                             disabled={remove.isPending}
-                            className="px-2 py-1 rounded bg-red-600 text-white text-xs font-medium disabled:opacity-40">
+                            className="px-2 py-1 rounded bg-red-600 text-white text-xs font-medium whitespace-nowrap disabled:opacity-40">
                             Xác nhận xóa
                           </button>
                         ) : (
