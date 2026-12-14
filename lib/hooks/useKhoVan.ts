@@ -34,6 +34,8 @@ export function useKhoVanData<V extends KhoVanView>(view: V, q: KhoVanQuery) {
     queryFn: () => khoVanApi[view](q) as Promise<KhoVanViewData[V]>,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
+    // Báo cáo nặng: lỗi thì không tự gọi lại (mặc định gọi lại 2 lần khi lỗi 5xx → DB quá tải bị nhân tải lên 3 lần).
+    retry: false,
   });
 }
 
@@ -46,5 +48,6 @@ export function useKhoVanIssues(
     queryFn: () => khoVanApi.issues(q),
     enabled,
     placeholderData: keepPreviousData,
+    retry: false,
   });
 }
