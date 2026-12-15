@@ -11,12 +11,8 @@ import {
 } from "@/lib/types/invoice";
 import { InvoicePackingSlipsTab } from "@/components/invoices/InvoicePackingSlipsTab";
 import { InvoicePaymentsTab } from "@/components/invoices/InvoicePaymentsTab";
-import { formatCurrency, formatDate } from "@/lib/utils";
-import {
-  computeInvoiceVat,
-  computeLineVatForKind,
-  resolveLineVatRate,
-} from "@/lib/utils/vat";
+import { formatCurrency, formatDate, formatNumber } from "@/lib/utils";
+import { planMisaInvoiceLines, resolveLineVatRate } from "@/lib/utils/vat";
 import { printDeliverySlip } from "@/lib/utils/print";
 import Link from "next/link";
 import { DeliveryInfoCard } from "../shared/DeliveryInfoSection";
@@ -160,6 +156,10 @@ export function HoaDonVatDetailRow({
       </tr>
     );
   }
+
+  // Số liệu đúng như chứng từ đẩy Misa: phân bổ ship/thùng xốp/giảm giá tổng
+  // HĐ vào giá, đổi đơn vị BSA1 (bao → kg).
+  const misaPlan = planMisaInvoiceLines(invoice);
 
   const getConditionLabel = (conditionType?: string) => {
     switch (conditionType) {
@@ -394,14 +394,7 @@ export function HoaDonVatDetailRow({
                                 item,
                                 Number((item.product as any)?.vat ?? 8)
                               );
-                              const vat = computeLineVatForKind(
-                                {
-                                  quantity: item.quantity,
-                                  price: item.price,
-                                  discount: item.discount,
-                                },
-                                resolvedVat
-                              );
+                              const vat = misaPlan.lines[index];
                               const misaCode =
                                 (item.product as any)?.misa_code?.trim() || "";
                               const misaName =
@@ -453,10 +446,32 @@ export function HoaDonVatDetailRow({
                                         {item.note}
                                       </p>
                                     )}
+                                    {vat.excluded && (
+                                      <p className="text-sm text-gray-500 mt-1 italic">
+                                        Không đẩy Misa — tiền đã phân bổ vào
+                                        giá sản phẩm
+                                      </p>
+                                    )}
+                                    {!vat.excluded && vat.allocation !== 0 && (
+                                      <p className="text-sm text-gray-500 mt-1">
+                                        {vat.allocation > 0 ? "+" : "−"}
+                                        {formatCurrency(
+                                          Math.abs(vat.allocation)
+                                        )}{" "}
+                                        phân bổ (ship/thùng xốp/giảm giá)
+                                      </p>
+                                    )}
                                   </td>
                                   <td className="px-[10px] py-2 text-center">
                                     <span className="text-sm font-medium text-gray-900">
-                                      {item.quantity}
+                                      {vat.excluded
+                                        ? "—"
+                                        : formatNumber(vat.misaQuantity)}
+                                      {!vat.excluded && vat.unitName && (
+                                        <span className="ml-1 text-gray-500">
+                                          {vat.unitName}
+                                        </span>
+                                      )}
                                     </span>
                                   </td>
                                   {/* <td className="px-[10px] py-2 text-right">
@@ -522,17 +537,7 @@ export function HoaDonVatDetailRow({
                     <div className="w-96">
                       <div className="bg-gray-50 border border-gray-200 rounded-lg p-4 space-y-3">
                         {(() => {
-                          const vatSummary = computeInvoiceVat(
-                            (invoice.details || []).map((d: any) => ({
-                              quantity: d.quantity,
-                              price: d.price,
-                              discount: d.discount,
-                              resolvedVat: resolveLineVatRate(
-                                d,
-                                Number((d.product as any)?.vat ?? 8)
-                              ),
-                            }))
-                          );
+                          const vatSummary = misaPlan;
                           return (
                             <>
                               <div className="flex justify-between items-center text-md">
@@ -550,6 +555,26 @@ export function HoaDonVatDetailRow({
                                   {formatCurrency(Number(invoice.discount))}
                                 </span>
                               </div>
+                              {Number(invoice.shippingFee || 0) > 0 && (
+                                <div className="flex justify-between items-center text-md">
+                                  <span className="text-gray-600">
+                                    Phí ship:
+                                  </span>
+                                  <span className="font-semibold text-gray-900">
+                                    {formatCurrency(
+                                      Number(invoice.shippingFee)
+                                    )}
+                                  </span>
+                                </div>
+                              )}
+                              {vatSummary.pool !== 0 &&
+                                vatSummary.unallocated === 0 && (
+                                  <p className="text-sm text-gray-500">
+                                    Đã phân bổ{" "}
+                                    {formatCurrency(vatSummary.pool)} (ship +
+                                    thùng xốp − giảm giá) vào giá sản phẩm
+                                  </p>
+                                )}
                               <div className="flex justify-between items-center text-md pt-2 border-t border-gray-200">
                                 <span className="text-gray-600">
                                   Tiền trước thuế:
