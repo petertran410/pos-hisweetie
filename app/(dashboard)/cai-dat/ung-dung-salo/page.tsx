@@ -8,12 +8,12 @@ import { SaloPublishCard } from "@/components/settings/SaloPublishCard";
 import { SaloReleasesTable } from "@/components/settings/SaloReleasesTable";
 import { SaloLinksPanel } from "@/components/settings/SaloLinksPanel";
 import { useCan } from "@/lib/hooks/useCan";
-import { useSaloReleases } from "@/lib/hooks/useSaloReleases";
+import { useSalo2Releases } from "@/lib/hooks/useSaloReleases";
 
 type Tab = "app" | "links";
 
 export default function SaloAppPage() {
-  const { data: releases, isLoading, error } = useSaloReleases();
+  const { data: releases, isLoading, error } = useSalo2Releases();
   const latest = releases?.[0];
   // Lịch sử liên kết của mọi tài khoản: chỉ người tải được bản mới lên (salo:manage)
   const canManage = useCan("salo", "manage");
@@ -26,8 +26,9 @@ export default function SaloAppPage() {
         <div className="p-6 border-b bg-white">
           <h1 className="text-2xl font-bold">Ứng dụng Salo</h1>
           <p className="text-gray-600 mt-1">
-            App Zalo cho Mac có sẵn khối POS (chat Smax, AI xác nhận đơn, chèn
-            sản phẩm). Chỉ người có quyền mới tải được app và nhận bản cập nhật.
+            Salo2 là app Zalo cho macOS và Windows có sẵn khối POS (chat Smax,
+            AI xác nhận đơn, chèn sản phẩm). Chỉ người có quyền mới tải được app
+            và nhận bản cập nhật.
           </p>
           {canManage && (
             <div role="tablist" aria-label="Ứng dụng Salo" className="-mb-6 mt-4 flex gap-6">

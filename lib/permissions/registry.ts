@@ -123,6 +123,7 @@ export const ROUTE_PERMISSIONS: Record<
   ],
   "/tai-chinh/tien-ung-xang": { resource: "vehicles", action: "view" },
   "/tai-chinh/bien-dong-so-du": { resource: "sepay", action: "view" },
+  "/tai-chinh/so-quy-misa": { resource: "cashflows_misa", action: "view" },
   "/ban-hang": [
     { resource: "orders", action: "create" },
     { resource: "invoices", action: "create" },
@@ -136,6 +137,10 @@ export const ROUTE_PERMISSIONS: Record<
   "/cai-dat/smax": { resource: "settings", action: "update" },
   "/cai-dat/phan-tich-tin-nhan": { resource: "message_intel", action: "view" },
   "/cai-dat/ung-dung-salo": { resource: "salo", action: "update" },
+  "/cai-dat/misa-tai-khoan-ngan-hang": {
+    resource: "misa_settings",
+    action: "edit",
+  },
   "/san-pham/kiem-kho": { resource: "stock_audits", action: "view" },
   "/cai-dat/in-an": { resource: "print_templates", action: "view" },
   "/cai-dat/mau-bao-gia": { resource: "quote_templates", action: "view" },
@@ -457,6 +462,12 @@ export const NAV_CONFIG: NavSection[] = [
         label: "Biến động số dư",
         href: "/tai-chinh/bien-dong-so-du",
         permission: { resource: "sepay", action: "view" },
+      },
+      {
+        key: "cashflows-misa",
+        label: "Sổ quỹ Misa",
+        href: "/tai-chinh/so-quy-misa",
+        permission: { resource: "cashflows_misa", action: "view" },
       },
     ],
   },

@@ -74,6 +74,7 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/tai-chinh/approval-tuan", title: "Approval tuần" },
   { prefix: "/tai-chinh/don-lark-approval", title: "Đơn Lark Approval" },
   { prefix: "/tai-chinh/xe-co", title: "Xăng dầu & chăm sóc xe" },
+  { prefix: "/tai-chinh/so-quy-misa", title: "Sổ quỹ Misa" },
   { prefix: "/tai-chinh/so-quy", title: "Sổ quỹ" },
   { prefix: "/tai-chinh/bien-dong-so-du", title: "Biến động số dư" },
   // Sổ quỹ (route cũ — redirect sang /tai-chinh/so-quy)
@@ -88,6 +89,10 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/cai-dat/in-an", title: "In ấn" },
   { prefix: "/cai-dat/lich-su", title: "Lịch sử" },
   { prefix: "/cai-dat/mau-bao-gia", title: "Mẫu báo giá" },
+  {
+    prefix: "/cai-dat/misa-tai-khoan-ngan-hang",
+    title: "Misa - Tài khoản ngân hàng",
+  },
   { prefix: "/cai-dat/nguoi-dung", title: "Người dùng" },
   { prefix: "/cai-dat/so-quy", title: "Sổ quỹ" },
   { prefix: "/cai-dat/tk-ngan-hang-sale", title: "TK ngân hàng sale" },

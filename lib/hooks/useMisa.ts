@@ -1,50 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { misaApi, MisaBuyerOverride, MisaBulkVoucherResult } from "../api/misa";
 import { toast } from "sonner";
+import { runChunkedMisaPush, type ChunkedPushSummary } from "./misaBulkPush";
 
-// Đẩy hàng loạt theo lô nhỏ: backend gửi tuần tự, nghỉ giữa các hóa đơn và tự
-// thử lại khi MISA chập chờn, nên mỗi lô cần thời gian. Mỗi request tối đa 90s
-// (dưới giới hạn 100s của Cloudflare).
-const BULK_CHUNK_SIZE = 5;
-const BULK_CHUNK_TIMEOUT_MS = 90_000;
-// Một lô lỗi kết nối/timeout (backend có thể vẫn đang xử lý lô đó): nghỉ rồi
-// chạy tiếp, để đợt đẩy dài (hàng nghìn hóa đơn) không dừng vì 1 lần chập chờn.
-// Chỉ dừng hẳn khi nhiều lô liên tiếp đều lỗi (mạng/MISA đang có sự cố) để
-// không dồn request lên MISA.
-const BULK_FAILED_CHUNK_PAUSE_MS = 30_000;
-const BULK_MAX_CONSECUTIVE_FAILED_CHUNKS = 3;
-
-/** Chờ `ms`, kết thúc sớm nếu người dùng bấm Dừng. */
-function waitOrAbort(ms: number, signal?: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    if (signal?.aborted) {
-      resolve();
-      return;
-    }
-    const done = () => {
-      clearTimeout(timer);
-      signal?.removeEventListener("abort", done);
-      resolve();
-    };
-    const timer = setTimeout(done, ms);
-    signal?.addEventListener("abort", done, { once: true });
-  });
-}
-
-export interface MisaBulkPushSummary {
-  total: number;
-  results: MisaBulkVoucherResult["results"];
-  /** Lô bị lỗi kết nối/timeout: backend có thể vẫn đang xử lý, chưa rõ kết quả. */
-  unknownCodes: string[];
-  /** Lý do lỗi của lô chứa từng mã trong `unknownCodes`. */
-  unknownReasons: Record<string, string>;
-  /** Các hóa đơn chưa gửi vì đã dừng (lỗi liên tiếp hoặc người dùng bấm Dừng). */
-  notSentCodes: string[];
-  /** Lỗi của lô gần nhất bị lỗi. */
-  stopError: string | null;
-  /** Người dùng bấm Dừng giữa chừng. */
-  stoppedByUser: boolean;
-}
+export type MisaBulkPushSummary = ChunkedPushSummary<
+  MisaBulkVoucherResult["results"][number]
+>;
 
 /** Danh sách nhân viên phụ trách (Misa) cho dropdown filter */
 export function useMisaEmployees(enabled: boolean = true) {
@@ -157,82 +118,25 @@ export function useCreateVouchersBulk() {
       buyerOverrides?: Record<string, MisaBuyerOverride>;
       /** Bấm Dừng → không gửi lô kế tiếp (lô đang chạy vẫn chạy cho xong). */
       signal?: AbortSignal;
-    }): Promise<MisaBulkPushSummary> => {
-      const codes = vars.invoiceCodes;
-      const summary: MisaBulkPushSummary = {
-        total: codes.length,
-        results: [],
-        unknownCodes: [],
-        unknownReasons: {},
-        notSentCodes: [],
-        stopError: null,
-        stoppedByUser: false,
-      };
-      const progressText = (done: number) =>
-        `Đang đẩy ${done}/${codes.length} hóa đơn lên Misa…`;
-      const toastId = toast.loading(progressText(0));
-      let consecutiveFailures = 0;
-
-      try {
-        for (let i = 0; i < codes.length; i += BULK_CHUNK_SIZE) {
-          if (vars.signal?.aborted) {
-            summary.stoppedByUser = true;
-            summary.notSentCodes = codes.slice(i);
-            break;
-          }
-          const chunk = codes.slice(i, i + BULK_CHUNK_SIZE);
+    }): Promise<MisaBulkPushSummary> =>
+      runChunkedMisaPush(
+        vars.invoiceCodes,
+        async (chunk, timeoutMs) => {
           const chunkOverrides: Record<string, MisaBuyerOverride> = {};
           for (const code of chunk) {
             const override = vars.buyerOverrides?.[code];
             if (override) chunkOverrides[code] = override;
           }
-
-          try {
-            const res = await misaApi.createVouchersBulk(
-              chunk,
-              chunkOverrides,
-              undefined,
-              BULK_CHUNK_TIMEOUT_MS
-            );
-            summary.results.push(...res.results);
-            consecutiveFailures = 0;
-          } catch (error) {
-            // Lô lỗi kết nối có thể vẫn đang chạy ở backend → chưa rõ kết quả.
-            const reason =
-              error instanceof Error && error.message
-                ? error.message
-                : "Lỗi kết nối";
-            summary.stopError = reason;
-            summary.unknownCodes.push(...chunk);
-            for (const code of chunk) summary.unknownReasons[code] = reason;
-            consecutiveFailures++;
-
-            if (consecutiveFailures >= BULK_MAX_CONSECUTIVE_FAILED_CHUNKS) {
-              summary.notSentCodes = codes.slice(i + BULK_CHUNK_SIZE);
-              break;
-            }
-
-            // Nghỉ cho backend xử lý xong lô đó / MISA ổn lại rồi chạy tiếp.
-            const done = Math.min(i + BULK_CHUNK_SIZE, codes.length);
-            toast.loading(
-              `Lô lỗi (${reason}), nghỉ ${BULK_FAILED_CHUNK_PAUSE_MS / 1000} giây rồi chạy tiếp… ${done}/${codes.length}`,
-              { id: toastId }
-            );
-            await waitOrAbort(BULK_FAILED_CHUNK_PAUSE_MS, vars.signal);
-            continue;
-          }
-
-          toast.loading(
-            progressText(Math.min(i + BULK_CHUNK_SIZE, codes.length)),
-            { id: toastId }
+          const res = await misaApi.createVouchersBulk(
+            chunk,
+            chunkOverrides,
+            undefined,
+            timeoutMs
           );
-        }
-      } finally {
-        toast.dismiss(toastId);
-      }
-
-      return summary;
-    },
+          return res.results;
+        },
+        { unit: "hóa đơn", signal: vars.signal }
+      ),
     onSuccess: (summary) => {
       const successCount = summary.results.filter((r) => r.success).length;
       if (summary.stoppedByUser) {

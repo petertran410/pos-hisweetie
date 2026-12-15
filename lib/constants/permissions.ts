@@ -37,6 +37,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   packing_hangs: "Đóng hàng",
   packing_loadings: "Loading",
   cash_flows: "Sổ quỹ",
+  cashflows_misa: "Sổ quỹ Misa",
   warehouse_cash: "Tiền mặt kho",
   warehouse_expense: "Phiếu chi kho",
   internal_finance: "Tài chính nội bộ",
@@ -60,6 +61,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   stock_audits: "Kiểm kho",
   stock_condition_transfers: "Chuyển loại tồn",
   settings: "Cài đặt hệ thống",
+  misa_settings: "Cấu hình Misa",
   smax_chat: "Chat Zalo (Smax)",
   message_intel: "Phân tích tin nhắn (AI)",
   vehicle_tracking: "Tracking xe (giám sát hành trình)",
@@ -251,6 +253,8 @@ const RESOURCE_ACTION_LABELS: Record<string, string> = {
   "price_change:config": "Cấu hình người duyệt",
   "salo:update": "Tải app & nhận bản cập nhật",
   "salo:manage": "Tải bản mới lên",
+  "cashflows_misa:delete": "Xóa chứng từ Misa",
+  "misa_settings:edit": "Sửa tài khoản ngân hàng Misa",
 };
 
 /** Nhãn action, có xét nhãn riêng theo resource (RESOURCE_ACTION_LABELS). */

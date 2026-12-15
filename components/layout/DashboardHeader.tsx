@@ -176,6 +176,7 @@ export function DashboardHeader() {
       { label: "Xăng dầu & chăm sóc xe", href: "/tai-chinh/xe-co" },
       { label: "Tiền ứng xăng xe", href: "/tai-chinh/tien-ung-xang" },
       { label: "Biến động số dư", href: "/tai-chinh/bien-dong-so-du" },
+      { label: "Sổ quỹ Misa", href: "/tai-chinh/so-quy-misa" },
     ],
     [],
   );
