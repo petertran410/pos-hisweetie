@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiClient } from "@/lib/config/api";
-import { RefreshCw, XCircle, Loader2, Database, ShieldCheck, Users, Package, AlertTriangle } from "lucide-react";
+import { RefreshCw, XCircle, Loader2, Database, ShieldCheck, Users, Package, AlertTriangle, Truck } from "lucide-react";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { useSyncMisaDictionary } from "@/lib/hooks/useMisa";
@@ -26,6 +26,8 @@ export default function SyncSettingsPage() {
   const [togglingSepayFilter, setTogglingSepayFilter] = useState(false);
   const [togglingLarkCron, setTogglingLarkCron] = useState(false);
   const [togglingMisaCron, setTogglingMisaCron] = useState(false);
+  const [togglingMisaTransferPush, setTogglingMisaTransferPush] =
+    useState(false);
 
   const { data: settings, isLoading: loadingSettings } = useQuery({
     queryKey: ["settings"],
@@ -37,6 +39,7 @@ export default function SyncSettingsPage() {
       sepayFilterByAccount?: boolean;
       larkProductRetryCronEnabled?: boolean;
       misaDictionaryCronEnabled?: boolean;
+      misaTransferAutoPushEnabled?: boolean;
     }) => apiClient.put("/settings", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["settings"] });
@@ -46,6 +49,8 @@ export default function SyncSettingsPage() {
   const sepayFilterByAccount = settings?.sepayFilterByAccount ?? false;
   const larkCronEnabled = settings?.larkProductRetryCronEnabled ?? true;
   const misaCronEnabled = settings?.misaDictionaryCronEnabled ?? false;
+  const misaTransferPushEnabled =
+    settings?.misaTransferAutoPushEnabled ?? false;
 
   const handleToggleSepayFilter = async () => {
     if (!settings) return;
@@ -80,6 +85,17 @@ export default function SyncSettingsPage() {
       });
     } finally {
       setTogglingMisaCron(false);
+    }
+  };
+  const handleToggleMisaTransferPush = async () => {
+    if (!settings) return;
+    setTogglingMisaTransferPush(true);
+    try {
+      await updateSettings.mutateAsync({
+        misaTransferAutoPushEnabled: !settings.misaTransferAutoPushEnabled,
+      });
+    } finally {
+      setTogglingMisaTransferPush(false);
     }
   };
   // ===== ĐỒNG BỘ KIOTVIET (ĐÃ TẠM ẨN) =====
@@ -393,6 +409,64 @@ export default function SyncSettingsPage() {
                   KHÔNG được tự động đồng bộ về database. Bạn cần bấm
                   &quot;Đồng bộ danh mục Misa&quot; thủ công bên dưới hoặc bật
                   lại cron.
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* ===== Tự đẩy phiếu chuyển hàng lên Misa ===== */}
+          <div className="bg-white rounded-lg border p-6">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-4">
+                <div
+                  className={`w-12 h-12 rounded-full flex items-center justify-center ${
+                    misaTransferPushEnabled ? "bg-brand-soft" : "bg-gray-100"
+                  }`}>
+                  <Truck
+                    className={`w-6 h-6 ${
+                      misaTransferPushEnabled ? "text-brand" : "text-gray-400"
+                    }`}
+                  />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">
+                    Tự đẩy phiếu chuyển hàng lên Misa
+                  </h2>
+                  <p className="text-sm text-gray-500 max-w-2xl">
+                    {misaTransferPushEnabled
+                      ? "Đang bật — Phiếu chuyển hàng chuyển sang Đã nhận sẽ tự tạo chứng từ Xuất kho kiêm vận chuyển nội bộ trên Misa"
+                      : "Đã tắt — Nhận hàng không gửi gì lên Misa. Bạn vẫn có thể bấm 'Đẩy Misa' trên từng phiếu chuyển hàng"}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                onClick={handleToggleMisaTransferPush}
+                disabled={loadingSettings || togglingMisaTransferPush}
+                className={`shrink-0 relative inline-flex h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 ${
+                  misaTransferPushEnabled
+                    ? "bg-brand focus:ring-brand"
+                    : "bg-gray-300 focus:ring-gray-400"
+                } ${loadingSettings || togglingMisaTransferPush ? "opacity-50 cursor-not-allowed" : "cursor-pointer"}`}>
+                {togglingMisaTransferPush ? (
+                  <Loader2 className="absolute left-1/2 -translate-x-1/2 w-4 h-4 text-white animate-spin" />
+                ) : (
+                  <span
+                    className={`inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform ${
+                      misaTransferPushEnabled ? "translate-x-7" : "translate-x-1"
+                    }`}
+                  />
+                )}
+              </button>
+            </div>
+
+            {misaTransferPushEnabled && (
+              <div className="mt-4 flex items-start gap-2 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                <p className="text-sm text-amber-700">
+                  Công tắc lưu trong database. Nếu khôi phục bản sao database
+                  về máy test, hãy tắt công tắc này trước khi thử nhận hàng, để
+                  không đẩy chứng từ thật lên Misa.
                 </p>
               </div>
             )}

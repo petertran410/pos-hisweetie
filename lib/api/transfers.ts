@@ -42,6 +42,11 @@ export interface Transfer {
   details: TransferDetail[];
   createdAt: string;
   updatedAt: string;
+  /** Đẩy MISA (chứng từ Chuyển kho 2030) */
+  misaSyncStatus?: "PENDING" | "SYNCED" | "FAILED" | "SKIP";
+  misaErrorMessage?: string | null;
+  misaSyncedAt?: string | null;
+  misaConfirmed?: boolean;
 }
 
 export interface TransferQueryParams {

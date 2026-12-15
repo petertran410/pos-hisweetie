@@ -49,6 +49,26 @@ export function useCreateVoucher() {
   });
 }
 
+/** Đẩy 1 phiếu chuyển hàng lên Misa (chứng từ Chuyển kho) */
+export function useCreateTransferVoucher() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (vars: { transferCode: string; force?: boolean }) =>
+      misaApi.createTransferVoucher(vars.transferCode, vars.force),
+    onSuccess: (res) => {
+      if (res.success) {
+        toast.success("Đã gửi phiếu chuyển hàng vào hàng đợi Misa");
+      } else {
+        toast.error(res.message || "Đẩy phiếu chuyển hàng lên Misa thất bại");
+      }
+      queryClient.invalidateQueries({ queryKey: ["transfers"] });
+    },
+    onError: (error: Error) => {
+      toast.error(error?.message || "Đẩy phiếu chuyển hàng lên Misa thất bại");
+    },
+  });
+}
+
 /** Retry các hóa đơn đẩy Misa bị FAILED */
 export function useRetryVouchers() {
   const invalidate = useInvalidateVat();
