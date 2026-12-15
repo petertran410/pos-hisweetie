@@ -174,6 +174,8 @@ export function TransferDetailRow({
   const canEdit = canUpdate && transfer.status !== 3 && transfer.status !== 4;
   const misaMeta = MISA_STATUS_META[transfer.misaSyncStatus ?? "SKIP"];
   const MisaIcon = misaMeta.Icon;
+  // Đẩy Misa từ lúc hàng rời kho xuất: Đang chuyển / Đã nhận.
+  const misaPushable = transfer.status === 2 || transfer.status === 3;
   const misaPushed =
     transfer.misaSyncStatus === "PENDING" ||
     transfer.misaSyncStatus === "SYNCED";
@@ -208,7 +210,7 @@ export function TransferDetailRow({
 
                   {/* Nút chỉnh sửa & sao chép */}
                   <div className="flex items-center gap-2">
-                    {canPushMisa && transfer.status === 3 && (
+                    {canPushMisa && misaPushable && (
                       <button
                         onClick={handlePushMisa}
                         disabled={createTransferVoucher.isPending}
@@ -293,7 +295,7 @@ export function TransferDetailRow({
                   </span>
                 </div>
 
-                {transfer.status === 3 && (
+                {misaPushable && (
                   <div className="flex flex-col gap-1 mb-3 border-b pb-2">
                     <label className="text-xs text-gray-500">Misa</label>
                     <span>

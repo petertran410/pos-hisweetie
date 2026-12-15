@@ -434,8 +434,8 @@ export default function SyncSettingsPage() {
                   </h2>
                   <p className="text-sm text-gray-500 max-w-2xl">
                     {misaTransferPushEnabled
-                      ? "Đang bật — Phiếu chuyển hàng chuyển sang Đã nhận sẽ tự tạo chứng từ Xuất kho kiêm vận chuyển nội bộ trên Misa"
-                      : "Đã tắt — Nhận hàng không gửi gì lên Misa. Bạn vẫn có thể bấm 'Đẩy Misa' trên từng phiếu chuyển hàng"}
+                      ? "Đang bật — Phiếu chuyển hàng chuyển sang Đang chuyển sẽ tự tạo chứng từ Xuất kho kiêm vận chuyển nội bộ trên Misa (theo SL chuyển)"
+                      : "Đã tắt — Chuyển hàng không gửi gì lên Misa. Bạn vẫn có thể bấm 'Đẩy Misa' trên từng phiếu chuyển hàng"}
                   </p>
                 </div>
               </div>
@@ -465,7 +465,7 @@ export default function SyncSettingsPage() {
                 <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
                 <p className="text-sm text-amber-700">
                   Công tắc lưu trong database. Nếu khôi phục bản sao database
-                  về máy test, hãy tắt công tắc này trước khi thử nhận hàng, để
+                  về máy test, hãy tắt công tắc này trước khi thử chuyển hàng, để
                   không đẩy chứng từ thật lên Misa.
                 </p>
               </div>
