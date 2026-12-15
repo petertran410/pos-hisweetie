@@ -11,6 +11,7 @@ import {
   Pencil,
   Printer,
   Send,
+  Trash2,
   XCircle,
 } from "lucide-react";
 import Swal from "sweetalert2";
@@ -20,7 +21,10 @@ import { CodeLink } from "../shared/CodeLink";
 import { ConditionSplitBadges } from "@/components/pos/ConditionSplitBadges";
 import { printEntity } from "@/lib/utils/print";
 import { toast } from "sonner";
-import { useCreateTransferVoucher } from "@/lib/hooks/useMisa";
+import {
+  useCreateTransferVoucher,
+  useDeleteTransferVoucher,
+} from "@/lib/hooks/useMisa";
 
 interface TransferDetailRowProps {
   transferId: number;
@@ -89,6 +93,7 @@ export function TransferDetailRow({
   const canViewPrice = useCan("transfers", "view_cost_price");
   const canPushMisa = useCan("transfers", "push_misa");
   const createTransferVoucher = useCreateTransferVoucher();
+  const deleteTransferVoucher = useDeleteTransferVoucher();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = async () => {
@@ -120,6 +125,22 @@ export function TransferDetailRow({
     });
     if (result.isConfirmed) {
       createTransferVoucher.mutate({ transferCode: transfer.code, force });
+    }
+  };
+
+  const handleDeleteMisa = async () => {
+    if (!transfer) return;
+    const result = await Swal.fire({
+      title: "Xóa chứng từ Misa?",
+      text: `Xóa đề nghị sinh chứng từ chuyển kho Misa của phiếu ${transfer.code}. Phiếu sẽ về trạng thái "Chưa đẩy".`,
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Xóa chứng từ",
+      cancelButtonText: "Hủy",
+      confirmButtonColor: "#dc2626",
+    });
+    if (result.isConfirmed) {
+      deleteTransferVoucher.mutate(transfer.code);
     }
   };
 
@@ -210,6 +231,21 @@ export function TransferDetailRow({
 
                   {/* Nút chỉnh sửa & sao chép */}
                   <div className="flex items-center gap-2">
+                    {/* Xóa chứng từ: cả phiếu đã hủy, để dọn chứng từ còn trên Misa */}
+                    {canPushMisa && transfer.misaOrgRefId && (
+                      <button
+                        onClick={handleDeleteMisa}
+                        disabled={deleteTransferVoucher.isPending}
+                        title="Xóa đề nghị sinh chứng từ chuyển kho trên Misa"
+                        className="px-3 py-1.5 text-sm font-medium text-red-700 bg-white border border-gray-300 rounded-full hover:bg-red-50 transition-colors flex items-center gap-1.5 disabled:opacity-50">
+                        {deleteTransferVoucher.isPending ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="w-3.5 h-3.5" />
+                        )}
+                        Xóa chứng từ Misa
+                      </button>
+                    )}
                     {canPushMisa && misaPushable && (
                       <button
                         onClick={handlePushMisa}

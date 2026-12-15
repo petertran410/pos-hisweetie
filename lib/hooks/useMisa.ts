@@ -69,6 +69,26 @@ export function useCreateTransferVoucher() {
   });
 }
 
+/** Xóa chứng từ Chuyển kho Misa của 1 phiếu chuyển hàng */
+export function useDeleteTransferVoucher() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (transferCode: string) =>
+      misaApi.deleteTransferVoucher(transferCode),
+    onSuccess: (res) => {
+      if (res.success) {
+        toast.success(res.message || "Đã xóa chứng từ Misa");
+      } else {
+        toast.error(res.message || "Xóa chứng từ Misa thất bại");
+      }
+      queryClient.invalidateQueries({ queryKey: ["transfers"] });
+    },
+    onError: (error: Error) => {
+      toast.error(error?.message || "Xóa chứng từ Misa thất bại");
+    },
+  });
+}
+
 /** Retry các hóa đơn đẩy Misa bị FAILED */
 export function useRetryVouchers() {
   const invalidate = useInvalidateVat();

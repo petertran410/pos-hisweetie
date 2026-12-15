@@ -134,6 +134,14 @@ export const misaApi = {
       force ? { force: true } : undefined
     );
   },
+  /** Xóa đề nghị sinh chứng từ Chuyển kho Misa của phiếu chuyển hàng */
+  deleteTransferVoucher: (
+    transferCode: string
+  ): Promise<{ success: boolean; message: string }> => {
+    return apiClient.post(
+      `/misa/transfer-voucher/delete/${encodeURIComponent(transferCode)}`
+    );
+  },
   /** Retry các hóa đơn đẩy Misa bị FAILED */
   retryVouchers: (): Promise<MisaRetryResult> => {
     return apiClient.post(`/misa/voucher/retry`);
