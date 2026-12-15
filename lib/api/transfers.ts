@@ -44,6 +44,8 @@ export interface Transfer {
   updatedAt: string;
   /** Đẩy MISA (chứng từ Chuyển kho 2030) */
   misaSyncStatus?: "PENDING" | "SYNCED" | "FAILED" | "SKIP";
+  /** Có giá trị = đã gửi đề nghị sinh chứng từ lên Misa (xóa được). */
+  misaOrgRefId?: string | null;
   misaErrorMessage?: string | null;
   misaSyncedAt?: string | null;
   misaConfirmed?: boolean;
