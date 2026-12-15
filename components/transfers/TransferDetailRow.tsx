@@ -2,13 +2,25 @@
 
 import { useState, useRef, useLayoutEffect } from "react";
 import { useTransfer } from "@/lib/hooks/useTransfers";
-import { Copy, Loader2, Pencil, Printer } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Copy,
+  Loader2,
+  MinusCircle,
+  Pencil,
+  Printer,
+  Send,
+  XCircle,
+} from "lucide-react";
+import Swal from "sweetalert2";
 import type { Transfer } from "@/lib/api/transfers";
 import { useCan } from "@/lib/hooks/useCan";
 import { CodeLink } from "../shared/CodeLink";
 import { ConditionSplitBadges } from "@/components/pos/ConditionSplitBadges";
 import { printEntity } from "@/lib/utils/print";
 import { toast } from "sonner";
+import { useCreateTransferVoucher } from "@/lib/hooks/useMisa";
 
 interface TransferDetailRowProps {
   transferId: number;
@@ -31,6 +43,33 @@ const STATUS_TEXT: Record<number, string> = {
   4: "Đã hủy",
 };
 
+// Trạng thái đẩy Misa (chứng từ Chuyển kho 2030) — cùng màu với hóa đơn VAT.
+const MISA_STATUS_META: Record<
+  NonNullable<Transfer["misaSyncStatus"]>,
+  { label: string; className: string; Icon: typeof CheckCircle2 }
+> = {
+  SYNCED: {
+    label: "Misa đã xác nhận",
+    className: "bg-green-100 text-green-700",
+    Icon: CheckCircle2,
+  },
+  PENDING: {
+    label: "Đã gửi, chờ Misa",
+    className: "bg-yellow-100 text-yellow-700",
+    Icon: Clock,
+  },
+  FAILED: {
+    label: "Lỗi",
+    className: "bg-red-100 text-red-700",
+    Icon: XCircle,
+  },
+  SKIP: {
+    label: "Chưa đẩy",
+    className: "bg-gray-100 text-gray-600",
+    Icon: MinusCircle,
+  },
+};
+
 const formatDateTime = (date?: string) =>
   date ? new Date(date).toLocaleString("vi-VN") : "-";
 
@@ -48,6 +87,8 @@ export function TransferDetailRow({
   const canCreate = useCan("transfers", "create");
   const canPrint = useCan("transfers", "print");
   const canViewPrice = useCan("transfers", "view_cost_price");
+  const canPushMisa = useCan("transfers", "push_misa");
+  const createTransferVoucher = useCreateTransferVoucher();
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const handlePrint = async () => {
@@ -56,6 +97,29 @@ export function TransferDetailRow({
       await printEntity("transfer", transfer.id);
     } catch (e: any) {
       toast.error(e?.message || "In thất bại");
+    }
+  };
+
+  const handlePushMisa = async () => {
+    if (!transfer) return;
+    const force =
+      transfer.misaSyncStatus === "PENDING" ||
+      transfer.misaSyncStatus === "SYNCED";
+    const result = await Swal.fire({
+      title: force
+        ? "Đẩy lại phiếu chuyển lên Misa?"
+        : "Đẩy phiếu chuyển lên Misa?",
+      text: force
+        ? `Phiếu ${transfer.code} đã đẩy trước đó. Đẩy lại sẽ ghi đè chứng từ chuyển kho trên Misa với cùng mã chứng từ.`
+        : `Tạo chứng từ Xuất kho kiêm vận chuyển nội bộ trên Misa cho phiếu ${transfer.code}.`,
+      icon: force ? "warning" : "question",
+      showCancelButton: true,
+      confirmButtonText: force ? "Đẩy lại Misa" : "Đẩy Misa",
+      cancelButtonText: "Hủy",
+      confirmButtonColor: "#2563eb",
+    });
+    if (result.isConfirmed) {
+      createTransferVoucher.mutate({ transferCode: transfer.code, force });
     }
   };
 
@@ -108,6 +172,11 @@ export function TransferDetailRow({
   // ─── Logic ───────────────────────────────────────────────────────────────
   // Cho phép chỉnh sửa khi chưa hoàn thành (status 3) và chưa hủy (status 4)
   const canEdit = canUpdate && transfer.status !== 3 && transfer.status !== 4;
+  const misaMeta = MISA_STATUS_META[transfer.misaSyncStatus ?? "SKIP"];
+  const MisaIcon = misaMeta.Icon;
+  const misaPushed =
+    transfer.misaSyncStatus === "PENDING" ||
+    transfer.misaSyncStatus === "SYNCED";
 
   return (
     <tr>
@@ -139,6 +208,20 @@ export function TransferDetailRow({
 
                   {/* Nút chỉnh sửa & sao chép */}
                   <div className="flex items-center gap-2">
+                    {canPushMisa && transfer.status === 3 && (
+                      <button
+                        onClick={handlePushMisa}
+                        disabled={createTransferVoucher.isPending}
+                        title="Đẩy chứng từ chuyển kho lên Misa"
+                        className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5 disabled:opacity-50">
+                        {createTransferVoucher.isPending ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Send className="w-3.5 h-3.5" />
+                        )}
+                        {misaPushed ? "Đẩy lại Misa" : "Đẩy Misa"}
+                      </button>
+                    )}
                     {canPrint && (
                       <button
                         onClick={handlePrint}
@@ -210,6 +293,24 @@ export function TransferDetailRow({
                   </span>
                 </div>
 
+                {transfer.status === 3 && (
+                  <div className="flex flex-col gap-1 mb-3 border-b pb-2">
+                    <label className="text-xs text-gray-500">Misa</label>
+                    <span>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${misaMeta.className}`}>
+                        <MisaIcon className="w-3 h-3" />
+                        {misaMeta.label}
+                      </span>
+                      {transfer.misaSyncedAt && (
+                        <span className="ml-2 text-xs text-gray-500">
+                          {formatDateTime(transfer.misaSyncedAt)}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )}
+
                 {canViewPrice && (
                   <>
                     <div className="flex flex-col gap-1 mb-3 border-b pb-2">
@@ -231,6 +332,16 @@ export function TransferDetailRow({
                     </div>
                   </>
                 )}
+
+                {transfer.misaSyncStatus === "FAILED" &&
+                  transfer.misaErrorMessage && (
+                    <div className="flex flex-col gap-1 mb-3 border-b pb-2 col-span-3">
+                      <label className="text-xs text-gray-500">Lỗi Misa</label>
+                      <span className="text-sm text-red-700">
+                        {transfer.misaErrorMessage}
+                      </span>
+                    </div>
+                  )}
 
                 {transfer.noteBySource && (
                   <div className="flex flex-col gap-1 mb-3 border-b pb-2 col-span-3">

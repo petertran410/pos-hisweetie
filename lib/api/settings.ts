@@ -11,6 +11,8 @@ export interface SystemSettings {
   sepayFilterByAccount: boolean;
   larkProductRetryCronEnabled: boolean;
   misaDictionaryCronEnabled: boolean;
+  /** Phiếu chuyển hàng sang Đã nhận thì tự đẩy lên Misa (/cai-dat/dong-bo). */
+  misaTransferAutoPushEnabled: boolean;
   contractDocumensoSyncCronEnabled: boolean;
   // Thông báo Lark (/cai-dat/thong-bao-lark) — danh sách rỗng = tắt
   larkTaxCodeNotifyUserIds: number[];

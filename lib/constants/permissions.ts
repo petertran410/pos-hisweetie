@@ -227,6 +227,7 @@ export const CATEGORY_ICONS: Record<string, string> = {
 const RESOURCE_ACTION_LABELS: Record<string, string> = {
   "productions:apply_cost": "Áp dụng giá vốn gia công",
   "transfers:view_cost_price": "Xem giá",
+  "transfers:push_misa": "Đẩy Misa",
   "internal-use:view_cost_price": "Xem giá",
   "warehouse_expense:cancel": "Hủy phiếu chi",
   "vpsg_cash:view": "Xem giao dịch tài khoản VPSG",
