@@ -19,8 +19,9 @@ interface InvoiceBuyerTaxInfoProps {
  * Thông tin xuất hóa đơn (controlled component).
  * Gồm: Mã số thuế + nút Tra cứu (VietQR), Tên người mua, Địa chỉ người mua.
  *
- * Lưu ý: chỉ khi CẢ 3 ô đều có dữ liệu thì khi đẩy Misa mới dùng 3 giá trị này
- * thay cho thông tin lấy từ database (xử lý ở backend).
+ * Lưu ý (xử lý ở backend): khách đã khớp danh mục Misa thì luôn dùng thông tin
+ * Misa. Chỉ khi khách CHƯA khớp Misa và CẢ 3 ô đều có dữ liệu thì mới dùng 3 giá
+ * trị này thay cho thông tin khách hàng trên POS.
  */
 export function InvoiceBuyerTaxInfo({
   value,
@@ -68,11 +69,11 @@ export function InvoiceBuyerTaxInfo({
         {filledCount > 0 &&
           (willOverride ? (
             <span className="text-xs font-medium text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-full px-2 py-0.5">
-              Sẽ dùng thông tin này khi đẩy Misa
+              Dùng khi khách chưa có trong danh mục Misa
             </span>
           ) : (
             <span className="text-xs font-medium text-amber-600 bg-amber-50 border border-amber-200 rounded-full px-2 py-0.5">
-              Nhập đủ cả 3 ô để thay thông tin khách hàng
+              Nhập đủ cả 3 ô (chỉ dùng khi khách chưa có trong Misa)
             </span>
           ))}
       </div>
