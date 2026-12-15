@@ -21,6 +21,7 @@ import {
   Laptop,
   Fuel,
   CalendarHeart,
+  Landmark,
 } from "lucide-react";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import "@/app/dashboard.css";
@@ -86,6 +87,12 @@ export default function SettingsLayout({
       label: "TK ngân hàng theo sale",
       icon: CreditCard,
       permission: { resource: "bank_accounts", action: "view" },
+    },
+    {
+      href: "/cai-dat/misa-tai-khoan-ngan-hang",
+      label: "Misa · TK ngân hàng",
+      icon: Landmark,
+      permission: { resource: "misa_settings", action: "edit" },
     },
     {
       href: "/cai-dat/su-kien",
