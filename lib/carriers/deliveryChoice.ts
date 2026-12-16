@@ -9,6 +9,7 @@ export interface CarrierBrief {
   destinationArea: string | null;
   yard: string | null;
   pickupAddress: string | null;
+  phone?: string | null;
   branchId: number;
 }
 

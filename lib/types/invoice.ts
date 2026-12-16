@@ -1,3 +1,4 @@
+import type { CarrierBrief } from "@/lib/carriers/deliveryChoice";
 import type { DebtRuleType } from "@/lib/api/debt-tracking";
 import type { CustomerAddress } from "@/lib/types/customer";
 
@@ -55,6 +56,10 @@ export interface Invoice {
   details?: InvoiceDetail[];
   payments?: any[];
   delivery?: any;
+  /** Giao hàng: direct | carrier (deliveryCarrier); null = chứng từ trước khi có tính năng */
+  deliveryMode?: "direct" | "carrier" | null;
+  deliveryCarrierId?: number | null;
+  deliveryCarrier?: CarrierBrief | null;
   packingHangs?: InvoicePackingCreatorLink[];
   packingLoadings?: InvoicePackingCreatorLink[];
   packingSlips?: InvoicePackingCreatorLink[];

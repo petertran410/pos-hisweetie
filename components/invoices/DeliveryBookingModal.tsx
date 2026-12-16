@@ -53,10 +53,25 @@ interface Receiver {
   phone: string;
   address: string;
   note: string;
+  /** Chứng từ giao qua chành → người nhận là chành xe */
+  viaCarrier: boolean;
 }
 
 const toReceiver = (doc: BookingDoc): Receiver => {
   const d = buildDefaults(doc, null);
+  const carrier = doc.deliveryMode === "carrier" ? doc.deliveryCarrier : null;
+  if (carrier) {
+    return {
+      docId: doc.id,
+      code: doc.code || "",
+      name: carrier.name,
+      phone: cleanPhone(formatPhone(carrier.phone)),
+      address: line(carrier.yard ?? "", carrier.pickupAddress ?? ""),
+      // Ghi chú kèm tên khách cuối để chành biết hàng của ai
+      note: line(doc.code || "", cleanName(d.receiverName)),
+      viaCarrier: true,
+    };
+  }
   return {
     docId: doc.id,
     code: doc.code || "",
@@ -64,6 +79,7 @@ const toReceiver = (doc: BookingDoc): Receiver => {
     phone: cleanPhone(d.receiverPhone),
     address: d.address,
     note: doc.code || "",
+    viaCarrier: false,
   };
 };
 
@@ -271,6 +287,9 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
                 className={`space-y-2 ${receivers.length > 1 ? "rounded-lg border p-3" : ""}`}>
                 <legend className="text-sm font-semibold mb-1 flex items-center gap-1.5 px-1">
                   Người nhận{receiverNo(i)}
+                  {r.viaCarrier && (
+                    <span className="rounded bg-brand/10 px-1.5 py-0.5 text-xs font-medium text-brand">Chành xe</span>
+                  )}
                   {receivers.length > 1 && (
                     <>
                       <span className="font-normal text-gray-500">· {r.code}</span>
@@ -304,7 +323,7 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
                 </legend>
                 <div className="grid grid-cols-2 gap-2">
                   <div>
-                    <label className={label}>Tên khách hàng</label>
+                    <label className={label}>{r.viaCarrier ? "Tên chành xe" : "Tên khách hàng"}</label>
                     <input value={r.name} onChange={(e) => updateReceiver(i, { name: e.target.value })} className={input} />
                   </div>
                   <div>
@@ -313,7 +332,7 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
                   </div>
                 </div>
                 <div>
-                  <label className={label}>Địa chỉ khách hàng</label>
+                  <label className={label}>{r.viaCarrier ? "Địa chỉ chành xe" : "Địa chỉ khách hàng"}</label>
                   <textarea
                     value={r.address}
                     onChange={(e) => updateReceiver(i, { address: e.target.value })}
