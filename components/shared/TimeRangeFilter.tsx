@@ -153,7 +153,7 @@ export const rangeToIso = (r: {
 };
 
 // ─── PresetPanel (portal) ────────────────────────────────────────────────────
-function PresetPanel({
+export function PresetPanel({
   groups,
   selected,
   onSelect,

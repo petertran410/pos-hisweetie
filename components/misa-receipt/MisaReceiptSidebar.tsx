@@ -1,9 +1,32 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Calendar } from "lucide-react";
+import {
+  AlertTriangle,
+  Ban,
+  Calendar,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  Landmark,
+  PenLine,
+  UserX,
+  XCircle,
+  type LucideIcon,
+} from "lucide-react";
 import { MiniCalendar } from "@/components/ui/MiniCalendar";
+import {
+  MultiStatusDropdown,
+  SimpleDropdown,
+  type DropdownOption,
+} from "@/components/invoices/InvoicesSidebar";
+import {
+  PRESET_GROUPS,
+  PresetPanel,
+  getDateRangeFromPreset,
+} from "@/components/shared/TimeRangeFilter";
 import { useBankAccountMaps } from "@/lib/hooks/useMisaReceipt";
+import { BankLogo } from "./BankLogo";
 import type {
   ReceiptIssue,
   ReceiptSourceType,
@@ -14,11 +37,12 @@ import type {
 export const RECEIPT_MILESTONE = "2026-12-13";
 
 export interface ReceiptFilters {
-  datePreset: "milestone" | "today" | "custom";
+  /** "milestone" | "custom" | giá trị preset của TimeRangeFilter (today, this_week…). */
+  datePreset: string;
   from: string;
   to: string;
   source: "" | ReceiptSourceType;
-  accountNumber: string;
+  accountNumbers: string[];
   status: ReceiptSyncStatus[];
   issue: "" | ReceiptIssue;
 }
@@ -28,34 +52,51 @@ export const DEFAULT_RECEIPT_FILTERS: ReceiptFilters = {
   from: RECEIPT_MILESTONE,
   to: "",
   source: "",
-  accountNumber: "",
+  accountNumbers: [],
   status: [],
   issue: "",
 };
 
-const STATUS_OPTIONS: { value: ReceiptSyncStatus; label: string }[] = [
-  { value: "NOT_PUSHED", label: "Chưa đẩy" },
-  { value: "PENDING", label: "Chờ xử lý" },
-  { value: "SYNCED", label: "Đã đồng bộ" },
-  { value: "FAILED", label: "Thất bại" },
-  { value: "SKIP", label: "Đã nhập tay" },
+const STATUS_OPTIONS: DropdownOption[] = [
+  { value: "NOT_PUSHED", label: "Chưa đẩy", color: "bg-gray-100 text-gray-600", dot: "bg-gray-400" },
+  { value: "PENDING", label: "Chờ xử lý", color: "bg-yellow-100 text-yellow-700", dot: "bg-yellow-500" },
+  { value: "SYNCED", label: "Đã đồng bộ", color: "bg-green-100 text-green-700", dot: "bg-green-500" },
+  { value: "FAILED", label: "Thất bại", color: "bg-red-100 text-red-700", dot: "bg-red-500" },
+  { value: "SKIP", label: "Đã nhập tay", color: "bg-gray-100 text-gray-600", dot: "bg-gray-300" },
 ];
 
-const ISSUE_OPTIONS: { value: "" | ReceiptIssue; label: string }[] = [
-  { value: "", label: "Tất cả" },
-  { value: "unmatched", label: "Chưa ghép khách MISA" },
-  { value: "duplicate", label: "Có thể trùng SePay" },
-  { value: "unconfigured", label: "Tài khoản chưa cấu hình" },
-  { value: "changed", label: "Đã thay đổi sau khi đẩy" },
-  { value: "invalid", label: "Không còn hợp lệ, còn trên MISA" },
-  { value: "blocked", label: "Bị chặn" },
+const ISSUE_OPTIONS: {
+  value: ReceiptIssue;
+  label: string;
+  Icon: LucideIcon;
+  iconClass: string;
+}[] = [
+  { value: "unmatched", label: "Chưa ghép khách MISA", Icon: UserX, iconClass: "text-orange-500" },
+  { value: "duplicate", label: "Có thể trùng SePay", Icon: Copy, iconClass: "text-orange-500" },
+  { value: "unconfigured", label: "Tài khoản chưa cấu hình", Icon: Landmark, iconClass: "text-red-500" },
+  { value: "changed", label: "Đã thay đổi sau khi đẩy", Icon: PenLine, iconClass: "text-amber-600" },
+  { value: "invalid", label: "Không còn hợp lệ, còn trên MISA", Icon: XCircle, iconClass: "text-red-500" },
+  { value: "blocked", label: "Bị chặn", Icon: Ban, iconClass: "text-red-500" },
 ];
 
-const SOURCE_OPTIONS: { value: "" | ReceiptSourceType; label: string }[] = [
-  { value: "", label: "Tất cả" },
+const SOURCE_OPTIONS = [
   { value: "SEPAY", label: "Giao dịch SePay (Hoàn thành)" },
   { value: "CASH_FLOW", label: "Phiếu thu chuyển khoản nhập tay" },
 ];
+
+/** Bảng chọn nhanh: thêm nhóm "Mốc đẩy"; bỏ "Toàn thời gian", quý, năm (đều trước mốc). */
+const TIME_GROUPS = [
+  {
+    label: "Mốc đẩy",
+    options: [{ label: "Từ 13/12/2026", value: "milestone" }],
+  },
+  ...PRESET_GROUPS.filter((g) =>
+    ["Theo ngày", "Theo tuần", "Theo tháng"].includes(g.label)
+  ),
+];
+const TIME_LABELS: Record<string, string> = Object.fromEntries(
+  TIME_GROUPS.flatMap((g) => g.options.map((o) => [o.value, o.label]))
+);
 
 const toYmd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
@@ -118,46 +159,40 @@ function DateField({
   );
 }
 
-function Section({
-  title,
+/** Một dòng chọn kiểu radio, giống TimeRangeFilter. */
+function RadioRow({
+  active,
+  onClick,
   children,
+  icon,
 }: {
-  title: string;
+  active: boolean;
+  onClick: () => void;
   children: React.ReactNode;
+  icon: React.ReactNode;
 }) {
   return (
-    <div>
-      <div className="text-sm font-medium text-gray-700 mb-2">{title}</div>
-      <div className="space-y-1.5">{children}</div>
-    </div>
-  );
-}
-
-function Choice({
-  type,
-  name,
-  checked,
-  onChange,
-  children,
-}: {
-  type: "radio" | "checkbox";
-  /** Nhóm radio (để phím mũi tên chạy trong nhóm). */
-  name?: string;
-  checked: boolean;
-  onChange: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className="flex items-start gap-2 text-sm text-gray-700 cursor-pointer">
-      <input
-        type={type}
-        name={name}
-        checked={checked}
-        onChange={onChange}
-        className="mt-0.5 accent-brand cursor-pointer"
-      />
-      <span className="min-w-0 break-words">{children}</span>
-    </label>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`w-full flex items-center gap-2.5 px-2 py-1 rounded-lg border text-left transition-all ${
+        active
+          ? "border-brand bg-brand-soft"
+          : "border-gray-200 hover:border-gray-300"
+      }`}>
+      <span
+        className={`w-3 h-3 rounded-full border-2 flex items-center justify-center flex-shrink-0 ${
+          active ? "border-brand" : "border-gray-300"
+        }`}>
+        {active && <span className="w-1 h-1 rounded-full bg-brand" />}
+      </span>
+      <span
+        className={`text-sm text-gray-700 flex-1 ${active ? "font-medium" : ""}`}>
+        {children}
+      </span>
+      {icon}
+    </button>
   );
 }
 
@@ -171,32 +206,41 @@ export function MisaReceiptSidebar({
   className?: string;
 }) {
   const { data: bankMaps } = useBankAccountMaps();
-  const accounts = (bankMaps?.maps ?? []).filter((m) => !m.isVpsg);
+  const accountOptions: DropdownOption[] = (bankMaps?.maps ?? [])
+    .filter((m) => !m.isVpsg)
+    .map((m) => ({
+      value: m.accountNumber,
+      label: m.accountNumber,
+      title: m.bankName ?? undefined,
+      icon: <BankLogo bankName={m.bankName} />,
+      color: "bg-gray-100 text-gray-800 tabular-nums",
+      dot: "",
+    }));
+
+  const [showIssues, setShowIssues] = useState(true);
+  const [showPresets, setShowPresets] = useState(false);
+  const [presetRect, setPresetRect] = useState<DOMRect | null>(null);
+  const presetRowRef = useRef<HTMLDivElement>(null);
 
   const set = (patch: Partial<ReceiptFilters>) =>
     onChange({ ...filters, ...patch });
 
-  const setPreset = (preset: ReceiptFilters["datePreset"]) => {
-    if (preset === "milestone") set({ datePreset: preset, from: RECEIPT_MILESTONE, to: "" });
-    else if (preset === "today") {
-      const today = toYmd(new Date());
-      set({ datePreset: preset, from: today, to: today });
-    } else set({ datePreset: preset });
+  const pickPreset = (preset: string) => {
+    if (preset === "milestone") {
+      set({ datePreset: preset, from: RECEIPT_MILESTONE, to: "" });
+      return;
+    }
+    const range = getDateRangeFromPreset(preset);
+    set({ datePreset: preset, from: toYmd(range.from), to: toYmd(range.to) });
   };
 
-  const toggleStatus = (value: ReceiptSyncStatus) =>
-    set({
-      status: filters.status.includes(value)
-        ? filters.status.filter((s) => s !== value)
-        : [...filters.status, value],
-    });
-
+  const isCustom = filters.datePreset === "custom";
   const isDefault =
     JSON.stringify(filters) === JSON.stringify(DEFAULT_RECEIPT_FILTERS);
 
   return (
     <aside
-      className={`md:w-64 shrink-0 border m-4 md:mr-0 rounded-xl custom-sidebar-scroll bg-white shadow-xl flex-col ${className}`}>
+      className={`md:w-64 shrink-0 border m-4 rounded-xl custom-sidebar-scroll bg-white shadow-xl flex-col ${className}`}>
       <div className="flex items-center justify-between px-4 py-2 border-b sticky top-0 bg-white z-10 rounded-t-xl">
         <h2 className="text-base font-semibold text-gray-800">Bộ lọc</h2>
         {!isDefault && (
@@ -208,112 +252,175 @@ export function MisaReceiptSidebar({
         )}
       </div>
 
-      <div className="p-4 space-y-4">
-        <Section title="Thời gian">
-          <Choice
-            type="radio"
-            name="misa-receipt-time"
-            checked={filters.datePreset === "milestone"}
-            onChange={() => setPreset("milestone")}>
-            Từ {formatYmd(RECEIPT_MILESTONE)} (mốc đẩy)
-          </Choice>
-          <Choice
-            type="radio"
-            name="misa-receipt-time"
-            checked={filters.datePreset === "today"}
-            onChange={() => setPreset("today")}>
-            Hôm nay
-          </Choice>
-          <Choice
-            type="radio"
-            name="misa-receipt-time"
-            checked={filters.datePreset === "custom"}
-            onChange={() => setPreset("custom")}>
-            Tuỳ chọn…
-          </Choice>
-          {filters.datePreset === "custom" && (
-            <div className="grid grid-cols-1 gap-2 pt-1">
-              <DateField
-                label="Từ ngày"
-                value={filters.from}
-                onChange={(from) => set({ from })}
+      <div className="p-4 space-y-3">
+        {/* ── Cần xử lý (giống "Cảnh báo hóa đơn") ── */}
+        <div className="rounded-lg border border-gray-200 overflow-hidden">
+          <button
+            type="button"
+            aria-expanded={showIssues}
+            onClick={() => setShowIssues((v) => !v)}
+            className={`w-full flex items-center justify-between gap-1.5 px-2.5 py-2.5 text-sm transition-colors ${
+              showIssues || filters.issue
+                ? "bg-red-50/60"
+                : "bg-white hover:bg-gray-50"
+            }`}>
+            <span className="flex items-center gap-1.5 min-w-0">
+              <AlertTriangle
+                className={`w-4 h-4 flex-shrink-0 ${
+                  filters.issue ? "text-red-500" : "text-gray-400"
+                }`}
               />
-              <DateField
-                label="Đến ngày"
-                value={filters.to}
-                onChange={(to) => set({ to })}
-                minDate={filters.from || undefined}
-              />
+              <span className="font-medium text-gray-700 whitespace-nowrap">
+                Cần xử lý
+              </span>
+              {filters.issue && (
+                <span className="shrink-0 rounded-full bg-red-100 px-1.5 py-0.5 text-[11px] font-semibold text-red-700">
+                  1
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 shrink-0 text-gray-400 transition-transform ${
+                showIssues ? "rotate-180" : ""
+              }`}
+            />
+          </button>
+          {showIssues && (
+            <div className="border-t border-gray-100 bg-white p-2">
+              {ISSUE_OPTIONS.map(({ value, label, Icon, iconClass }) => (
+                <label
+                  key={value}
+                  className={`flex items-center gap-2 rounded-md px-2 py-2 cursor-pointer ${
+                    filters.issue === value ? "bg-brand-soft" : "hover:bg-gray-50"
+                  }`}>
+                  <input
+                    type="radio"
+                    name="misa-receipt-issue"
+                    checked={filters.issue === value}
+                    onChange={() => set({ issue: value })}
+                    onClick={() =>
+                      filters.issue === value && set({ issue: "" })
+                    }
+                    className="h-4 w-4 accent-brand"
+                  />
+                  <Icon className={`h-4 w-4 shrink-0 ${iconClass}`} />
+                  <span className="text-xs font-medium text-gray-700">
+                    {label}
+                  </span>
+                </label>
+              ))}
             </div>
           )}
-        </Section>
+        </div>
 
         <div className="border-t border-gray-100" />
 
-        <Section title="Nguồn">
-          {SOURCE_OPTIONS.map((opt) => (
-            <Choice
-              key={opt.value || "all"}
-              type="radio"
-              name="misa-receipt-source"
-              checked={filters.source === opt.value}
-              onChange={() => set({ source: opt.value })}>
-              {opt.label}
-            </Choice>
-          ))}
-        </Section>
+        {/* ── Thời gian (giống TimeRangeFilter) ── */}
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Thời gian
+          </label>
+          <div className="space-y-1.5">
+            <div ref={presetRowRef}>
+              <RadioRow
+                active={!isCustom}
+                onClick={() => {
+                  setPresetRect(
+                    presetRowRef.current?.getBoundingClientRect() ?? null
+                  );
+                  setShowPresets((v) => !v);
+                }}
+                icon={
+                  <ChevronRight
+                    className={`w-4 h-4 flex-shrink-0 ${
+                      showPresets ? "text-brand" : "text-gray-400"
+                    }`}
+                  />
+                }>
+                {isCustom
+                  ? "Chọn thời gian"
+                  : (TIME_LABELS[filters.datePreset] ?? "Chọn thời gian")}
+              </RadioRow>
+            </div>
+            <RadioRow
+              active={isCustom}
+              onClick={() => {
+                setShowPresets(false);
+                set({ datePreset: "custom" });
+              }}
+              icon={<Calendar className="w-4 h-4 text-gray-400 flex-shrink-0" />}>
+              Tùy chỉnh
+            </RadioRow>
+            {isCustom && (
+              <div className="space-y-2 pt-1">
+                <DateField
+                  label="Từ ngày"
+                  value={filters.from}
+                  onChange={(from) => set({ from })}
+                  minDate={RECEIPT_MILESTONE}
+                />
+                <DateField
+                  label="Đến ngày"
+                  value={filters.to}
+                  onChange={(to) => set({ to })}
+                  minDate={filters.from || RECEIPT_MILESTONE}
+                />
+              </div>
+            )}
+          </div>
+          {showPresets && (
+            <PresetPanel
+              groups={TIME_GROUPS}
+              selected={isCustom ? "" : filters.datePreset}
+              onSelect={pickPreset}
+              onClose={() => setShowPresets(false)}
+              anchorRect={presetRect}
+              triggerRef={presetRowRef}
+            />
+          )}
+        </div>
 
         <div className="border-t border-gray-100" />
 
-        <Section title="Tài khoản">
-          <Choice
-            type="radio"
-            name="misa-receipt-account"
-            checked={filters.accountNumber === ""}
-            onChange={() => set({ accountNumber: "" })}>
-            Tất cả
-          </Choice>
-          {accounts.map((m) => (
-            <Choice
-              key={m.id}
-              type="radio"
-              name="misa-receipt-account"
-              checked={filters.accountNumber === m.accountNumber}
-              onChange={() => set({ accountNumber: m.accountNumber })}>
-              {m.bankName ? `${m.bankName} · ` : ""}
-              {m.accountNumber}
-            </Choice>
-          ))}
-        </Section>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Trạng thái Misa
+          </label>
+          <MultiStatusDropdown
+            options={STATUS_OPTIONS}
+            values={filters.status}
+            placeholder="Tất cả"
+            onChange={(v) => set({ status: v as ReceiptSyncStatus[] })}
+          />
+        </div>
 
         <div className="border-t border-gray-100" />
 
-        <Section title="Trạng thái Misa">
-          {STATUS_OPTIONS.map((opt) => (
-            <Choice
-              key={opt.value}
-              type="checkbox"
-              checked={filters.status.includes(opt.value)}
-              onChange={() => toggleStatus(opt.value)}>
-              {opt.label}
-            </Choice>
-          ))}
-        </Section>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Nguồn
+          </label>
+          <SimpleDropdown
+            options={SOURCE_OPTIONS}
+            value={filters.source}
+            placeholder="Tất cả"
+            onChange={(v) => set({ source: v as "" | ReceiptSourceType })}
+          />
+        </div>
 
         <div className="border-t border-gray-100" />
 
-        <Section title="Cần xử lý">
-          {ISSUE_OPTIONS.map((opt) => (
-            <Choice
-              key={opt.value || "all"}
-              type="radio"
-              name="misa-receipt-issue"
-              checked={filters.issue === opt.value}
-              onChange={() => set({ issue: opt.value })}>
-              {opt.label}
-            </Choice>
-          ))}
-        </Section>
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-2">
+            Tài khoản ngân hàng
+          </label>
+          <MultiStatusDropdown
+            options={accountOptions}
+            values={filters.accountNumbers}
+            placeholder="Tất cả tài khoản"
+            onChange={(v) => set({ accountNumbers: v })}
+          />
+        </div>
       </div>
     </aside>
   );
