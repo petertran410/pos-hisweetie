@@ -3,18 +3,28 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Camera, Loader2, Settings, X } from "lucide-react";
 import { BrowserQRCodeReader } from "@zxing/browser";
-import { documentsApi, type ScannedDocument } from "@/lib/api/documents";
+import {
+  documentsApi,
+  type ScanPurpose,
+  type ScannedDocument,
+} from "@/lib/api/documents";
 import { toast } from "sonner";
 
 interface DocumentScannerProps {
   branchId: number;
   /** "any": nhận cả hóa đơn lẫn phiếu ký gửi (phiếu loading) */
   documentType: "invoice" | "consignment" | "any";
-  packingType: "packing-slip" | "packing-hang" | "packing-loading";
+  packingType: ScanPurpose;
   /** Chứng từ đã chọn; documentType "any" → khoá dạng `${kind}:${id}` */
   selectedIds: (number | string)[];
   onDocument: (document: ScannedDocument) => void;
   onClose: () => void;
+  /** Tiêu đề thay cho "Quét QR hóa đơn…" */
+  title?: string;
+  /** Nội dung thêm dưới khung camera (vd. danh sách đã quét) */
+  footer?: React.ReactNode;
+  /** Nhãn nút đóng (mặc định "Đóng") */
+  closeLabel?: string;
 }
 
 type CameraIssueKind =
@@ -119,6 +129,9 @@ export function DocumentScanner({
   selectedIds,
   onDocument,
   onClose,
+  title,
+  footer,
+  closeLabel = "Đóng",
 }: DocumentScannerProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastPayloadRef = useRef("");
@@ -249,12 +262,14 @@ export function DocumentScanner({
         <div className="flex items-center justify-between px-4 py-3 border-b">
           <div>
             <h3 className="font-semibold">
-              Quét QR{" "}
-              {documentType === "invoice"
-                ? "hóa đơn"
-                : documentType === "any"
-                  ? "hóa đơn / phiếu ký gửi"
-                  : "phiếu ký gửi"}
+              {title ??
+                `Quét QR ${
+                  documentType === "invoice"
+                    ? "hóa đơn"
+                    : documentType === "any"
+                      ? "hóa đơn / phiếu ký gửi"
+                      : "phiếu ký gửi"
+                }`}
             </h3>
             <p className="text-xs text-gray-500">Có thể quét liên tục nhiều mã</p>
           </div>
@@ -289,6 +304,7 @@ export function DocumentScanner({
               <Camera className="w-4 h-4" /> Đưa mã QR vào khung để quét
             </p>
           )}
+          {footer}
           <div className="mt-4 space-y-2">
             {cameraIssue?.kind === "insecure" && httpsUrl && (
               <a
@@ -320,7 +336,7 @@ export function DocumentScanner({
               type="button"
               onClick={onClose}
               className="w-full border rounded-lg py-3">
-              Đóng
+              {closeLabel}
             </button>
           </div>
         </div>

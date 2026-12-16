@@ -181,7 +181,13 @@ export const smaxChatApi = {
   }> => apiClient.get("/smax/chat/delivery-booking"),
 
   // Nhân viên được chọn làm người gửi theo chi nhánh (null = mọi nhân sự)
-  deliveryBookingSenders: (branchId: number): Promise<{ userIds: number[] | null }> =>
+  /** Người gửi chọn được (đã lọc theo chi nhánh, luôn có người đang thao tác), kèm tên + SĐT. */
+  deliveryBookingSenders: (
+    branchId: number
+  ): Promise<{
+    userIds: number[] | null;
+    users: { id: number; name: string; phone: string | null }[];
+  }> =>
     apiClient.get("/smax/chat/delivery-booking/senders", { branchId }),
 
   // invoiceIds / orderIds: nhiều chứng từ gộp 1 tin đặt xe (người nhận 1, 2… theo thứ tự);

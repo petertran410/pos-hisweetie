@@ -16,10 +16,16 @@ export interface ScannedDocument {
   paymentNote?: InvoicePaymentNote | null;
 }
 
+/** Quét QR để báo đơn (3 loại phiếu) hoặc để chọn hóa đơn đặt xe giao hàng. */
+export type ScanPurpose =
+  | "packing-slip"
+  | "packing-hang"
+  | "packing-loading"
+  | "delivery-booking";
+
 export const documentsApi = {
-  resolveScan: (
-    payload: string,
-    packingType: "packing-slip" | "packing-hang" | "packing-loading"
-  ): Promise<ScannedDocument> =>
-    apiClient.post("/invoices/scan-resolve", { payload, packingType }),
+  resolveScan: (payload: string, packingType: ScanPurpose): Promise<ScannedDocument> =>
+    packingType === "delivery-booking"
+      ? apiClient.post("/invoices/delivery-booking/scan-resolve", { payload })
+      : apiClient.post("/invoices/scan-resolve", { payload, packingType }),
 };

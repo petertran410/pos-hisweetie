@@ -164,10 +164,31 @@ export interface CreateInvoiceFromOrderRequest {
   deliveryCarrierId?: number | null;
 }
 
+/** Hóa đơn còn cần giao, để chọn đặt xe (mọi người dùng, theo chi nhánh được phép). */
+export interface DeliveryBookingCandidate {
+  id: number;
+  code: string;
+  status: number;
+  customer: { name: string } | null;
+  deliveryMode: "direct" | "carrier" | null;
+  deliveryCarrier: { id: number; name: string } | null;
+  delivery: { address: string | null; weight: number | null } | null;
+}
+
 export const invoicesApi = {
   getInvoices: (params?: any): Promise<InvoicesResponse> => {
     return apiClient.get("/invoices", params);
   },
+  getDeliveryBookingCandidates: (params: {
+    branchId: number;
+    search?: string;
+    from?: string;
+    to?: string;
+  }): Promise<DeliveryBookingCandidate[]> =>
+    apiClient.get("/invoices/delivery-booking/candidates", params),
+  /** Dữ liệu soạn tin đặt xe (người nhận, chành, khối lượng), đúng thứ tự ids. */
+  getDeliveryBookingDocs: (ids: number[]): Promise<Invoice[]> =>
+    apiClient.get("/invoices/delivery-booking/docs", { ids: ids.join(",") }),
   /**
    * Tổng các cột tiền của TOÀN BỘ hóa đơn match filter (không phân trang).
    * Dùng cho hàng "tổng" hiển thị ngay dưới header bảng hóa đơn.
