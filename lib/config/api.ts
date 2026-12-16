@@ -113,6 +113,18 @@ const handleApiError = async (res: Response) => {
 };
 
 /**
+ * Đọc thân JSON của response thành công. Thân rỗng (204, hoặc handler NestJS
+ * trả null/undefined → 200 không body) → null, thay vì `res.json()` nổ
+ * "Unexpected end of JSON input". Thân có nội dung mà không phải JSON vẫn ném
+ * SyntaxError như `res.json()`.
+ */
+const readJson = async <T>(res: Response): Promise<T> => {
+  const text = await res.text();
+  if (!text.trim()) return null as T;
+  return JSON.parse(text) as T;
+};
+
+/**
  * Gọi API kèm access token (bộ nhớ). Gặp 401 → làm mới token bằng refresh
  * cookie 1 lần rồi gọi lại (token có thể vừa hết hạn 15 phút).
  * Chưa làm mới được vì 429/5xx/lỗi mạng → báo lỗi tạm thời, KHÔNG để 401 rơi
@@ -172,7 +184,7 @@ export const apiClient = {
       await handleApiError(res);
     }
 
-    return res.json();
+    return readJson<T>(res);
   },
 
   /** `timeoutMs`: file lớn (vd. app Salo ~50 MB) cần lâu hơn 30 s mặc định. */
@@ -192,7 +204,7 @@ export const apiClient = {
       await handleApiError(res);
     }
 
-    return res.json();
+    return readJson<T>(res);
   },
 
   /** Tải file cần đăng nhập (kèm token, tự làm mới khi hết hạn như các lời gọi khác). */
@@ -292,6 +304,6 @@ export const apiClient = {
       await handleApiError(res);
     }
 
-    return res.json();
+    return readJson<T>(res);
   },
 };

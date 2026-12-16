@@ -15,6 +15,7 @@ import {
   ChevronDown,
   XIcon,
   Search,
+  Package,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MultiPaymentModal } from "./MultiPaymentModal";
@@ -24,7 +25,12 @@ import { deliveryAreaOf } from "@/lib/carriers/deliveryArea";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { UnitPicker } from "./UnitPicker";
 import { LoadingButton } from "@/components/ui/LoadingButton";
-import { formatNumberInput, parseNumberInput } from "@/lib/utils";
+import { NumericInput } from "@/components/ui/NumericInput";
+import {
+  formatNumber as formatDisplayNumber,
+  formatNumberInput,
+  parseNumberInput,
+} from "@/lib/utils";
 import { ShippingFeeHistoryTooltip } from "./ShippingFeeHistoryTooltip";
 import { roundMoney, sumLineTotals } from "@/lib/utils/line-vat";
 
@@ -441,6 +447,12 @@ export function InvoiceCart({
     return sumLineTotals(cartItems);
   }, [cartItems]);
 
+  // Tổng SL (đơn vị gốc, gồm cả quà KM) — quantity luôn lưu đơn vị gốc, "Thùng" chỉ là hiển thị.
+  const totalQuantity = useMemo(
+    () => cartItems.reduce((sum, it) => sum + (Number(it.quantity) || 0), 0),
+    [cartItems],
+  );
+
   // Mode %: giữ nguyên %, tính lại số tiền khi tổng tiền hàng đổi (thêm/bớt SP).
   // Mode tiền: không đụng gì — số tiền user nhập giữ nguyên.
   useEffect(() => {
@@ -640,14 +652,15 @@ export function InvoiceCart({
             <div className="border rounded-xl shadow-sm p-2 lg:p-3">
               <div className="flex items-center gap-1.5 flex-wrap py-1 lg:py-2">
                 <span className="text-base flex-shrink-0">📦</span>
-                <input
-                  type="number"
-                  value={deliveryInfo.weight || ""}
-                  onChange={(e) =>
-                    handleDeliveryChange("weight", Number(e.target.value))
-                  }
+                {/* Ô số dạng text (NumericInput → formatNumber/formatNumberInput/parseNumberInput
+                    của lib/utils): hiện "332,376", vẫn lưu number. Trọng lượng tự tính / kg có thể lẻ → 2 số lẻ. */}
+                <NumericInput
+                  value={deliveryInfo.weight || NaN}
+                  onValueChange={(n) => handleDeliveryChange("weight", n)}
+                  onClear={() => handleDeliveryChange("weight", 0)}
+                  maxFractionDigits={2}
                   placeholder="500"
-                  className="w-16 text-sm lg:text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
+                  className="w-24 text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
                 />
                 <UnitPicker
                   value={deliveryInfo.weightUnit || "g"}
@@ -657,34 +670,28 @@ export function InvoiceCart({
                   ]}
                   onChange={(v) => handleDeliveryChange("weightUnit", v)}
                 />
-                <input
-                  type="number"
+                <NumericInput
                   value={deliveryInfo.length || 10}
-                  onChange={(e) =>
-                    handleDeliveryChange("length", Number(e.target.value))
-                  }
+                  onValueChange={(n) => handleDeliveryChange("length", n)}
+                  maxFractionDigits={2}
                   placeholder="10"
-                  className="w-12 text-sm lg:text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
+                  className="w-12 text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
                 />
                 <span className="text-gray-400 text-xs">×</span>
-                <input
-                  type="number"
+                <NumericInput
                   value={deliveryInfo.width || 10}
-                  onChange={(e) =>
-                    handleDeliveryChange("width", Number(e.target.value))
-                  }
+                  onValueChange={(n) => handleDeliveryChange("width", n)}
+                  maxFractionDigits={2}
                   placeholder="10"
-                  className="w-12 text-sm lg:text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
+                  className="w-12 text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
                 />
                 <span className="text-gray-400 text-xs">×</span>
-                <input
-                  type="number"
+                <NumericInput
                   value={deliveryInfo.height || 10}
-                  onChange={(e) =>
-                    handleDeliveryChange("height", Number(e.target.value))
-                  }
+                  onValueChange={(n) => handleDeliveryChange("height", n)}
+                  maxFractionDigits={2}
                   placeholder="10"
-                  className="w-12 text-sm lg:text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
+                  className="w-12 text-sm text-center bg-transparent border-b border-gray-200 py-0.5 outline-none"
                 />
                 <select className="text-sm hidden lg:block lg:text-sm bg-transparent outline-none">
                   <option>cm</option>
@@ -717,7 +724,16 @@ export function InvoiceCart({
       <div className="p-2.5 lg:p-3 space-y-2 lg:space-y-2.5 flex-shrink-0 border mr-2 lg:mr-3 ml-2 lg:ml-3 mb-2 lg:mb-3 rounded-xl shadow-sm">
         {/* Summary section */}
         <div className="flex items-center justify-between text-sm lg:text-md">
-          <span className="text-gray-600">Tổng tiền hàng</span>
+          <span className="text-gray-600 flex items-center gap-2">
+            Tổng tiền hàng
+            {/* Tổng SL (đơn vị gốc, gồm quà KM) — chip cùng dòng */}
+            <span
+              title="Tổng số lượng"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-brand-border bg-brand-soft text-brand-dark text-sm font-semibold">
+              <Package className="w-4 h-4" />
+              SL {formatDisplayNumber(totalQuantity)}
+            </span>
+          </span>
           <span className="font-semibold">
             {subtotal.toLocaleString("en-US")}
           </span>

@@ -3753,80 +3753,49 @@ export default function BanHangPage() {
     if (newType === "order" && !canCreateOrder) return;
     if (newType === "invoice" && !canCreateInvoice) return;
 
-    const tabsOfNewType = tabs.filter((t) => t.type === newType);
-    const newTabNumber = tabsOfNewType.length + 1;
+    const typeName = newType === "order" ? "đơn hàng" : "hóa đơn";
+    const newTabNumber = tabs.filter((t) => t.type === newType).length + 1;
+    const newLabel =
+      newType === "order"
+        ? `Đơn hàng ${newTabNumber}`
+        : `Hóa đơn ${newTabNumber}`;
 
-    // Tab Copy: giữ nguyên data + fromPage, đổi type và label thành "Đơn hàng N" / "Hóa đơn N"
-    if (activeTab.fromPage) {
-      updateActiveTab({
-        type: newType,
-        label:
-          newType === "order"
-            ? `Đơn hàng ${newTabNumber}`
-            : `Hóa đơn ${newTabNumber}`,
-      });
-      toast.success(
-        `Đã chuyển sang ${newType === "order" ? "đơn hàng" : "hóa đơn"}`
-      );
-      return;
-    }
-
-    const hasData =
-      activeTab.cartItems.length > 0 || activeTab.selectedCustomer;
-
-    if (hasData) {
+    // Tab gắn với chứng từ đã lưu (Sửa ĐH/HĐ, HĐ tạo từ đơn): lưu sẽ cập nhật/đóng chính
+    // chứng từ đó nên không đổi loại tại chỗ được → mở tab trống loại kia, giữ tab cũ.
+    const linkedToDocument =
+      !!activeTab.isEditMode ||
+      !!activeTab.documentId ||
+      !!activeTab.sourceOrderId;
+    if (linkedToDocument) {
       const newTab: Tab = {
         ...getDefaultTab(newType),
         id: `tab-${Date.now()}`,
-        label:
-          newType === "order"
-            ? `Đơn hàng ${newTabNumber}`
-            : `Hóa đơn ${newTabNumber}`,
+        label: newLabel,
       };
-
       setTabs([...tabs, newTab]);
       setActiveTabId(newTab.id);
-
-      toast.success(
-        `Đã tạo tab ${
-          newType === "order" ? "đơn hàng" : "hóa đơn"
-        } mới. Tab cũ được giữ lại.`
-      );
-    } else {
-      updateActiveTab({
-        type: newType,
-        label:
-          newType === "order"
-            ? `Đơn hàng ${newTabNumber}`
-            : `Hóa đơn ${newTabNumber}`,
-        cartItems: [],
-        selectedCustomer: null,
-        orderNote: "",
-        discount: 0,
-        discountRatio: 0,
-        useCOD: false,
-        paymentAmount: 0,
-        deliveryInfo: {
-          receiver: "",
-          contactNumber: "",
-          detailAddress: "",
-          locationName: "",
-          wardName: "",
-          weight: 0,
-          weightUnit: "g",
-          length: 10,
-          width: 10,
-          height: 10,
-          noteForDriver: "",
-        },
-        documentId: undefined,
-        selectedAddressId: null,
-      });
-
-      toast.success(
-        `Đã chuyển sang tab ${newType === "order" ? "đơn hàng" : "hóa đơn"}`
-      );
+      toast.success(`Đã tạo tab ${typeName} mới. Tab cũ được giữ lại.`);
+      return;
     }
+
+    // Tab nháp (tạo mới, Copy, AI soạn): đổi loại tại chỗ, giữ nguyên hàng, khách, giao hàng,
+    // thanh toán, ghi chú, KM. Tab Copy giữ cả fromPage (tạo xong vẫn về trang danh sách gốc).
+    // Giỏ đơn hàng chỉ có đơn vị gram → trọng lượng kg của hóa đơn quy ra g.
+    const delivery = activeTab.deliveryInfo;
+    updateActiveTab({
+      type: newType,
+      label: newLabel,
+      ...(newType === "order" && delivery?.weightUnit === "kg"
+        ? {
+            deliveryInfo: {
+              ...delivery,
+              weight: (Number(delivery.weight) || 0) * 1000,
+              weightUnit: "g",
+            },
+          }
+        : {}),
+    });
+    toast.success(`Đã chuyển sang ${typeName}, giữ nguyên thông tin đã nhập`);
   };
 
   useEffect(() => {
