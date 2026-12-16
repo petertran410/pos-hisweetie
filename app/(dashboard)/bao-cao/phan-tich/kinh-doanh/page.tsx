@@ -34,6 +34,7 @@ const FILTERS: KdFilterKey[] = [
   "months",
   "metric",
   "productTypes",
+  "origins",
   "categories",
   "brands",
   "products",
