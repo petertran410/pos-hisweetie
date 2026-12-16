@@ -502,8 +502,10 @@ export function InvoiceItemsList({
   }
 
   // Các dòng copy liền nhau của cùng sản phẩm dùng một viền liền.
+  // productLineGroupStarts[i] = vị trí (0-based) dòng đầu của khung i trong giỏ → STT dòng.
   const productLineGroups: CartItem[][] = [];
-  for (const item of cartItems) {
+  const productLineGroupStarts: number[] = [];
+  cartItems.forEach((item, index) => {
     const currentGroup = productLineGroups[productLineGroups.length - 1];
     if (
       currentGroup &&
@@ -512,15 +514,16 @@ export function InvoiceItemsList({
       currentGroup.push(item);
     } else {
       productLineGroups.push([item]);
+      productLineGroupStarts.push(index);
     }
-  }
+  });
 
   return (
     <div className={className ?? "w-[60%] bg-white flex flex-col"}>
       <div className="flex-1 p-3 overflow-y-auto">
         <ColdCargoSummary items={cartItems} className="mb-3" />
         <div className="space-y-2">
-          {productLineGroups.map((group) => {
+          {productLineGroups.map((group, groupIndex) => {
             const hasStockWarning = group.some((line) => getStockWarning(line));
             return (
               <div
@@ -536,11 +539,18 @@ export function InvoiceItemsList({
             return (
               <div
                 key={`${item.rowId}_${lineIndex}`}
-                className={`p-2 lg:p-3 ${
+                className={`relative py-2 pr-2 pl-10 lg:py-3 lg:pr-3 lg:pl-[52px] ${
                   lineIndex === 0 ? "rounded-t-lg" : "border-t border-dashed border-gray-300"
                 } ${
                   lineIndex === group.length - 1 ? "rounded-b-lg" : ""
                 } ${getStockWarning(item) ? "bg-red-50/30" : ""}`}>
+                {/* STT dòng: cột số bên trái (kiểu số dòng Excel), cao bằng cả dòng */}
+                <div
+                  className={`absolute inset-y-0 left-0 w-8 lg:w-10 flex items-center justify-center border-r border-gray-200 bg-gray-50 text-sm lg:text-base font-semibold text-gray-700 select-none ${
+                    lineIndex === 0 ? "rounded-tl-lg" : ""
+                  } ${lineIndex === group.length - 1 ? "rounded-bl-lg" : ""}`}>
+                  {productLineGroupStarts[groupIndex] + lineIndex + 1}
+                </div>
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex-1 min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap mb-0.5 lg:mb-1">
