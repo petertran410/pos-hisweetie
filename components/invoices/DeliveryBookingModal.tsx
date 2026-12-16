@@ -46,6 +46,33 @@ const MAX_TEXT = 2000;
 // Chứng từ đặt xe: hóa đơn hoặc đơn đặt hàng (không gộp 2 loại trong 1 tin)
 type BookingDoc = Invoice | Order;
 
+// Tổng khối lượng chứng từ (kg): lấy khối lượng đã lưu trên chứng từ (cùng số in phiếu giao hàng);
+// chưa có thì tính như màn Bán hàng: khối lượng vận chuyển của sản phẩm, thiếu thì lấy khối lượng tịnh
+const totalWeightKg = (doc: BookingDoc): number => {
+  const saved = Number((doc as any).delivery?.weight) || 0;
+  if (saved > 0) {
+    const unit = String((doc as any).delivery?.weightUnit || "g").toLowerCase();
+    return unit === "kg" ? saved : saved / 1000;
+  }
+  const lines: any[] = (doc as any).details ?? (doc as any).items ?? [];
+  let grams = 0;
+  for (const l of lines) {
+    const p = l.product;
+    if (!p) continue;
+    const ship = p.shippingWeight != null && Number(p.shippingWeight) > 0;
+    const w = Number(ship ? p.shippingWeight : p.weight) || 0;
+    const unit = String((ship ? p.shippingWeightUnit : p.weightUnit) || "g").toLowerCase();
+    grams += (unit === "kg" ? w * 1000 : w) * (Number(l.quantity) || 0);
+  }
+  return grams / 1000;
+};
+
+// Làm tròn 1 chữ số thập phân, dấu phẩy, bỏ ",0" (26.84 → "26,8"; 27.0 → "27"); 0 → ""
+const formatKg = (kg: number) => {
+  const r = Math.round(kg * 10) / 10;
+  return r > 0 ? String(r).replace(".", ",") : "";
+};
+
 interface Receiver {
   docId: number;
   code: string;
@@ -53,6 +80,8 @@ interface Receiver {
   phone: string;
   address: string;
   note: string;
+  /** Tổng khối lượng (kg, dạng "26,8") — sửa được */
+  weight: string;
   /** Chứng từ giao qua chành → người nhận là chành xe */
   viaCarrier: boolean;
 }
@@ -69,6 +98,7 @@ const toReceiver = (doc: BookingDoc): Receiver => {
       address: line(carrier.yard ?? "", carrier.pickupAddress ?? ""),
       // Ghi chú kèm tên khách cuối để chành biết hàng của ai
       note: line(doc.code || "", cleanName(d.receiverName)),
+      weight: formatKg(totalWeightKg(doc)),
       viaCarrier: true,
     };
   }
@@ -79,6 +109,7 @@ const toReceiver = (doc: BookingDoc): Receiver => {
     phone: cleanPhone(d.receiverPhone),
     address: d.address,
     note: doc.code || "",
+    weight: formatKg(totalWeightKg(doc)),
     viaCarrier: false,
   };
 };
@@ -154,7 +185,12 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
     block("THÔNG TIN NGƯỜI GỬI:", line(senderName, senderPhone), branchAddress),
     ...receivers.flatMap((r, i) => [
       `* THÔNG TIN NGƯỜI NHẬN${receivers.length > 1 ? ` ${i + 1}` : ""}:`,
-      block(line(r.name, r.phone), r.address, `Ghi chú: ${r.note.trim()}`),
+      block(
+        line(r.name, r.phone),
+        r.address,
+        r.weight.trim() ? `Khối lượng: ${r.weight.trim()} kg` : "",
+        `Ghi chú: ${r.note.trim()}`,
+      ),
     ]),
     payer ? PAYER_LABEL[payer] : "",
   ]
@@ -340,9 +376,20 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
                     className={input}
                   />
                 </div>
-                <div>
-                  <label className={label}>Ghi chú</label>
-                  <input value={r.note} onChange={(e) => updateReceiver(i, { note: e.target.value })} className={input} />
+                <div className="grid grid-cols-[1fr_8rem] gap-2">
+                  <div>
+                    <label className={label}>Ghi chú</label>
+                    <input value={r.note} onChange={(e) => updateReceiver(i, { note: e.target.value })} className={input} />
+                  </div>
+                  <div>
+                    <label className={label}>Khối lượng (kg)</label>
+                    <input
+                      value={r.weight}
+                      onChange={(e) => updateReceiver(i, { weight: e.target.value })}
+                      inputMode="decimal"
+                      className={input}
+                    />
+                  </div>
                 </div>
               </fieldset>
             ))}
