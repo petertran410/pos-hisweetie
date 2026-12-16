@@ -44,6 +44,24 @@ export async function getInventoryByBranch(
   return Array.isArray(data) ? data : [];
 }
 
+/**
+ * Tồn kho cho giỏ hàng màn Bán hàng: chỉ số lượng (không giá vốn, không
+ * product/branch lồng). Backend chỉ đòi đăng nhập, không đòi `inventory:view`.
+ * Endpoint: `GET /api/inventories/pos-by-branch?branchId=X&productIds=1,2,3`
+ */
+export async function getPosInventoryByBranch(
+  branchId: number,
+  productIds: number[]
+): Promise<InventoryByBranchItem[]> {
+  if (productIds.length === 0) return [];
+  const data = await apiClient.get<InventoryByBranchItem[]>(
+    "/inventories/pos-by-branch",
+    { branchId: String(branchId), productIds: productIds.join(",") }
+  );
+  return Array.isArray(data) ? data : [];
+}
+
 export const inventoryApi = {
   getByBranch: getInventoryByBranch,
+  getPosByBranch: getPosInventoryByBranch,
 };

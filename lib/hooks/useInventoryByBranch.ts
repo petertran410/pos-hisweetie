@@ -7,7 +7,8 @@ import {
 
 /**
  * Lấy tồn kho realtime theo (productIds, branchId) từ
- * `GET /api/inventories/by-branch?branchId=X&productIds=...`.
+ * `GET /api/inventories/pos-by-branch?branchId=X&productIds=...`
+ * (bản cho màn Bán hàng: chỉ cần đăng nhập, không đòi quyền Kho, không giá vốn).
  *
  * Trả về map tồn kho thường và tồn khuyến mãi để tra cứu O(1) khi render.
  *
@@ -35,7 +36,7 @@ export function useInventoryByBranch(
 
   const { data, isLoading } = useQuery({
     queryKey: ["inventory-by-branch", sortedKey, branchId ?? null],
-    queryFn: () => inventoryApi.getByBranch(branchId!, productIds),
+    queryFn: () => inventoryApi.getPosByBranch(branchId!, productIds),
     enabled: productIds.length > 0 && !!branchId,
   });
 
