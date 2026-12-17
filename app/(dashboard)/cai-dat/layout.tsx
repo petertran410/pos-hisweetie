@@ -116,7 +116,7 @@ export default function SettingsLayout({
       href: "/cai-dat/tich-hop-api",
       label: "Tích hợp API",
       icon: KeyRound,
-      permission: { resource: "settings", action: "update" },
+      permission: { resource: "public_api", action: "manage" },
     },
     {
       href: "/cai-dat/smax",

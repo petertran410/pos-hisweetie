@@ -1,62 +1,80 @@
 import { apiClient } from "@/lib/config/api";
+import type {
+  PublicApiClientInput,
+  PublicApiClientItem,
+  PublicApiClientWithSecret,
+  PublicApiLogItem,
+  PublicApiLogsQuery,
+  PublicApiMeta,
+  PublicApiUsage,
+  PublicApiWebhookDelivery,
+  PublicApiWebhookItem,
+} from "@/lib/types/public-api";
 
-export interface PublicApiClientItem {
-  id: string;
-  name: string;
-  description: string | null;
-  clientId: string;
-  isActive: boolean;
-  accessTokenTtl: number;
-  createdAt: string;
-  updatedAt: string;
-  webhookCount: number;
-}
+export type {
+  PublicApiClientItem,
+  PublicApiClientWithSecret,
+} from "@/lib/types/public-api";
 
-/** Chỉ có ở phản hồi tạo mới và cấp lại secret — không bao giờ có trong danh sách. */
-export interface PublicApiClientWithSecret extends PublicApiClientItem {
-  clientSecret: string;
-}
+const base = "/public-api/clients";
 
 export const publicApiClientsApi = {
+  meta: () => apiClient.get<{ data: PublicApiMeta }>(`${base}/meta`),
+
   getAll: () =>
-    apiClient.get<{ total: number; data: PublicApiClientItem[] }>(
-      "/public-api/clients"
-    ),
+    apiClient.get<{ total: number; data: PublicApiClientItem[] }>(base),
 
-  create: (data: {
-    name: string;
-    description?: string;
-    accessTokenTtl?: number;
-  }) =>
-    apiClient.post<{ data: PublicApiClientWithSecret }>(
-      "/public-api/clients",
-      data
-    ),
+  create: (data: PublicApiClientInput & { name: string }) =>
+    apiClient.post<{ data: PublicApiClientWithSecret }>(base, data),
 
-  update: (
-    id: string,
-    data: { name?: string; description?: string; accessTokenTtl?: number }
-  ) =>
-    apiClient.patch<{ data: PublicApiClientItem }>(
-      `/public-api/clients/${id}`,
-      data
-    ),
+  update: (id: string, data: PublicApiClientInput) =>
+    apiClient.patch<{ data: PublicApiClientItem }>(`${base}/${id}`, data),
 
   rotateSecret: (id: string) =>
     apiClient.post<{ data: PublicApiClientWithSecret }>(
-      `/public-api/clients/${id}/rotate-secret`,
+      `${base}/${id}/rotate-secret`,
       {}
     ),
 
   activate: (id: string) =>
-    apiClient.post<{ data: PublicApiClientItem }>(
-      `/public-api/clients/${id}/activate`,
-      {}
-    ),
+    apiClient.post<{ data: PublicApiClientItem }>(`${base}/${id}/activate`, {}),
 
   deactivate: (id: string) =>
-    apiClient.post<{ data: PublicApiClientItem }>(
-      `/public-api/clients/${id}/deactivate`,
-      {}
+    apiClient.post<{ data: PublicApiClientItem }>(`${base}/${id}/deactivate`, {}),
+
+  usage: (id: string, days: number) =>
+    apiClient.get<{ data: PublicApiUsage }>(`${base}/${id}/usage`, { days }),
+
+  logs: (id: string, query: PublicApiLogsQuery) =>
+    apiClient.get<{
+      total: number;
+      page: number;
+      pageSize: number;
+      data: PublicApiLogItem[];
+    }>(`${base}/${id}/logs`, query),
+
+  webhooks: (id: string) =>
+    apiClient.get<{ total: number; data: PublicApiWebhookItem[] }>(
+      `${base}/${id}/webhooks`
     ),
+
+  webhookDeliveries: (id: string, webhookId: string, before?: string) =>
+    apiClient.get<{
+      pageSize: number;
+      hasMore: boolean;
+      nextBefore: string | null;
+      data: PublicApiWebhookDelivery[];
+    }>(`${base}/${id}/webhooks/${webhookId}/deliveries`, {
+      pageSize: 20,
+      before,
+    }),
+
+  pauseWebhook: (id: string, webhookId: string) =>
+    apiClient.post(`${base}/${id}/webhooks/${webhookId}/pause`, {}),
+
+  resumeWebhook: (id: string, webhookId: string) =>
+    apiClient.post(`${base}/${id}/webhooks/${webhookId}/resume`, {}),
+
+  removeWebhook: (id: string, webhookId: string) =>
+    apiClient.delete(`${base}/${id}/webhooks/${webhookId}`),
 };

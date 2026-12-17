@@ -133,7 +133,7 @@ export const ROUTE_PERMISSIONS: Record<
   "/cai-dat/chi-nhanh": { resource: "branches", action: "view" },
   "/cai-dat/so-quy": { resource: "bank_accounts", action: "view" },
   "/cai-dat/lich-su": { resource: "audit_logs", action: "view" },
-  "/cai-dat/tich-hop-api": { resource: "settings", action: "update" },
+  "/cai-dat/tich-hop-api": { resource: "public_api", action: "manage" },
   "/cai-dat/smax": { resource: "settings", action: "update" },
   "/cai-dat/phan-tich-tin-nhan": { resource: "message_intel", action: "view" },
   "/cai-dat/ung-dung-salo": { resource: "salo", action: "update" },
