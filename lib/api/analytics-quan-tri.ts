@@ -35,9 +35,10 @@ export interface QtFilters {
   productTypes?: string[];
   excludeInternal?: boolean;
   channel?: SaleChannel;
-  /** Lọc sản phẩm chọn nhiều: thương hiệu / danh mục / mã hàng. */
+  /** Lọc sản phẩm chọn nhiều: thương hiệu / danh mục / nguồn gốc / mã hàng. */
   brands?: string[];
   categories?: string[];
+  origins?: string[];
   productCodes?: string[];
 }
 
@@ -64,6 +65,7 @@ export function qtFiltersFromKd(f: KdFilters, metric?: QtMetric): QtFilters {
     channel: f.channel,
     brands: f.brands,
     categories: f.categories,
+    origins: f.origins,
     productCodes: f.productCodes,
   };
 }

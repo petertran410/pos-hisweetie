@@ -39,9 +39,11 @@ export interface AnalyticsBusinessFilters {
   /** false = gồm cả khách / nhân viên nội bộ (mặc định bỏ). */
   excludeInternal?: boolean;
   channel?: SaleChannel;
-  /** Lọc sản phẩm chọn nhiều: thương hiệu / danh mục / mã hàng. */
+  /** Lọc sản phẩm chọn nhiều: thương hiệu / danh mục / nguồn gốc / mã hàng. */
   brands?: string[];
   categories?: string[];
+  /** Nguồn gốc hàng hoá (danh mục cấp 2). */
+  origins?: string[];
   productCodes?: string[];
 }
 
@@ -62,6 +64,7 @@ export function businessParams(f: AnalyticsBusinessFilters) {
     channel: f.channel,
     brands: f.brands,
     categories: f.categories,
+    origins: f.origins,
     productCodes: f.productCodes,
   } satisfies AnalyticsBusinessFilters;
 }

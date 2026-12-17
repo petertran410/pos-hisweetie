@@ -35,6 +35,8 @@ export interface KdOptions {
   productTypes: string[];
   brands: string[];
   categories: string[];
+  /** Nguồn gốc hàng hoá (danh mục cấp 2). */
+  origins?: string[];
   products: { code: string; name: string }[];
   parents: string[];
   customerTypes: string[];

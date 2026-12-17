@@ -51,6 +51,8 @@ export type KdFilterKey =
   /** Bản chọn nhiều của brand / category / product. */
   | "brands"
   | "categories"
+  /** Nguồn gốc hàng hoá (danh mục cấp 2), chọn nhiều. */
+  | "origins"
   | "products"
   /** Người đại diện (đại lý ĐLCL Lermao), chọn nhiều. */
   | "representatives"
@@ -90,6 +92,7 @@ const KD_OPTION_KEYS: KdFilterKey[] = [
   "productTypes",
   "brands",
   "categories",
+  "origins",
   "products",
   "representatives",
   "customerType",
@@ -137,6 +140,7 @@ export function KdFilterBar({
     !!filters.productCode ||
     !!filters.brands?.length ||
     !!filters.categories?.length ||
+    !!filters.origins?.length ||
     !!filters.productCodes?.length ||
     !!filters.representatives?.length ||
     !!filters.parentName ||
@@ -335,6 +339,19 @@ export function KdFilterBar({
           }
           placeholder="Phạm vi loại hàng: Tất cả"
           multiLabel={(n) => `${n} loại hàng`}
+        />
+      ),
+    },
+    {
+      key: "origins",
+      el: (
+        <FilterMultiSelect
+          options={strOpts(kd?.origins)}
+          values={filters.origins ?? []}
+          onChange={(vals) => set({ origins: vals.length ? vals : undefined })}
+          placeholder="Nguồn gốc: Tất cả"
+          searchPlaceholder="Tìm nguồn gốc..."
+          multiLabel={(n) => `${n} nguồn gốc`}
         />
       ),
     },
