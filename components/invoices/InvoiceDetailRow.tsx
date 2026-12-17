@@ -50,6 +50,7 @@ import { useInvoiceCashPackingLock } from "@/lib/hooks/useInvoiceCashPackingLock
 import { findAddressFromDelivery } from "@/lib/utils/customer-address";
 import { deliveryChoiceText } from "@/lib/carriers/deliveryChoice";
 import { formatMonthYear } from "@/components/ui/DatePickerInput";
+import { PrintTemplateButton } from "@/components/print-templates/PrintTemplateButton";
 
 interface InvoiceDetailRowProps {
   invoiceId: number;
@@ -233,10 +234,11 @@ export function InvoiceDetailRow({
     }
   };
 
-  const handlePrint = async () => {
+  /** templateId: mẫu chọn trong nút "In ▾"; không truyền = mẫu mặc định. */
+  const handlePrint = async (templateId?: number) => {
     if (!invoice) return;
     try {
-      await printEntity("invoice", invoice.id);
+      await printEntity("invoice", invoice.id, templateId);
       // Sau khi in hóa đơn xong (user đóng print dialog), tự động in phiếu giao hàng
       try {
         await printDeliverySlip("invoice", invoice.id);
@@ -1068,12 +1070,10 @@ export function InvoiceDetailRow({
                       </>
                     )}
                   {hasPermPrint && (
-                    <button
-                      onClick={handlePrint}
-                      className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5">
-                      <Printer className="w-3.5 h-3.5" />
-                      In
-                    </button>
+                    <PrintTemplateButton
+                      templateFor="invoice"
+                      onPrint={handlePrint}
+                    />
                   )}
                   <MoreActionsMenu
                     actions={[

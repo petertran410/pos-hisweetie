@@ -6,6 +6,15 @@ html {
   zoom: 0.85;
 }
 
+/* Menu, popup, hộp thoại của TinyMCE (trình sửa mẫu in) gắn vào <body>. TinyMCE
+   đo vị trí nút bằng toạ độ visual rồi ghi thẳng vào top/left, mà trong vùng
+   zoom 0.85 trình duyệt nhân thêm 0.85 → menu lệch, càng xa góc trái trên càng
+   lệch. Bỏ zoom cho lớp này (1 / 0.85) để menu mở đúng chỗ.
+   Đổi zoom của html thì đổi số này theo. */
+.tox-tinymce-aux {
+  zoom: 1.17647;
+}
+
 /* ---------- Diệp Trà brand tokens dùng chung mọi bảng màu (nguồn: dieptra-theme/tokens.css) ---------- */
 :root {
   --dt-color-gold: #c9a84c;

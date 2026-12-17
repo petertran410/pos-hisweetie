@@ -162,18 +162,19 @@ export default function PrintTemplatesPage() {
           )}
         </div>
         <div className="w-1/2 bg-gray-100 p-4 overflow-auto">
-          <div className="bg-white shadow-sm" style={{ minHeight: "600px" }}>
-            {selectedTemplate ? (
-              <PrintPreviewPane
-                html={previewHtml}
-                paperSize={selectedTemplate.paperSize}
-              />
-            ) : (
-              <div className="p-8 text-center text-gray-400">
-                Chưa có mẫu để xem trước
-              </div>
-            )}
-          </div>
+          {selectedTemplate ? (
+            <PrintPreviewPane
+              html={previewHtml}
+              paperSize={selectedTemplate.paperSize}
+              orientation={selectedTemplate.orientation}
+            />
+          ) : (
+            <div
+              className="bg-white shadow-sm p-8 text-center text-gray-400"
+              style={{ minHeight: "600px" }}>
+              Chưa có mẫu để xem trước
+            </div>
+          )}
         </div>
       </div>
 

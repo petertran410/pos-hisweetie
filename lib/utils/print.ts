@@ -9,9 +9,15 @@ import {
 } from "@/lib/utils/print-font";
 import {
   PRINT_FRAME_SANDBOX,
-  safeCssPageSize,
   sanitizePrintHtml,
 } from "@/lib/utils/html-safety";
+import {
+  MM_TO_PX,
+  contentWidthMm,
+  pageRule,
+  pageSizeMm,
+  parsePaper,
+} from "@/lib/utils/paper";
 
 const ITEM_TABLE_HEADER_GROUPS = [
   ["san pham", "ten hang", "hang hoa", "ma hang"],
@@ -154,14 +160,14 @@ export function addPrintSerialNumberColumn(
 
 export function buildPrintDocumentHtml(
   content: string,
-  pageSize?: string,
+  /** Luật `@page` theo khổ giấy của mẫu (`pageRule`); không có → khổ trong hộp thoại in, lề 8 mm. */
+  page?: string,
   /**
    * Mọi bản in dùng Be Vietnam Pro (lib/utils/print-font.ts). `fontCss` thay
    * CSS font mặc định — ảnh SVG cần bản nhúng data: (renderPrintImage).
    */
   options?: { fontCss?: string }
 ): string {
-  const size = safeCssPageSize(pageSize);
   // Nội dung từ máy chủ (dữ liệu bản ghi + thân mẫu in) → lọc trước khi ghi.
   const safeContent = sanitizePrintHtml(content);
   return `<!DOCTYPE html>
@@ -170,7 +176,7 @@ export function buildPrintDocumentHtml(
   <meta charset="utf-8" />
   <title></title>
   <style>
-    @page { ${size ? `size: ${size}; ` : ""}margin: 8mm; }
+    ${page ?? "@page { margin: 8mm; }"}
     html, body {
       width: 100%;
       max-width: 100%;
@@ -203,6 +209,80 @@ export function buildPrintDocumentHtml(
 </head>
 <body><div class="print-content">${safeContent}</div></body>
 </html>`;
+}
+
+/** Khổ giấy của mẫu in (cột paperSize + orientation). */
+export interface TemplatePaper {
+  paperSize?: string | null;
+  orientation?: string | null;
+}
+
+/** Luật `@page` theo khổ của mẫu (giấy cuộn chưa đo thì trang dài 1 tờ A4). */
+export function templatePageRule(
+  template: TemplatePaper | undefined,
+  fallbackPaper = "A5"
+): string {
+  return pageRule(
+    parsePaper(template?.paperSize, fallbackPaper),
+    template?.orientation === "landscape",
+    297
+  );
+}
+
+/**
+ * In nội dung trong iframe ẩn, ĐÚNG khổ giấy của mẫu (máy in nhận khổ này).
+ * Giấy cuộn: đo chiều dài phiếu rồi đặt trang dài đúng bằng đó, đỡ in thừa
+ * giấy trắng. Resolve khi hộp thoại in đóng.
+ */
+async function printInFrame(
+  content: string,
+  template: TemplatePaper | undefined,
+  fallbackPaper = "A5"
+): Promise<void> {
+  const paper = parsePaper(template?.paperSize, fallbackPaper);
+  const landscape = template?.orientation === "landscape";
+  // Rộng bằng vùng nội dung của tờ giấy để đo được chiều dài phiếu.
+  const width = Math.round(contentWidthMm(paper, landscape) * MM_TO_PX);
+  const iframe = document.createElement("iframe");
+  iframe.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:10px;border:0`;
+  iframe.setAttribute("sandbox", PRINT_FRAME_SANDBOX);
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentDocument;
+  if (!doc) {
+    iframe.remove();
+    throw new Error("Không tạo được iframe in");
+  }
+
+  doc.open();
+  doc.write(buildPrintDocumentHtml(content, pageRule(paper, landscape)));
+  doc.close();
+
+  // Đợi render xong rồi in, resolve sau khi print dialog đóng
+  return new Promise<void>((resolve) => {
+    const cleanup = () => setTimeout(() => iframe.remove(), 100);
+    iframe.onload = async () => {
+      const win = iframe.contentWindow;
+      if (!win) {
+        cleanup();
+        resolve();
+        return;
+      }
+      await waitForPrintFonts(doc);
+      if (paper.roll) {
+        // Luật @page đặt sau thắng luật trước. +2 mm để dòng cuối không tràn sang trang 2.
+        const height =
+          doc.documentElement.scrollHeight / MM_TO_PX + 2 * paper.marginY + 2;
+        const style = doc.createElement("style");
+        style.textContent = pageRule(paper, landscape, height);
+        doc.head.appendChild(style);
+      }
+      win.focus();
+      win.print(); // blocking trên hầu hết browser — chờ user đóng print dialog
+      cleanup();
+      resolve();
+    };
+  });
 }
 
 /** Chọn mẫu in (chỉ định → mặc định → đầu tiên) và render nội dung cho entity. */
@@ -242,57 +322,12 @@ export async function printEntity(
   entityId: number,
   templateId?: number
 ): Promise<void> {
-  const { content } = await renderEntityPrint(templateFor, entityId, templateId);
-
-  // Tạo iframe ẩn trong trang hiện tại
-  const iframe = document.createElement("iframe");
-  iframe.style.position = "fixed";
-  iframe.style.right = "0";
-  iframe.style.bottom = "0";
-  iframe.style.width = "0";
-  iframe.style.height = "0";
-  iframe.style.border = "0";
-  iframe.setAttribute("sandbox", PRINT_FRAME_SANDBOX);
-  document.body.appendChild(iframe);
-
-  const doc = iframe.contentDocument;
-  if (!doc) {
-    document.body.removeChild(iframe);
-    throw new Error("Không tạo được iframe in");
-  }
-
-  doc.open();
-  doc.write(
-    buildPrintDocumentHtml(
-      addPrintSerialNumberColumn(content, templateFor)
-    )
+  const { template, content } = await renderEntityPrint(
+    templateFor,
+    entityId,
+    templateId
   );
-  doc.close();
-
-  // Đợi render xong rồi in, resolve sau khi print dialog đóng
-  return new Promise<void>((resolve) => {
-    const cleanup = () => {
-      setTimeout(() => {
-        if (iframe.parentNode) {
-          iframe.parentNode.removeChild(iframe);
-        }
-      }, 100);
-    };
-
-    iframe.onload = async () => {
-      const win = iframe.contentWindow;
-      if (!win) {
-        cleanup();
-        resolve();
-        return;
-      }
-      await waitForPrintFonts(doc);
-      win.focus();
-      win.print(); // blocking trên hầu hết browser — chờ user đóng print dialog
-      cleanup();
-      resolve();
-    };
-  });
+  await printInFrame(addPrintSerialNumberColumn(content, templateFor), template);
 }
 
 const PENDING_PRINT_KEY = "pending-print";
@@ -367,36 +402,7 @@ export async function printDeliverySlip(
   if (!preview?.content) {
     throw new Error("Không render được nội dung in");
   }
-
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  iframe.setAttribute("sandbox", PRINT_FRAME_SANDBOX);
-  document.body.appendChild(iframe);
-
-  const doc = iframe.contentDocument;
-  if (!doc) {
-    document.body.removeChild(iframe);
-    throw new Error("Không tạo được iframe in");
-  }
-
-  doc.open();
-  doc.write(buildPrintDocumentHtml(preview.content));
-  doc.close();
-
-  const cleanup = () =>
-    setTimeout(() => iframe.parentNode?.removeChild(iframe), 100);
-  iframe.onload = async () => {
-    const win = iframe.contentWindow;
-    if (!win) {
-      cleanup();
-      return;
-    }
-    await waitForPrintFonts(doc);
-    win.focus();
-    win.print();
-    cleanup();
-  };
+  await printInFrame(preview.content, template);
 }
 
 /**
@@ -418,36 +424,7 @@ export async function printConsignmentReturn(returnId: number): Promise<void> {
   if (!preview?.content) {
     throw new Error("Không render được nội dung in");
   }
-
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  iframe.setAttribute("sandbox", PRINT_FRAME_SANDBOX);
-  document.body.appendChild(iframe);
-
-  const doc = iframe.contentDocument;
-  if (!doc) {
-    document.body.removeChild(iframe);
-    throw new Error("Không tạo được iframe in");
-  }
-
-  doc.open();
-  doc.write(buildPrintDocumentHtml(preview.content));
-  doc.close();
-
-  const cleanup = () =>
-    setTimeout(() => iframe.parentNode?.removeChild(iframe), 100);
-  iframe.onload = async () => {
-    const win = iframe.contentWindow;
-    if (!win) {
-      cleanup();
-      return;
-    }
-    await waitForPrintFonts(doc);
-    win.focus();
-    win.print();
-    cleanup();
-  };
+  await printInFrame(preview.content, template);
 }
 
 /**
@@ -471,48 +448,9 @@ export async function printWarehouseExport(invoiceId: number): Promise<void> {
   if (!preview?.content) {
     throw new Error("Không render được nội dung in");
   }
-
-  const iframe = document.createElement("iframe");
-  iframe.style.cssText =
-    "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
-  iframe.setAttribute("sandbox", PRINT_FRAME_SANDBOX);
-  document.body.appendChild(iframe);
-
-  const doc = iframe.contentDocument;
-  if (!doc) {
-    document.body.removeChild(iframe);
-    throw new Error("Không tạo được iframe in");
-  }
-
-  const pageSize = `${template.paperSize || "A4"} ${
-    template.orientation || "portrait"
-  }`;
-  doc.open();
-  doc.write(buildPrintDocumentHtml(preview.content, pageSize));
-  doc.close();
-
-  const cleanup = () =>
-    setTimeout(() => iframe.parentNode?.removeChild(iframe), 100);
-  iframe.onload = async () => {
-    const win = iframe.contentWindow;
-    if (!win) {
-      cleanup();
-      return;
-    }
-    await waitForPrintFonts(doc);
-    win.focus();
-    win.print();
-    cleanup();
-  };
+  // Mẫu xuất kho cũ không ghi khổ thì in A4
+  await printInFrame(preview.content, template, "A4");
 }
-
-// Khổ giấy (mm, dọc) để chụp bản in thành ảnh; khổ lạ → A5
-const PAPER_MM: Record<string, [number, number]> = {
-  A4: [210, 297],
-  A5: [148, 210],
-  A6: [105, 148],
-};
-const PX_PER_MM = 96 / 25.4;
 
 /** Ảnh trong mẫu in → data URL (CORS trực tiếp, không được thì qua backend); lỗi → null. */
 async function imageToDataUrl(src: string): Promise<string | null> {
@@ -607,9 +545,9 @@ export async function renderPrintImage(
   fileName: string
 ): Promise<File[]> {
   const { template, content } = await renderEntityPrint(templateFor, entityId);
-  const [w, h] = PAPER_MM[String(template.paperSize).toUpperCase()] ?? PAPER_MM.A5;
-  const [pageW, pageH] = template.orientation === "landscape" ? [h, w] : [w, h];
-  const width = Math.round(pageW * PX_PER_MM);
+  const paper = parsePaper(template.paperSize);
+  const page = pageSizeMm(paper, template.orientation === "landscape");
+  const width = Math.round(page.width * MM_TO_PX);
 
   // Ảnh ngoài làm "bẩn" canvas → nhúng thẳng data URL
   const parsed = new DOMParser().parseFromString(
@@ -643,7 +581,7 @@ export async function renderPrintImage(
       buildPrintDocumentHtml(parsed.body.innerHTML, undefined, { fontCss }).replace(
         "</head>",
         // Lề giấy như khi in (@page margin) + nền trắng
-        "<style>body{padding:8mm;background:#fff}</style></head>"
+        `<style>body{padding:${paper.marginY}mm ${paper.marginX}mm;background:#fff}</style></head>`
       )
     );
     doc.close();
@@ -651,11 +589,16 @@ export async function renderPrintImage(
     await waitForPrintFonts(doc);
     // Mồi font cho ảnh SVG, nếu không trang chụp đầu có thể mất chữ.
     await warmUpEmbeddedPrintFonts(faceCss);
-    const pageHeight = Math.round(pageH * PX_PER_MM);
-    // Lề trên/dưới mỗi trang = padding của body (8mm)
-    const margin = Math.round(8 * PX_PER_MM);
+    // Giấy cuộn: 1 ảnh dài bằng cả phiếu; giấy tờ: chia trang theo chiều cao tờ
+    const pageHeight = page.height
+      ? Math.round(page.height * MM_TO_PX)
+      : doc.documentElement.scrollHeight;
+    // Lề trên/dưới mỗi trang = padding của body
+    const margin = Math.round(paper.marginY * MM_TO_PX);
     const units = printUnits(doc);
-    const pages = paginate(units, pageHeight - margin, pageHeight - 2 * margin);
+    const pages = page.height
+      ? paginate(units, pageHeight - margin, pageHeight - 2 * margin)
+      : [units];
 
     // x2 cho chữ nét khi khách phóng to trên Zalo
     const scale = 2;

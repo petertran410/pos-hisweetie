@@ -43,6 +43,7 @@ import Swal from "sweetalert2";
 import { findAddressFromDelivery } from "@/lib/utils/customer-address";
 import { deliveryChoiceText } from "@/lib/carriers/deliveryChoice";
 import { formatMonthYear } from "@/components/ui/DatePickerInput";
+import { PrintTemplateButton } from "@/components/print-templates/PrintTemplateButton";
 
 const getOrderStatusBadgeColor = (status: number) => {
   switch (status) {
@@ -245,10 +246,11 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
     }
   };
 
-  const handlePrint = async () => {
+  /** templateId: mẫu chọn trong nút "In ▾"; không truyền = mẫu mặc định. */
+  const handlePrint = async (templateId?: number) => {
     if (!order) return;
     try {
-      await printEntity("order", order.id);
+      await printEntity("order", order.id, templateId);
     } catch (e: any) {
       toast.error(e?.message || "In thất bại");
     }
@@ -1032,13 +1034,12 @@ export function OrderDetailRow({ orderId, colSpan }: OrderDetailRowProps) {
                           hidden={!hasPermUpdate || isFinalState}>
                           Kết thúc
                         </button>
-                        <button
-                          onClick={handlePrint}
-                          hidden={!hasPermPrint}
-                          className="px-3 py-1.5 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-full hover:bg-gray-50 transition-colors flex items-center gap-1.5 disabled:opacity-50">
-                          <Printer className="w-3.5 h-3.5" />
-                          In
-                        </button>
+                        {hasPermPrint && (
+                          <PrintTemplateButton
+                            templateFor="order"
+                            onPrint={handlePrint}
+                          />
+                        )}
                         <MoreActionsMenu
                           actions={[
                             // Đặt xe từ đơn đặt hàng: quyền orders:update (hóa đơn dùng invoices:update)
