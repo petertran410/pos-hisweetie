@@ -806,7 +806,7 @@ export default function BanHangPage() {
     return true;
   };
 
-  // ── Bán hàng sự kiện: (khách, chi nhánh) có sự kiện đang bật → chỉ bán SP trong phiếu chuyển,
+  // ── Bán hàng sự kiện: (khách, chi nhánh) có sự kiện đang bật → chỉ bán SP trong hàng nguồn,
   // tồn = tồn phiếu. Suy ra theo tab đang mở nên áp cho mọi cách mở tab (tạo mới, sửa, copy, HĐ từ đơn).
   const queryClient = useQueryClient();
   const salesEventEligible =
@@ -840,7 +840,7 @@ export default function BanHangPage() {
     [salesEvent, salesEventStockRows]
   );
   /**
-   * Chứng từ của khách sự kiện: SP ngoài phiếu chuyển hoặc vượt tồn phiếu → báo lỗi,
+   * Chứng từ của khách sự kiện: SP ngoài hàng nguồn hoặc vượt tồn phiếu → báo lỗi,
    * trả về true để caller dừng lưu. Lấy tồn mới nhất trước khi kiểm (nhiều thu ngân cùng bán).
    */
   const blockIfSalesEventOverStock = async () => {
@@ -876,7 +876,7 @@ export default function BanHangPage() {
     const parts: string[] = [];
     if (notInTransfer.length)
       parts.push(
-        `Không có trong phiếu chuyển của sự kiện: ${notInTransfer.join(", ")}`
+        `Không có trong hàng nguồn của sự kiện (phiếu chuyển / hóa đơn): ${notInTransfer.join(", ")}`
       );
     if (over.length) parts.push(`Vượt tồn phiếu sự kiện — ${over.join("; ")}`);
     toast.error(parts.join(". "), { duration: 10000 });
@@ -5027,8 +5027,8 @@ export default function BanHangPage() {
     <div className="flex-shrink-0 flex items-start gap-2 px-3 py-2 bg-amber-100 text-amber-700 text-sm">
       <CalendarHeart className="w-4 h-4 mt-0.5 flex-shrink-0" />
       <span>
-        Sự kiện <b>{salesEvent.name}</b>: chỉ bán hàng trong phiếu chuyển của
-        sự kiện, tồn tính theo phiếu.
+        Sự kiện <b>{salesEvent.name}</b>: chỉ bán hàng có trong hàng nguồn
+        của sự kiện (phiếu chuyển / hóa đơn), tồn tính theo hàng nguồn.
         {salesEvent.bankAccount &&
           ` QR thanh toán: ${salesEvent.bankAccount.bankCode} ${salesEvent.bankAccount.accountNumber} — ${salesEvent.bankAccount.accountHolder}.`}
       </span>

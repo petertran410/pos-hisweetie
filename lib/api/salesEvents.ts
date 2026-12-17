@@ -3,6 +3,7 @@ import type {
   ActiveSalesEvent,
   SalesEvent,
   SalesEventInput,
+  SalesEventInvoiceOption,
   SalesEventStockRow,
   SalesEventTransferOption,
 } from "@/lib/types/sales-event";
@@ -13,6 +14,11 @@ export const salesEventsApi = {
   getTransferOptions: (branchId: number) =>
     apiClient.get<SalesEventTransferOption[]>("/sales-events/transfer-options", {
       branchId,
+    }),
+
+  getInvoiceOptions: (search: string) =>
+    apiClient.get<SalesEventInvoiceOption[]>("/sales-events/invoice-options", {
+      search,
     }),
 
   getActive: (customerId: number, branchId: number) =>

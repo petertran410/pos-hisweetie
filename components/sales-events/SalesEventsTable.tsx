@@ -82,7 +82,7 @@ export function SalesEventsTable({
             <th className={th}>Sự kiện</th>
             <th className={th}>Khách hàng</th>
             <th className={th}>Chi nhánh</th>
-            <th className={th}>Phiếu chuyển</th>
+            <th className={th}>Hàng nguồn</th>
             <th className={th}>TK QR</th>
             <th className={th}>Chứng từ</th>
             <th className={th}>Trạng thái</th>
@@ -135,15 +135,25 @@ export function SalesEventsTable({
                         </span>
                       </div>
                     ))}
+                    {e.invoices.map((inv) => (
+                      <div key={inv.id}>
+                        {inv.code}{" "}
+                        <span className="text-xs text-gray-500">
+                          hóa đơn
+                          {inv.status === 2 ? " · đã hủy" : ""}
+                        </span>
+                      </div>
+                    ))}
                   </td>
                   <td className="px-4 py-3 align-top">
-                    {e.bankAccount ? (
+                    {e.qrAccount ? (
                       <>
                         <div>
-                          {e.bankAccount.bankCode} {e.bankAccount.accountNumber}
+                          {e.qrAccount.bankCode} {e.qrAccount.accountNumber}
                         </div>
                         <div className="text-xs text-gray-500">
-                          {e.bankAccount.accountHolder}
+                          {e.qrAccount.accountHolder}
+                          {e.qrAccount.id === null ? " · nhập tay" : ""}
                         </div>
                       </>
                     ) : (
