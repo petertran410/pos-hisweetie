@@ -1,13 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Ban,
+  Copy,
+  Eye,
   Loader2,
+  MinusCircle,
+  MoreVertical,
+  PenLine,
   RefreshCw,
   SearchCheck,
+  ShieldOff,
   SlidersHorizontal,
   Square,
+  Trash2,
+  Undo2,
   UploadCloud,
+  UserX,
+  XCircle,
 } from "lucide-react";
 import Swal from "sweetalert2";
 import { toast } from "sonner";
@@ -42,7 +53,7 @@ import {
   ReceiptSourceChip,
   ReceiptStatusBadge,
 } from "./MisaReceiptBadges";
-import { MisaReceiptPreviewModal } from "./MisaReceiptPreviewModal";
+import { MisaReceiptDetailRow } from "./MisaReceiptDetailRow";
 import { MisaAccountObjectPicker } from "./MisaAccountObjectPicker";
 import type { ReceiptFilters } from "./MisaReceiptSidebar";
 
@@ -65,26 +76,6 @@ const canRepush = (row: ReceiptRow) =>
 const formatDateTime = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("vi-VN") : "";
 
-function SummaryTile({
-  label,
-  value,
-  sub,
-  valueClass = "",
-}: {
-  label: string;
-  value: string;
-  sub?: string;
-  valueClass?: string;
-}) {
-  return (
-    <div className="bg-white border rounded-xl px-3.5 py-2.5 min-w-0">
-      <div className="text-xs text-gray-500">{label}</div>
-      <div className={`text-xl font-bold ${valueClass}`}>{value}</div>
-      {sub && <div className="text-xs text-gray-500 truncate">{sub}</div>}
-    </div>
-  );
-}
-
 export function MisaReceiptTable({
   filters,
   onToggleFilters,
@@ -103,7 +94,10 @@ export function MisaReceiptTable({
   const [selectAllFilterKey, setSelectAllFilterKey] = useState<string | null>(
     null
   );
-  const [previewKey, setPreviewKey] = useState<string | null>(null);
+  // Dòng đang mở chi tiết + menu ⋮ đang mở (giống hóa đơn VAT).
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
+  const [openMenuKey, setOpenMenuKey] = useState<string | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const [pickerCustomer, setPickerCustomer] = useState<ReceiptCustomer | null>(
     null
   );
@@ -115,6 +109,15 @@ export function MisaReceiptTable({
     return () => clearTimeout(t);
   }, [search]);
 
+  useEffect(() => {
+    const h = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node))
+        setOpenMenuKey(null);
+    };
+    document.addEventListener("mousedown", h);
+    return () => document.removeEventListener("mousedown", h);
+  }, []);
+
   const canPush = useCan("cashflows_misa", "push");
   const canDelete = useCan("cashflows_misa", "delete");
 
@@ -123,7 +126,9 @@ export function MisaReceiptTable({
       from: filters.from || undefined,
       to: filters.to || undefined,
       source: filters.source || undefined,
-      accountNumber: filters.accountNumber || undefined,
+      accountNumber: filters.accountNumbers.length
+        ? filters.accountNumbers
+        : undefined,
       status: filters.status.length ? filters.status : undefined,
       issue: filters.issue || undefined,
       search: debouncedSearch || undefined,
@@ -418,14 +423,69 @@ export function MisaReceiptTable({
     (markManual.isPending && markManual.variables?.key === key) ||
     (unmarkManual.isPending && unmarkManual.variables === key);
 
-  const btn =
-    "px-2.5 py-1 border rounded-lg text-xs font-medium hover:bg-gray-50 disabled:opacity-50 whitespace-nowrap";
-  const linkBtn =
-    "text-xs hover:underline disabled:opacity-50 whitespace-nowrap text-left";
+  // ── Biểu tượng cảnh báo + ghi chú ngắn dưới trạng thái ──
+  const alertIcon = (row: ReceiptRow) => {
+    const reasons = [
+      ...row.blockReasons,
+      ...(row.invalid ? ["Không còn hợp lệ, còn trên MISA"] : []),
+      ...(row.sync.status === "FAILED" ? ["Thất bại"] : []),
+      ...(row.changedAfterPush ? ["Đã thay đổi sau khi đẩy"] : []),
+      ...row.warnings,
+    ];
+    if (reasons.length === 0) return null;
+    const first = reasons[0];
+    const [Icon, cls] = first.startsWith(DUPLICATE_PREFIX)
+      ? [Copy, "text-orange-500"]
+      : row.blockReasons.length > 0
+        ? [Ban, "text-red-500"]
+        : row.invalid || row.sync.status === "FAILED"
+          ? [XCircle, "text-red-500"]
+          : row.changedAfterPush
+            ? [PenLine, "text-amber-600"]
+            : [UserX, "text-orange-500"];
+    return (
+      <span title={reasons.join("\n")} className={`inline-flex ${cls}`}>
+        <Icon className="w-4 h-4" aria-label={reasons.join(", ")} />
+      </span>
+    );
+  };
+
+  const statusNote = (row: ReceiptRow) => {
+    const s = row.sync;
+    const [text, cls] =
+      s.status === "FAILED" && s.errorMessage
+        ? [s.errorMessage, "text-red-700"]
+        : row.blockReasons.length > 0
+          ? [
+              row.blockReasons[0],
+              row.blockReasons[0].startsWith(DUPLICATE_PREFIX)
+                ? "text-orange-700"
+                : "text-red-700",
+            ]
+          : row.invalid
+            ? ["Không còn hợp lệ, còn trên MISA", "text-red-700"]
+            : row.changedAfterPush
+              ? ["Đã thay đổi sau khi đẩy", "text-amber-700"]
+              : s.status === "PENDING" && s.syncedAt
+                ? [`Đã gửi ${formatDateTime(s.syncedAt)}`, "text-gray-500"]
+                : s.status === "SKIP" && s.note
+                  ? [s.note, "text-gray-500"]
+                  : [null, ""];
+    if (!text) return null;
+    return (
+      <div className={`text-xs mt-1 line-clamp-2 break-words ${cls}`} title={text}>
+        {text}
+      </div>
+    );
+  };
 
   const renderCustomers = (row: ReceiptRow) => {
     if (row.customers.length === 0)
       return <span className="text-gray-400">-</span>;
+    const pick = (c: ReceiptCustomer) => (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setPickerCustomer(c);
+    };
     return (
       <div className="space-y-2">
         {row.customers.map((c) => (
@@ -439,37 +499,39 @@ export function MisaReceiptTable({
                 </span>
               )}
             </div>
-            <div className="text-xs text-gray-500 mt-0.5">
-              →{" "}
+            <div className="text-xs mt-0.5">
               {c.misa ? (
-                <>
-                  {c.misa.accountObjectCode} · {c.misa.accountObjectName} ·{" "}
-                  {MATCHED_BY_LABEL[c.misa.matchedBy] ?? c.misa.matchedBy}
+                <span className="text-brand-dark">
+                  → {c.misa.accountObjectCode} · {c.misa.accountObjectName}
+                  <span className="text-gray-500">
+                    {" "}
+                    · {MATCHED_BY_LABEL[c.misa.matchedBy] ?? c.misa.matchedBy}
+                  </span>
                   {canPush && (
                     <>
                       {" · "}
                       <button
-                        onClick={() => setPickerCustomer(c)}
+                        onClick={pick(c)}
                         className="text-brand hover:underline">
                         Đổi
                       </button>
                     </>
                   )}
-                </>
+                </span>
               ) : (
-                <>
-                  (trống)
+                <span className="text-orange-700">
+                  → chưa ghép khách MISA
                   {canPush && (
                     <>
                       {" · "}
                       <button
-                        onClick={() => setPickerCustomer(c)}
+                        onClick={pick(c)}
                         className="text-brand hover:underline">
                         Chọn khách MISA
                       </button>
                     </>
                   )}
-                </>
+                </span>
               )}
             </div>
           </div>
@@ -524,92 +586,60 @@ export function MisaReceiptTable({
           {row.sync.note}
         </div>
       );
-    if (items.length === 0) return <span className="text-gray-400">-</span>;
+    if (items.length === 0)
+      return <span className="text-gray-400 text-xs">Không có</span>;
     return <div className="flex flex-col items-start gap-1">{items}</div>;
   };
 
-  const renderActions = (row: ReceiptRow) => {
-    const busy = rowBusy(row.key);
+  // ── Thao tác 1 dòng: dùng chung cho menu ⋮ và dòng chi tiết ──
+  type RowAction = {
+    key: string;
+    label: string;
+    Icon: typeof Eye;
+    iconClass: string;
+    onClick: () => void;
+    primary?: boolean;
+    danger?: boolean;
+  };
+  const rowActions = (row: ReceiptRow): RowAction[] => {
     const status = row.sync.status;
-    return (
-      <div className="flex flex-col items-start gap-1.5">
-        <button onClick={() => setPreviewKey(row.key)} className={btn}>
-          Xem trước
-        </button>
-        {canPush && status === "NOT_PUSHED" && isPushable(row) && (
-          <button
-            onClick={() => handlePush(row, false)}
-            disabled={busy}
-            className={`${btn} border-brand text-brand`}>
-            Đẩy
-          </button>
-        )}
-        {canPush && canRepush(row) && (
-          <button
-            onClick={() => handlePush(row, true)}
-            disabled={busy}
-            className={`${btn} border-brand text-brand`}>
-            Đẩy lại
-          </button>
-        )}
-        {canPush &&
-          row.blockReasons.some((b) => b.startsWith(DUPLICATE_PREFIX)) && (
-            <button
-              onClick={() => handleUnblock(row)}
-              disabled={busy}
-              className={`${linkBtn} text-orange-700`}>
-              Bỏ chặn
-            </button>
-          )}
-        {canDelete && row.sync.orgRefId && status !== "SKIP" && (
-          <button
-            onClick={() => handleDelete(row)}
-            disabled={busy}
-            className={`${linkBtn} text-red-600`}>
-            Xoá Misa
-          </button>
-        )}
-        {canPush && (status === "NOT_PUSHED" || status === "FAILED") && (
-          <button
-            onClick={() => handleMarkManual(row)}
-            disabled={busy}
-            className={`${linkBtn} text-gray-600`}>
-            Đã nhập tay
-          </button>
-        )}
-        {canPush && status === "SKIP" && (
-          <button
-            onClick={() => handleUnmarkManual(row)}
-            disabled={busy}
-            className={`${linkBtn} text-gray-600`}>
-            Bỏ đánh dấu
-          </button>
-        )}
-      </div>
-    );
+    const list: RowAction[] = [];
+    if (canPush && status === "NOT_PUSHED" && isPushable(row))
+      list.push({ key: "push", label: "Đẩy Misa", Icon: UploadCloud, iconClass: "text-brand", onClick: () => handlePush(row, false), primary: true });
+    if (canPush && canRepush(row))
+      list.push({ key: "repush", label: "Đẩy lại", Icon: RefreshCw, iconClass: "text-amber-600", onClick: () => handlePush(row, true), primary: true });
+    if (canPush && row.blockReasons.some((b) => b.startsWith(DUPLICATE_PREFIX)))
+      list.push({ key: "unblock", label: "Bỏ chặn", Icon: ShieldOff, iconClass: "text-orange-600", onClick: () => handleUnblock(row) });
+    if (canPush && (status === "NOT_PUSHED" || status === "FAILED"))
+      list.push({ key: "manual", label: "Đánh dấu đã nhập tay", Icon: MinusCircle, iconClass: "text-gray-500", onClick: () => handleMarkManual(row) });
+    if (canPush && status === "SKIP")
+      list.push({ key: "unmanual", label: "Bỏ đánh dấu", Icon: Undo2, iconClass: "text-gray-500", onClick: () => handleUnmarkManual(row) });
+    if (canDelete && row.sync.orgRefId && status !== "SKIP")
+      list.push({ key: "delete", label: "Xoá trên Misa", Icon: Trash2, iconClass: "", onClick: () => handleDelete(row), danger: true });
+    return list;
   };
 
+  const toggleExpand = (key: string) =>
+    setExpandedKey((prev) => (prev === key ? null : key));
+
   const COLS = 11;
+  const thCls =
+    "px-4 py-2.5 text-left font-medium text-gray-500 whitespace-nowrap text-xs uppercase tracking-wide";
 
   return (
-    <div className="flex-1 min-w-0 min-h-0 flex flex-col gap-3 p-4 md:pl-4">
-      {/* Tiêu đề + nút */}
-      <div className="flex flex-wrap items-end justify-between gap-3 shrink-0">
-        <div className="min-w-0">
-          <h1 className="text-xl font-bold">Sổ quỹ Misa</h1>
-          <p className="text-sm text-gray-500 mt-0.5 max-w-3xl">
-            Đẩy tiền khách chuyển khoản sang MISA AMIS thành chứng từ Thu tiền
-            gửi: giao dịch SePay &quot;Hoàn thành&quot; và phiếu thu chuyển
-            khoản nhập tay.
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+    <div className="flex-1 flex flex-col overflow-hidden bg-white m-4 md:ml-0 border rounded-xl min-w-0 min-h-[480px] md:min-h-0">
+      {/* Thanh công cụ (giống Hóa đơn VAT) */}
+      <div className="border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 min-w-0">
           <button
             onClick={onToggleFilters}
-            className="md:hidden px-3 py-1.5 border rounded-lg text-sm text-gray-700 flex items-center gap-1.5">
+            className="md:hidden p-1.5 border rounded-lg text-gray-600"
+            aria-label="Bộ lọc">
             <SlidersHorizontal className="w-4 h-4" />
-            Bộ lọc
           </button>
+          <h2 className="text-base font-semibold text-gray-900 whitespace-nowrap">
+            Sổ quỹ Misa
+          </h2>
           <input
             type="search"
             value={search}
@@ -618,6 +648,9 @@ export function MisaReceiptTable({
             aria-label="Tìm kiếm"
             className="w-64 border rounded-lg px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
           />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
           <PermissionGate resource="cashflows_misa" action="push">
             <button
               onClick={() => reconcile.mutate()}
@@ -643,6 +676,7 @@ export function MisaReceiptTable({
               Retry dòng lỗi
             </button>
           </PermissionGate>
+
           {createBulk.isPending && (
             <button
               onClick={() => bulkAbortRef.current?.abort()}
@@ -652,6 +686,7 @@ export function MisaReceiptTable({
               Dừng
             </button>
           )}
+
           <PermissionGate resource="cashflows_misa" action="push">
             <button
               onClick={handleBulkPush}
@@ -660,7 +695,7 @@ export function MisaReceiptTable({
                 createBulk.isPending ||
                 pushCandidates.isPending
               }
-              className="px-3 py-1.5 bg-brand text-white rounded-lg hover:bg-brand-dark text-sm font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
+              className="px-3 py-1.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 text-sm font-medium flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed">
               {createBulk.isPending || pushCandidates.isPending ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
@@ -677,55 +712,9 @@ export function MisaReceiptTable({
         </div>
       </div>
 
-      {/* Ô tổng */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 shrink-0">
-        <SummaryTile
-          label="SePay / Nhập tay"
-          value={
-            summary
-              ? `${formatNumber(summary.sepay)} / ${formatNumber(summary.cashFlow)}`
-              : "-"
-          }
-          sub={summary ? `Tổng ${formatCurrency(summary.totalAmount)}` : undefined}
-        />
-        <SummaryTile
-          label="Chưa đẩy"
-          value={summary ? formatNumber(summary.byStatus.NOT_PUSHED) : "-"}
-          sub={
-            summary && summary.unmatched > 0
-              ? `${formatNumber(summary.unmatched)} chưa ghép khách MISA`
-              : undefined
-          }
-        />
-        <SummaryTile
-          label="Chờ xử lý"
-          value={summary ? formatNumber(summary.byStatus.PENDING) : "-"}
-        />
-        <SummaryTile
-          label="Đã đồng bộ"
-          value={summary ? formatNumber(summary.byStatus.SYNCED) : "-"}
-          valueClass="text-green-700"
-          sub={
-            summary && summary.byStatus.SKIP > 0
-              ? `${formatNumber(summary.byStatus.SKIP)} đã nhập tay`
-              : undefined
-          }
-        />
-        <SummaryTile
-          label="Thất bại"
-          value={summary ? formatNumber(summary.byStatus.FAILED) : "-"}
-          valueClass="text-red-700"
-          sub={
-            summary && summary.blocked > 0
-              ? `${formatNumber(summary.blocked)} dòng bị chặn`
-              : undefined
-          }
-        />
-      </div>
-
       {/* Chọn tất cả theo bộ lọc */}
       {(selectAllMatching || canSelectAllMatching) && (
-        <div className="border rounded-lg px-4 py-2 text-sm bg-brand-soft text-gray-700 shrink-0 flex flex-wrap items-center gap-2">
+        <div className="border-b px-4 py-2 text-sm bg-brand-soft text-gray-700 shrink-0 flex flex-wrap items-center gap-2">
           {selectAllMatching ? (
             <>
               <span>
@@ -759,63 +748,88 @@ export function MisaReceiptTable({
       )}
 
       {/* Bảng */}
-      <div className="flex-1 min-h-[360px] md:min-h-0 flex flex-col bg-white border rounded-xl overflow-hidden">
-        <div className="flex-1 overflow-auto">
-          <table className="w-full min-w-[1280px] text-sm">
-            <thead className="bg-gray-50 sticky top-0 z-10">
-              <tr className="text-left text-xs font-medium text-gray-500 uppercase tracking-wide">
-                <th className="px-3 py-2.5 w-10">
-                  {canPush && (
-                    <input
-                      type="checkbox"
-                      aria-label="Chọn tất cả"
-                      checked={selectAllMatching || allOnPageSelected}
-                      onChange={toggleSelectAll}
-                      disabled={pushableOnPage.length === 0}
-                      className="cursor-pointer accent-brand"
-                    />
-                  )}
-                </th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Nguồn</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Ngày</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Số chứng từ</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Tài khoản</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Phiếu thu POS</th>
-                <th className="px-3 py-2.5 min-w-[260px]">
-                  Khách POS → khách MISA
-                </th>
-                <th className="px-3 py-2.5 whitespace-nowrap text-right">
-                  Số tiền
-                </th>
-                <th className="px-3 py-2.5 whitespace-nowrap">
-                  Trạng thái Misa
-                </th>
-                <th className="px-3 py-2.5 min-w-[180px]">Lý do chặn / lỗi</th>
-                <th className="px-3 py-2.5 whitespace-nowrap">Thao tác</th>
+      <div className="flex-1 overflow-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent">
+        <table className="w-full min-w-[1100px] text-sm">
+          <thead className="bg-gray-50 sticky top-0 z-20">
+            <tr>
+              <th className="px-4 py-2.5 text-left w-10 sticky left-0 bg-gray-50">
+                {canPush && (
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả"
+                    checked={selectAllMatching || allOnPageSelected}
+                    onChange={toggleSelectAll}
+                    disabled={pushableOnPage.length === 0}
+                    className="cursor-pointer accent-brand"
+                  />
+                )}
+              </th>
+              <th className="w-8 px-2 py-2.5" />
+              <th className={thCls}>Số chứng từ</th>
+              <th className={thCls}>Ngày</th>
+              <th className={thCls}>Nguồn</th>
+              <th className={thCls}>Tài khoản</th>
+              <th className={thCls}>Phiếu thu POS</th>
+              <th className={`${thCls} min-w-[260px]`}>
+                Khách POS → khách MISA
+              </th>
+              <th className={`${thCls} !text-right`}>Số tiền</th>
+              <th className={`${thCls} min-w-[180px]`}>Trạng thái Misa</th>
+              <th className="px-4 py-2.5 w-8" />
+            </tr>
+          </thead>
+          <tbody>
+            {summary && total > 0 && (
+              <tr className="bg-gray-50/60 border-b">
+                <td className="px-4 py-2.5 sticky left-0 bg-gray-50/60" />
+                <td className="w-8 px-2 py-2.5" />
+                <td colSpan={6} className="px-4 py-2.5 text-xs text-gray-500">
+                  {formatNumber(total)} dòng · SePay{" "}
+                  {formatNumber(summary.sepay)} / Nhập tay{" "}
+                  {formatNumber(summary.cashFlow)}
+                </td>
+                <td className="px-4 py-2.5 text-right whitespace-nowrap font-semibold text-gray-900">
+                  {formatCurrency(summary.totalAmount)}
+                </td>
+                <td className="px-4 py-2.5" />
+                <td className="px-4 py-2.5" />
               </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td colSpan={COLS} className="py-16 text-center text-gray-400">
-                    <Loader2 className="w-5 h-5 animate-spin inline mr-2" />
-                    Đang tải...
-                  </td>
-                </tr>
-              ) : rows.length === 0 ? (
-                <tr>
-                  <td colSpan={COLS} className="py-16 text-center text-gray-400">
-                    Không có dòng nào
-                  </td>
-                </tr>
-              ) : (
-                rows.map((row) => {
-                  const pushable = isPushable(row);
-                  return (
+            )}
+            {isLoading ? (
+              <tr>
+                <td colSpan={COLS} className="py-16 text-center">
+                  <div className="flex flex-col items-center gap-2 text-gray-400">
+                    <div className="animate-spin rounded-full h-6 w-6 border-2 border-brand border-t-transparent" />
+                    <span className="text-xs">Đang tải...</span>
+                  </div>
+                </td>
+              </tr>
+            ) : rows.length === 0 ? (
+              <tr>
+                <td colSpan={COLS} className="py-20 text-center text-gray-400">
+                  <div className="text-sm">Không có dòng nào</div>
+                </td>
+              </tr>
+            ) : (
+              rows.map((row) => {
+                const pushable = isPushable(row);
+                const expanded = expandedKey === row.key;
+                const top = expanded ? "border-t-2 border-brand" : "";
+                const actions = rowActions(row);
+                return (
+                  <Fragment key={row.key}>
                     <tr
-                      key={row.key}
-                      className="border-b align-top hover:bg-gray-50">
-                      <td className="px-3 py-2.5">
+                      onClick={() => toggleExpand(row.key)}
+                      className={`cursor-pointer align-top transition-colors ${
+                        expanded ? "bg-brand-soft" : "border-b hover:bg-gray-50"
+                      }`}>
+                      <td
+                        onClick={(e) => e.stopPropagation()}
+                        className={`px-4 py-2.5 sticky left-0 z-10 ${
+                          expanded
+                            ? "bg-brand-soft border-t-2 border-l-2 border-brand"
+                            : "bg-white"
+                        }`}>
                         {canPush && (
                           <input
                             type="checkbox"
@@ -836,18 +850,21 @@ export function MisaReceiptTable({
                           />
                         )}
                       </td>
-                      <td className="px-3 py-2.5">
-                        <ReceiptSourceChip source={row.sourceType} />
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        {formatReceiptDate(row.date)}
+                      <td className={`w-8 px-2 py-2.5 text-center ${top}`}>
+                        {alertIcon(row)}
                       </td>
                       <td
-                        className="px-3 py-2.5 font-semibold break-all max-w-[180px]"
+                        className={`px-4 py-2.5 font-semibold text-brand break-all max-w-[180px] ${top}`}
                         title={row.content ?? undefined}>
                         {row.refno}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
+                      <td className={`px-4 py-2.5 whitespace-nowrap ${top}`}>
+                        {formatReceiptDate(row.date)}
+                      </td>
+                      <td className={`px-4 py-2.5 ${top}`}>
+                        <ReceiptSourceChip source={row.sourceType} />
+                      </td>
+                      <td className={`px-4 py-2.5 whitespace-nowrap ${top}`}>
                         <div>{row.bank.bankName || "-"}</div>
                         <div className="text-xs text-gray-500">
                           {row.bank.accountNumber || ""}
@@ -858,7 +875,9 @@ export function MisaReceiptTable({
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
+                      <td
+                        className={`px-4 py-2.5 whitespace-nowrap ${top}`}
+                        onClick={(e) => e.stopPropagation()}>
                         {row.cashFlows.length === 0 ? (
                           <span className="text-gray-400">-</span>
                         ) : (
@@ -875,50 +894,118 @@ export function MisaReceiptTable({
                           ))
                         )}
                       </td>
-                      <td className="px-3 py-2.5">{renderCustomers(row)}</td>
-                      <td className="px-3 py-2.5 text-right whitespace-nowrap font-medium">
+                      <td className={`px-4 py-2.5 ${top}`}>
+                        {renderCustomers(row)}
+                      </td>
+                      <td
+                        className={`px-4 py-2.5 text-right whitespace-nowrap font-medium ${top}`}>
                         {formatCurrency(row.amount)}
                       </td>
-                      <td className="px-3 py-2.5">
+                      <td className={`px-4 py-2.5 max-w-[240px] ${top}`}>
                         <ReceiptStatusBadge status={row.sync.status} />
+                        {statusNote(row)}
                       </td>
-                      <td className="px-3 py-2.5 max-w-[260px]">
-                        {renderIssues(row)}
+                      <td
+                        onClick={(e) => e.stopPropagation()}
+                        className={`px-4 py-2.5 ${
+                          expanded ? "border-t-2 border-r-2 border-brand" : ""
+                        }`}>
+                        <div className="relative">
+                          <button
+                            onClick={() =>
+                              setOpenMenuKey((prev) =>
+                                prev === row.key ? null : row.key
+                              )
+                            }
+                            aria-label="Thao tác"
+                            className="p-1 rounded hover:bg-gray-100 text-gray-500">
+                            {rowBusy(row.key) ? (
+                              <Loader2 className="w-4 h-4 animate-spin" />
+                            ) : (
+                              <MoreVertical className="w-4 h-4" />
+                            )}
+                          </button>
+                          {openMenuKey === row.key && (
+                            <div
+                              ref={menuRef}
+                              className="absolute right-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-30 w-48 overflow-hidden">
+                              <button
+                                onClick={() => {
+                                  setOpenMenuKey(null);
+                                  setExpandedKey(row.key);
+                                }}
+                                className="w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2">
+                                <Eye className="w-4 h-4 text-gray-500" />
+                                Xem trước
+                              </button>
+                              {actions.map((a) => (
+                                <button
+                                  key={a.key}
+                                  onClick={() => {
+                                    setOpenMenuKey(null);
+                                    a.onClick();
+                                  }}
+                                  disabled={rowBusy(row.key)}
+                                  className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 flex items-center gap-2 disabled:opacity-50 ${
+                                    a.danger
+                                      ? "border-t border-gray-100 text-red-600"
+                                      : ""
+                                  }`}>
+                                  <a.Icon className={`w-4 h-4 ${a.iconClass}`} />
+                                  {a.label}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
                       </td>
-                      <td className="px-3 py-2.5">{renderActions(row)}</td>
                     </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
-
-        <TablePagination
-          page={page}
-          total={total}
-          limit={limit}
-          unit="dòng"
-          onPageChange={changePage}
-          onLimitChange={(next) => {
-            setLimit(next);
-            changePage(1);
-          }}
-          loading={isFetching}
-        />
+                    {expanded && (
+                      <MisaReceiptDetailRow
+                        rowKey={row.key}
+                        colSpan={COLS}
+                        customers={renderCustomers(row)}
+                        issues={renderIssues(row)}
+                        actions={actions.map((a) => (
+                          <button
+                            key={a.key}
+                            onClick={a.onClick}
+                            disabled={rowBusy(row.key)}
+                            className={`px-3 py-1.5 rounded-lg text-sm font-medium flex items-center gap-1.5 disabled:opacity-50 ${
+                              a.primary
+                                ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                                : a.danger
+                                  ? "border border-red-200 text-red-600 hover:bg-red-50"
+                                  : "border border-gray-300 text-gray-700 hover:bg-gray-50"
+                            }`}>
+                            <a.Icon
+                              className={`w-4 h-4 ${a.primary ? "" : a.iconClass}`}
+                            />
+                            {a.label}
+                          </button>
+                        ))}
+                      />
+                    )}
+                  </Fragment>
+                );
+              })
+            )}
+          </tbody>
+        </table>
       </div>
 
-      {previewKey && (
-        <MisaReceiptPreviewModal
-          rowKey={previewKey}
-          onClose={() => setPreviewKey(null)}
-          canPush={canPush}
-          onPush={(row) => {
-            setPreviewKey(null);
-            handlePush(row, false);
-          }}
-        />
-      )}
+      <TablePagination
+        page={page}
+        total={total}
+        limit={limit}
+        unit="dòng"
+        onPageChange={changePage}
+        onLimitChange={(next) => {
+          setLimit(next);
+          changePage(1);
+        }}
+        loading={isFetching}
+      />
 
       {pickerCustomer && (
         <MisaAccountObjectPicker

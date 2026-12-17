@@ -96,7 +96,8 @@ export interface ReceiptListParams {
   from?: string;
   to?: string;
   source?: ReceiptSourceType;
-  accountNumber?: string;
+  /** Số tài khoản thật, chọn nhiều (gửi dạng "A,B"). */
+  accountNumber?: string[];
   status?: ReceiptSyncStatus[];
   issue?: ReceiptIssue;
   search?: string;
@@ -198,7 +199,7 @@ export interface BankAccountMapsResponse {
 
 const k = (key: string) => encodeURIComponent(key);
 
-/** Bỏ tham số rỗng; status gửi dạng "A,B" (backend tự tách). */
+/** Bỏ tham số rỗng; mảng (status, accountNumber) gửi dạng "A,B" (backend tự tách). */
 const toQuery = (params: ReceiptListParams): Record<string, string | number> => {
   const out: Record<string, string | number> = {};
   for (const [name, value] of Object.entries(params)) {
