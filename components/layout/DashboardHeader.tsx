@@ -19,6 +19,7 @@ import {
 import { ROUTE_PERMISSIONS } from "@/lib/permissions/registry";
 import { useReportAccess } from "@/lib/permissions/reportPermissions";
 import { PermissionGate } from "../permissions/PermissionGate";
+import { DeliveryBookingQuick } from "../invoices/DeliveryBookingQuick";
 import {
   Menu,
   X,
@@ -27,6 +28,7 @@ import {
   LogOut,
   ShoppingCart,
   MonitorSmartphone,
+  Truck,
 } from "lucide-react";
 
 export function DashboardHeader() {
@@ -58,6 +60,8 @@ export function DashboardHeader() {
   const { user } = useAuthStore();
   const posActions = useFilteredPosActions();
   const { anyReport } = useReportAccess();
+  // Đặt xe giao hàng nhanh (menu mobile): mọi người dùng
+  const [showDeliveryQuick, setShowDeliveryQuick] = useState(false);
 
   const loggingOut = useRef(false);
   const handleLogout = async () => {
@@ -650,23 +654,31 @@ export function DashboardHeader() {
                 </Link>
               )}
 
-              {/* Bán hàng shortcut */}
-              {posActions.length > 0 && (
-                <div className="px-4 mt-3">
-                  <div className="border border-brand-dark rounded-lg overflow-hidden">
-                    {posActions.map((item) => (
-                      <Link
-                        key={item.key}
-                        href={item.href}
-                        onClick={closeMobileMenu}
-                        className="flex items-center gap-2 px-4 py-3 text-sm font-medium text-white hover:bg-brand-dark transition-colors border-b border-brand-dark last:border-b-0">
-                        <ShoppingCart className="w-4 h-4" />
-                        {item.label}
-                      </Link>
-                    ))}
-                  </div>
+              {/* Bán hàng shortcut + Đặt xe giao hàng */}
+              <div className="px-4 mt-3">
+                <div className="border border-brand-dark rounded-lg overflow-hidden">
+                  {posActions.map((item) => (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      onClick={closeMobileMenu}
+                      className="flex items-center gap-2 px-4 py-3 text-sm font-medium text-white hover:bg-brand-dark transition-colors border-b border-brand-dark last:border-b-0">
+                      <ShoppingCart className="w-4 h-4" />
+                      {item.label}
+                    </Link>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      closeMobileMenu();
+                      setShowDeliveryQuick(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-4 py-3 text-sm font-medium text-white hover:bg-brand-dark transition-colors">
+                    <Truck className="w-4 h-4" />
+                    Đặt xe giao hàng
+                  </button>
                 </div>
-              )}
+              </div>
             </nav>
 
             {/* Drawer footer — User info + Cài đặt + Logout */}
@@ -730,6 +742,9 @@ export function DashboardHeader() {
             </div>
           </div>
         </>
+      )}
+      {showDeliveryQuick && (
+        <DeliveryBookingQuick onClose={() => setShowDeliveryQuick(false)} />
       )}
     </header>
   );
