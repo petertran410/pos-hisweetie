@@ -95,6 +95,7 @@ export const RESOURCE_LABELS: Record<string, string> = {
   new_product_price: "Bảng giá sản phẩm mới",
   price_change: "Thay đổi giá sản phẩm",
   salo: "Ứng dụng Salo (Mac)",
+  public_api: "Tích hợp API",
 };
 
 export const ACTION_LABELS: Record<string, string> = {
@@ -253,6 +254,7 @@ const RESOURCE_ACTION_LABELS: Record<string, string> = {
   "price_change:config": "Cấu hình người duyệt",
   "salo:update": "Tải app & nhận bản cập nhật",
   "salo:manage": "Tải bản mới lên",
+  "public_api:manage": "Quản lý client, quyền, nhật ký & webhook",
   "cashflows_misa:delete": "Xóa chứng từ Misa",
   "misa_settings:edit": "Sửa tài khoản ngân hàng Misa",
 };
