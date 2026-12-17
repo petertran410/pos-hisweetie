@@ -7,6 +7,7 @@ import { printTemplatesApi } from "@/lib/api/print-templates";
 import {
   addPrintSerialNumberColumn,
   buildPrintDocumentHtml,
+  templatePageRule,
 } from "@/lib/utils/print";
 import { waitForPrintFonts } from "@/lib/utils/print-font";
 import { PRINT_FRAME_SANDBOX } from "@/lib/utils/html-safety";
@@ -68,7 +69,8 @@ export function MobilePrintPreviewModal({
           // Build full HTML string → gán vào srcDoc, browser tự load
           setSrcDoc(
             buildPrintDocumentHtml(
-              addPrintSerialNumberColumn(preview.content, templateFor)
+              addPrintSerialNumberColumn(preview.content, templateFor),
+              templatePageRule(template)
             )
           );
         }
