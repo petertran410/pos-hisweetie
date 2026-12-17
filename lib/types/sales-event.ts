@@ -1,5 +1,6 @@
 export interface SalesEventBankAccount {
-  id: number;
+  /** null = TK nhập tay (không có trong POS) */
+  id: number | null;
   bankCode: string;
   bankName: string;
   accountNumber: string;
@@ -14,13 +15,33 @@ export interface SalesEventTransferRef {
   status: number;
 }
 
+/** Hóa đơn làm hàng nguồn của sự kiện. */
+export interface SalesEventInvoiceRef {
+  id: number;
+  code: string;
+  status: number;
+  purchaseDate: string;
+  customer: { name: string } | null;
+  branch: { name: string } | null;
+}
+
+export interface SalesEventInvoiceOption extends SalesEventInvoiceRef {
+  _count: { details: number };
+}
+
 export interface SalesEvent {
   id: number;
   name: string;
   customerId: number;
   branchId: number;
   transferIds: number[];
+  invoiceIds: number[];
   bankAccountId: number | null;
+  /** TK QR nhập tay (dùng khi bankAccountId trống) */
+  qrBankCode: string | null;
+  qrBankName: string | null;
+  qrAccountNumber: string | null;
+  qrAccountHolder: string | null;
   isActive: boolean;
   note: string | null;
   createdAt: string;
@@ -28,6 +49,9 @@ export interface SalesEvent {
   branch: { id: number; name: string };
   bankAccount: SalesEventBankAccount | null;
   transfers: SalesEventTransferRef[];
+  invoices: SalesEventInvoiceRef[];
+  /** TK QR đang dùng: TK trong POS hoặc TK nhập tay */
+  qrAccount: SalesEventBankAccount | null;
   _count: { orders: number; invoices: number };
 }
 
@@ -38,6 +62,8 @@ export interface ActiveSalesEvent {
   customerId: number;
   branchId: number;
   transferIds: number[];
+  invoiceIds: number[];
+  /** TK QR đang dùng (TK trong POS hoặc TK nhập tay) */
   bankAccount: SalesEventBankAccount | null;
 }
 
@@ -65,7 +91,12 @@ export interface SalesEventInput {
   customerId: number;
   branchId: number;
   transferIds: number[];
+  invoiceIds: number[];
   bankAccountId: number | null;
+  qrBankCode: string | null;
+  qrBankName: string | null;
+  qrAccountNumber: string | null;
+  qrAccountHolder: string | null;
   isActive: boolean;
   note: string | null;
 }

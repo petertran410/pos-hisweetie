@@ -22,8 +22,9 @@ export default function SalesEventsPage() {
               <h1 className="text-2xl font-bold">Sự kiện bán hàng</h1>
               <p className="text-gray-600 mt-1">
                 Bán cho khách sự kiện ở chi nhánh đã chọn thì chỉ tìm được sản
-                phẩm trong phiếu chuyển của sự kiện, tồn tính theo phiếu (SL
-                nhận − đã bán), và QR thanh toán dùng tài khoản cố định.
+                phẩm có trong hàng nguồn của sự kiện (phiếu chuyển / hóa đơn),
+                tồn tính theo hàng nguồn (SL nguồn − đã bán), và QR thanh toán
+                dùng tài khoản cố định.
               </p>
             </div>
             <button

@@ -18,6 +18,15 @@ export function useSalesEventTransferOptions(branchId?: number) {
   });
 }
 
+/** Tìm hóa đơn chưa hủy theo mã để làm hàng nguồn của sự kiện. */
+export function useSalesEventInvoiceOptions(search: string) {
+  return useQuery({
+    queryKey: ["salesEventInvoiceOptions", search],
+    queryFn: () => salesEventsApi.getInvoiceOptions(search),
+    enabled: search.trim().length >= 3,
+  });
+}
+
 /**
  * Tồn phiếu của sự kiện (nhận − đã bán − đơn đang giữ).
  * Đang sửa đơn/hóa đơn (hoặc tạo HĐ từ đơn) → truyền exclude để tồn đã cộng lại SL của chính chứng từ đó.
