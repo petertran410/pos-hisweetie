@@ -1,12 +1,31 @@
 "use client";
 
-import { useState, useRef, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
-import { toast } from "sonner";
 import { useSepayTransactions } from "@/lib/hooks/useSepay";
+import type { SepayTransactionsParams } from "@/lib/api/sepay";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
+import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import { PagePermissionGuard } from "@/components/permissions/PagePermissionGuard";
-import { MiniCalendar } from "@/components/ui/MiniCalendar";
+import {
+  FilterDivider,
+  FilterSection,
+  FinanceFilterSidebar,
+} from "@/components/internal-finance/FinanceFilterSidebar";
+import {
+  TimeRangeFilter,
+  type TimeRangeState,
+} from "@/components/shared/TimeRangeFilter";
+import {
+  ALL_TIME,
+  isTimeRangeActive,
+  timeRangeDates,
+} from "@/lib/internal-finance/time-range";
+import {
+  FilterMultiSelect,
+  FilterNumberRange,
+  FilterSearchableSelect,
+} from "@/components/ui/filters";
 import {
   SepayStatusBadge,
   SepayCustomerCell,
@@ -25,21 +44,16 @@ import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   Loader2,
   X,
-  Calendar,
   Eye,
   EyeOff,
+  Landmark,
+  SlidersHorizontal,
 } from "lucide-react";
 
-const formatDateLabel = (d: string) =>
-  d
-    ? new Date(d + "T00:00:00").toLocaleDateString("vi-VN", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      })
-    : "dd/mm/yyyy";
-
-const STORAGE_KEY = "sepay-bien-dong-filters";
+// v2: thời gian lưu theo TimeRangeFilter (mốc "Hôm nay"… tính lại mỗi ngày),
+// số tiền lưu dạng số. Bộ lọc lưu theo dạng cũ bỏ qua, về mặc định.
+const STORAGE_KEY = "sepay-bien-dong-filters-v2";
+const OLD_STORAGE_KEY = "sepay-bien-dong-filters";
 
 const formatDateParts = (d?: string | null) => {
   if (!d) return { time: "-", date: "" };
@@ -50,173 +64,110 @@ const formatDateParts = (d?: string | null) => {
   };
 };
 
-// Các preset thời gian (giống trang Đơn hàng)
-const DATE_PRESETS: { label: string; value: string }[] = [
-  { label: "Toàn thời gian", value: "all_time" },
-  { label: "Hôm nay", value: "today" },
-  { label: "Hôm qua", value: "yesterday" },
-  { label: "Tuần này", value: "this_week" },
-  { label: "Tuần trước", value: "last_week" },
-  { label: "7 ngày qua", value: "last_7_days" },
-  { label: "Tháng này", value: "this_month" },
-  { label: "Tháng trước", value: "last_month" },
-  { label: "30 ngày qua", value: "last_30_days" },
-  { label: "Quý này", value: "this_quarter" },
-  { label: "Năm nay", value: "this_year" },
-  { label: "Tùy chọn", value: "custom" },
+const STATUS_OPTIONS: { label: string; value: string }[] = [
+  { label: "Đang xử lý", value: "processing" },
+  { label: "Đã xác nhận KH", value: "assigned" },
+  { label: "Hoàn thành", value: "completed" },
 ];
-
-// yyyy-mm-dd (local) — khớp định dạng MiniCalendar + backend parseFilterDate.
-const toYmd = (d: Date) =>
-  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-
-/** Trả { dateFrom, dateTo } (yyyy-mm-dd) từ preset. all_time/custom → rỗng/giữ nguyên. */
-const getPresetRange = (
-  preset: string
-): { dateFrom: string; dateTo: string } => {
-  const now = new Date();
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const day = 86400000;
-  switch (preset) {
-    case "today":
-      return { dateFrom: toYmd(today), dateTo: toYmd(today) };
-    case "yesterday": {
-      const y = new Date(today.getTime() - day);
-      return { dateFrom: toYmd(y), dateTo: toYmd(y) };
-    }
-    case "this_week": {
-      const s = new Date(today);
-      s.setDate(today.getDate() - today.getDay());
-      return { dateFrom: toYmd(s), dateTo: toYmd(today) };
-    }
-    case "last_week": {
-      const s = new Date(today);
-      s.setDate(today.getDate() - today.getDay() - 7);
-      const e = new Date(s);
-      e.setDate(s.getDate() + 6);
-      return { dateFrom: toYmd(s), dateTo: toYmd(e) };
-    }
-    case "last_7_days":
-      return {
-        dateFrom: toYmd(new Date(today.getTime() - 7 * day)),
-        dateTo: toYmd(today),
-      };
-    case "this_month":
-      return {
-        dateFrom: toYmd(new Date(now.getFullYear(), now.getMonth(), 1)),
-        dateTo: toYmd(today),
-      };
-    case "last_month":
-      return {
-        dateFrom: toYmd(new Date(now.getFullYear(), now.getMonth() - 1, 1)),
-        dateTo: toYmd(new Date(now.getFullYear(), now.getMonth(), 0)),
-      };
-    case "last_30_days":
-      return {
-        dateFrom: toYmd(new Date(today.getTime() - 30 * day)),
-        dateTo: toYmd(today),
-      };
-    case "this_quarter": {
-      const q = Math.floor(now.getMonth() / 3);
-      return {
-        dateFrom: toYmd(new Date(now.getFullYear(), q * 3, 1)),
-        dateTo: toYmd(today),
-      };
-    }
-    case "this_year":
-      return {
-        dateFrom: toYmd(new Date(now.getFullYear(), 0, 1)),
-        dateTo: toYmd(today),
-      };
-    default:
-      return { dateFrom: "", dateTo: "" };
-  }
-};
 
 interface Filters {
   search: string;
-  accountNumber: string;
-  datePreset: string;
-  dateFrom: string;
-  dateTo: string;
+  /** Số tài khoản nhận đã chọn; rỗng = tất cả tài khoản. */
+  accountNumbers: string[];
+  time: TimeRangeState;
   status: "" | "processing" | "assigned" | "completed";
-  amountMin: string;
-  amountMax: string;
+  amountMin?: number;
+  amountMax?: number;
   showHidden: boolean;
 }
 
 const EMPTY_FILTERS: Filters = {
   search: "",
-  accountNumber: "",
-  datePreset: "all_time",
-  dateFrom: "",
-  dateTo: "",
+  accountNumbers: [],
+  time: ALL_TIME,
   status: "",
-  amountMin: "",
-  amountMax: "",
   showHidden: false,
 };
 
-// Chỉ giữ chữ số (state lưu raw digits, hiển thị có phân tách hàng nghìn).
-const onlyDigits = (v: string) => v.replace(/\D/g, "");
-const formatAmountInput = (v: string) =>
-  v ? Number(v).toLocaleString("en-US") : "";
+// Ô tìm kiếm và ô số tiền chờ người dùng ngừng gõ mới gửi lên API, cùng mốc
+// 300 ms với các trang danh sách khác. Các bộ lọc chọn thì áp dụng ngay.
+const TEXT_DEBOUNCE_MS = 300;
+
+// Khởi tạo filter:
+//   1. Ưu tiên query param ?search= / ?status= (vd điều hướng từ thông báo).
+//   2. Kế đến localStorage (filter người dùng đã lưu lần trước).
+//   3. Mặc định: trạng thái "Đang xử lý".
+const getInitialFilters = (): Filters => {
+  const defaults: Filters = { ...EMPTY_FILTERS, status: "processing" };
+  if (typeof window === "undefined") return defaults;
+
+  const params = new URLSearchParams(window.location.search);
+
+  // Deep-link từ thông báo: ?search=<mã tham chiếu / nội dung CK> → tìm đúng
+  // giao dịch, bỏ filter status để không che mất giao dịch đã xử lý.
+  const search = params.get("search");
+  if (search) {
+    return { ...EMPTY_FILTERS, search };
+  }
+
+  const st = params.get("status");
+  if (st === "processing" || st === "assigned" || st === "completed") {
+    return { ...EMPTY_FILTERS, status: st };
+  }
+
+  try {
+    localStorage.removeItem(OLD_STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const saved = JSON.parse(raw);
+      // Bản lưu trước khi chọn được nhiều tài khoản có `accountNumber` (1 số).
+      const { accountNumber: oldAccount, ...rest } = saved ?? {};
+      const accountNumbers: string[] = Array.isArray(rest.accountNumbers)
+        ? rest.accountNumbers
+        : oldAccount
+          ? [String(oldAccount)]
+          : [];
+      return {
+        ...EMPTY_FILTERS,
+        ...rest,
+        accountNumbers,
+        time: { ...ALL_TIME, ...(rest.time || {}) },
+      };
+    }
+  } catch {
+    // ignore
+  }
+  return defaults;
+};
 
 export default function BienDongSoDuPage() {
   const searchParams = useSearchParams();
+  const isMobile = useIsMobile(768);
+  const [showFilters, setShowFilters] = useState(false);
   const [page, setPage] = useState(1);
   const [limit, setLimit] = usePageSize("bankTransactionsPageSize");
-  // Khởi tạo filter:
-  //   1. Ưu tiên query param ?status= (vd điều hướng từ toast thông báo).
-  //   2. Kế đến localStorage (filter người dùng đã lưu lần trước).
-  //   3. Mặc định: trạng thái "Đang xử lý".
-  const initialFilters: Filters = (() => {
-    const defaults: Filters = { ...EMPTY_FILTERS, status: "processing" };
-    if (typeof window === "undefined") return defaults;
+  // Giá trị đang hiện trên các ô lọc: đổi là lọc luôn, không cần bấm nút.
+  const [filters, setFilters] = useState<Filters>(getInitialFilters);
+  // Ô tìm kiếm sau debounce: giá trị thật gửi lên API.
+  const [debouncedSearch, setDebouncedSearch] = useState(filters.search);
 
-    const params = new URLSearchParams(window.location.search);
-
-    // Deep-link từ thông báo: ?search=<mã tham chiếu / nội dung CK> → tìm đúng
-    // giao dịch, bỏ filter status để không che mất giao dịch đã xử lý.
-    const search = params.get("search");
-    if (search) {
-      return { ...EMPTY_FILTERS, search };
-    }
-
-    const st = params.get("status");
-    if (st === "processing" || st === "assigned" || st === "completed") {
-      return { ...EMPTY_FILTERS, status: st };
-    }
-
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        return { ...EMPTY_FILTERS, ...saved };
-      }
-    } catch {
-      // ignore
-    }
-    return defaults;
-  })();
-  // Filter đang nhập trên form
-  const [draft, setDraft] = useState<Filters>(initialFilters);
-  // Filter đã áp dụng (gửi lên API)
-  const [applied, setApplied] = useState<Filters>(initialFilters);
-  // Lịch đang mở: "from" | "to" | null
-  const [openCal, setOpenCal] = useState<"from" | "to" | null>(null);
-  const dateBoxRef = useRef<HTMLDivElement>(null);
-
-  // Lưu filter đã áp dụng vào localStorage để lần sau khôi phục.
+  // Lưu filter vào localStorage để lần sau khôi phục.
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(applied));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(filters));
     } catch {
       // ignore
     }
-  }, [applied]);
+  }, [filters]);
+
+  // Debounce ô tìm: gõ liên tục chỉ gửi 1 request sau khi ngừng gõ.
+  useEffect(() => {
+    const t = setTimeout(
+      () => setDebouncedSearch(filters.search),
+      TEXT_DEBOUNCE_MS
+    );
+    return () => clearTimeout(t);
+  }, [filters.search]);
 
   // Deep-link reactive: khi đang ở sẵn trang này và bấm 1 thông báo khác,
   // URL ?search= đổi → cập nhật filter để nhảy tới đúng giao dịch.
@@ -226,10 +177,8 @@ export default function BienDongSoDuPage() {
   const [prevSearchParam, setPrevSearchParam] = useState<string | null>(null);
   if (searchParam && searchParam !== prevSearchParam) {
     setPrevSearchParam(searchParam);
-    const next: Filters = { ...EMPTY_FILTERS, search: searchParam };
-    setDraft(next);
-    setApplied(next);
-    setPage(1);
+    setFilters({ ...EMPTY_FILTERS, search: searchParam });
+    setDebouncedSearch(searchParam); // link có sẵn từ khóa → tìm ngay
   }
 
   // Danh sách tài khoản ngân hàng cho dropdown filter
@@ -246,33 +195,52 @@ export default function BienDongSoDuPage() {
     (account: { vpsgCashFund?: boolean }) =>
       !account.vpsgCashFund || vpsgAccess?.canView
   );
+  const accountOptions = bankAccounts.map((b) => ({
+    value: b.accountNumber,
+    label: (b.bankCode || b.bankName || "TK") + " - " + b.accountNumber,
+  }));
 
-  // Đóng lịch khi click ra ngoài
-  useEffect(() => {
-    if (!openCal) return;
-    const handler = (e: MouseEvent) => {
-      if (
-        dateBoxRef.current &&
-        !dateBoxRef.current.contains(e.target as Node)
-      ) {
-        setOpenCal(null);
-      }
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [openCal]);
+  // Ô tìm vừa bị xóa trắng thì bỏ lọc ngay, không chờ debounce.
+  const search = filters.search.trim() ? debouncedSearch.trim() : "";
+  // "Từ" > "Đến": báo dưới ô và tạm bỏ lọc số tiền (giống Sổ quỹ).
+  const amountInvalid =
+    filters.amountMin != null &&
+    filters.amountMax != null &&
+    filters.amountMin > filters.amountMax;
+  const { fromDate, toDate } = timeRangeDates(filters.time);
+
+  const queryFilters: Omit<SepayTransactionsParams, "page" | "limit"> = {
+    search: search || undefined,
+    accountNumber: filters.accountNumbers.length
+      ? filters.accountNumbers
+      : undefined,
+    dateFrom: fromDate,
+    dateTo: toDate,
+    status: filters.status || undefined,
+    amountMin:
+      amountInvalid || filters.amountMin == null
+        ? undefined
+        : String(filters.amountMin),
+    amountMax:
+      amountInvalid || filters.amountMax == null
+        ? undefined
+        : String(filters.amountMax),
+    hidden: filters.showHidden ? "true" : undefined,
+  };
+
+  // Bộ lọc gửi lên API đổi → về trang 1. Điều chỉnh state ngay trong render
+  // (như khối ?search= ở trên) thay vì thêm useEffect.
+  const filterKey = JSON.stringify(queryFilters);
+  const [prevFilterKey, setPrevFilterKey] = useState(filterKey);
+  if (filterKey !== prevFilterKey) {
+    setPrevFilterKey(filterKey);
+    setPage(1);
+  }
 
   const { data, isLoading, isFetching } = useSepayTransactions({
     page,
     limit,
-    search: applied.search || undefined,
-    accountNumber: applied.accountNumber || undefined,
-    dateFrom: applied.dateFrom || undefined,
-    dateTo: applied.dateTo || undefined,
-    status: applied.status || undefined,
-    amountMin: applied.amountMin || undefined,
-    amountMax: applied.amountMax || undefined,
-    hidden: applied.showHidden ? "true" : undefined,
+    ...queryFilters,
   });
 
   const transactions = data?.data ?? [];
@@ -290,400 +258,310 @@ export default function BienDongSoDuPage() {
   const vpsgRecordOf = (id: number) =>
     vpsgRecords?.find((record) => record.transactionId === id);
 
-  const applyFilters = () => {
-    // Ràng buộc: khi nhập cả hai, Từ phải <= Đến.
-    if (
-      draft.amountMin &&
-      draft.amountMax &&
-      Number(draft.amountMin) > Number(draft.amountMax)
-    ) {
-      toast.error("Số tiền 'Từ' phải nhỏ hơn hoặc bằng 'Đến'");
-      return;
-    }
-    setApplied(draft);
-    setPage(1);
-  };
+  const setFilter = <K extends keyof Filters>(key: K, value: Filters[K]) =>
+    setFilters((p) => ({ ...p, [key]: value }));
 
-  const resetFilters = () => {
-    setDraft(EMPTY_FILTERS);
-    setApplied(EMPTY_FILTERS);
-    setPage(1);
-  };
+  // Số bộ lọc đang bật trong sidebar (ô tìm có nút xóa riêng).
+  const activeCount = [
+    isTimeRangeActive(filters.time),
+    filters.status,
+    filters.accountNumbers.length > 0,
+    filters.amountMin != null || filters.amountMax != null,
+  ].filter(Boolean).length;
 
-  // Bật/tắt xem giao dịch đã ẩn — áp dụng ngay vào cả draft & applied.
-  const toggleShowHidden = () => {
-    setDraft((p) => ({ ...p, showHidden: !p.showHidden }));
-    setApplied((p) => ({ ...p, showHidden: !p.showHidden }));
-    setPage(1);
-  };
+  const clearSidebarFilters = () =>
+    setFilters((p) => ({
+      ...p,
+      time: ALL_TIME,
+      status: "",
+      accountNumbers: [],
+      amountMin: undefined,
+      amountMax: undefined,
+    }));
 
-  // Chọn preset thời gian → cập nhật dateFrom/dateTo tương ứng.
-  const handlePresetChange = (preset: string) => {
-    if (preset === "custom") {
-      setDraft((p) => ({ ...p, datePreset: "custom" }));
-      return;
-    }
-    const range = getPresetRange(preset);
-    setDraft((p) => ({ ...p, datePreset: preset, ...range }));
+  const clearSearch = () => {
+    setFilter("search", "");
+    setDebouncedSearch("");
   };
-
-  const hasFilters =
-    applied.search ||
-    applied.accountNumber ||
-    applied.dateFrom ||
-    applied.dateTo ||
-    applied.status ||
-    applied.amountMin ||
-    applied.amountMax ||
-    (applied.datePreset && applied.datePreset !== "all_time");
 
   return (
     <PagePermissionGuard resource="sepay" action="view">
-      <div className="flex flex-col h-full">
-        <div className="p-4 border-b bg-white flex items-start justify-between gap-3">
-          <div>
-            <h1 className="text-xl font-bold">Biến động số dư</h1>
-            <p className="text-sm text-gray-500 mt-0.5">
-              Lịch sử giao dịch ngân hàng đồng bộ từ Sepay
-            </p>
-          </div>
-          <CustomerLookup />
-        </div>
-
-        {/* Filter bar */}
-        <div className="p-4 bg-white border-b flex flex-wrap items-end gap-3">
-          <div className="flex flex-col">
-            <label className="text-xs text-gray-500 mb-1">Tìm kiếm</label>
-            <input
-              value={draft.search}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, search: e.target.value }))
-              }
-              onKeyDown={(e) => e.key === "Enter" && applyFilters()}
-              placeholder="Nội dung / mã tham chiếu"
-              className="dt-input dt-input-sm !rounded-lg w-60"
+      <div
+        className={`flex h-full min-h-0 overflow-hidden border-t ${
+          isMobile ? "flex-col" : ""
+        }`}
+        style={{ borderColor: "var(--dt-border)" }}>
+        <FinanceFilterSidebar
+          activeCount={activeCount}
+          onClear={clearSidebarFilters}
+          mobileOpen={showFilters}
+          onMobileClose={isMobile ? () => setShowFilters(false) : undefined}>
+          <TimeRangeFilter
+            label="Thời gian"
+            value={filters.time}
+            onChange={(time) => setFilter("time", time)}
+          />
+          <FilterDivider />
+          <FilterSection label="Trạng thái">
+            <FilterSearchableSelect
+              options={STATUS_OPTIONS}
+              value={filters.status}
+              onChange={(v) => setFilter("status", v as Filters["status"])}
+              placeholder="Tất cả"
+              searchable={false}
             />
-          </div>
-
-          <div className="flex flex-col">
-            <label className="text-xs text-gray-500 mb-1">
-              Tài khoản ngân hàng
-            </label>
-            <select
-              value={draft.accountNumber}
-              onChange={(e) =>
-                setDraft((p) => ({ ...p, accountNumber: e.target.value }))
+          </FilterSection>
+          <FilterSection label="Tài khoản nhận tiền">
+            <FilterMultiSelect
+              options={accountOptions}
+              values={filters.accountNumbers}
+              onChange={(values) => setFilter("accountNumbers", values)}
+              placeholder="Tất cả tài khoản"
+              searchPlaceholder="Tìm ngân hàng / số TK..."
+              multiLabel={(n) => `${n} tài khoản`}
+            />
+          </FilterSection>
+          <FilterDivider />
+          <FilterSection label="Số tiền">
+            <FilterNumberRange
+              from={filters.amountMin}
+              to={filters.amountMax}
+              onChange={(from, to) =>
+                setFilters((p) => ({ ...p, amountMin: from, amountMax: to }))
               }
-              className="dt-select dt-select-sm !rounded-lg w-52">
-              <option value="">Tất cả</option>
-              {bankAccounts.map((b) => (
-                <option key={b.id} value={b.accountNumber}>
-                  {(b.bankCode || b.bankName || "TK") + " - " + b.accountNumber}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex flex-col">
-            <label className="text-xs text-gray-500 mb-1">Số tiền</label>
-            <div className="flex items-center gap-1.5">
-              <input
-                value={formatAmountInput(draft.amountMin)}
-                onChange={(e) =>
-                  setDraft((p) => ({
-                    ...p,
-                    amountMin: onlyDigits(e.target.value),
-                  }))
-                }
-                onKeyDown={(e) => e.key === "Enter" && applyFilters()}
-                inputMode="numeric"
-                placeholder="Từ"
-                className="dt-input dt-input-sm !rounded-lg w-28 text-right"
-              />
-              <span className="text-gray-400">–</span>
-              <input
-                value={formatAmountInput(draft.amountMax)}
-                onChange={(e) =>
-                  setDraft((p) => ({
-                    ...p,
-                    amountMax: onlyDigits(e.target.value),
-                  }))
-                }
-                onKeyDown={(e) => e.key === "Enter" && applyFilters()}
-                inputMode="numeric"
-                placeholder="Đến"
-                className="dt-input dt-input-sm !rounded-lg w-28 text-right"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col">
-            <label className="text-xs text-gray-500 mb-1">Trạng thái</label>
-            <select
-              value={draft.status}
-              onChange={(e) =>
-                setDraft((p) => ({
-                  ...p,
-                  status: e.target.value as Filters["status"],
-                }))
-              }
-              className="dt-select dt-select-sm !rounded-lg w-40">
-              <option value="">Tất cả</option>
-              <option value="processing">Đang xử lý</option>
-              <option value="assigned">Đã xác nhận KH</option>
-              <option value="completed">Hoàn thành</option>
-            </select>
-          </div>
-
-          <div className="flex flex-col">
-            <label className="text-xs text-gray-500 mb-1">
-              Khoảng thời gian
-            </label>
-            <select
-              value={draft.datePreset}
-              onChange={(e) => handlePresetChange(e.target.value)}
-              className="dt-select dt-select-sm !rounded-lg w-40">
-              {DATE_PRESETS.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {draft.datePreset === "custom" && (
-            <div ref={dateBoxRef} className="flex items-end gap-3">
-              <div className="flex flex-col">
-                <label className="text-xs text-gray-500 mb-1">Từ ngày</label>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenCal((c) => (c === "from" ? null : "from"))
-                    }
-                    className={`w-40 flex items-center justify-between px-3 py-2 border rounded-lg text-sm transition-all ${
-                      draft.dateFrom
-                        ? "border-brand bg-brand-soft text-[var(--dt-text)]"
-                        : "border-gray-300 text-gray-400"
-                    } ${openCal === "from" ? "ring-2 ring-brand-soft border-brand" : "hover:border-gray-400"}`}>
-                    <span>{formatDateLabel(draft.dateFrom)}</span>
-                    <Calendar className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                  </button>
-                  {openCal === "from" && (
-                    <div className="absolute z-50 top-full left-0 mt-1 w-72">
-                      <MiniCalendar
-                        value={draft.dateFrom}
-                        onChange={(d) =>
-                          setDraft((p) => ({ ...p, dateFrom: d }))
-                        }
-                        onClose={() => setOpenCal(null)}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="flex flex-col">
-                <label className="text-xs text-gray-500 mb-1">Đến ngày</label>
-                <div className="relative">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOpenCal((c) => (c === "to" ? null : "to"))
-                    }
-                    className={`w-40 flex items-center justify-between px-3 py-2 border rounded-lg text-sm transition-all ${
-                      draft.dateTo
-                        ? "border-brand bg-brand-soft text-[var(--dt-text)]"
-                        : "border-gray-300 text-gray-400"
-                    } ${openCal === "to" ? "ring-2 ring-brand-soft border-brand" : "hover:border-gray-400"}`}>
-                    <span>{formatDateLabel(draft.dateTo)}</span>
-                    <Calendar className="w-4 h-4 text-gray-400 flex-shrink-0" />
-                  </button>
-                  {openCal === "to" && (
-                    <div className="absolute z-50 top-full left-0 mt-1 w-72">
-                      <MiniCalendar
-                        value={draft.dateTo}
-                        onChange={(d) => setDraft((p) => ({ ...p, dateTo: d }))}
-                        onClose={() => setOpenCal(null)}
-                        minDate={draft.dateFrom || undefined}
-                      />
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          )}
-
-          <button
-            onClick={applyFilters}
-            className="px-4 py-2 bg-brand text-white rounded-lg text-sm font-medium hover:bg-brand-dark transition-colors">
-            Lọc
-          </button>
-          {hasFilters && (
-            <button
-              onClick={resetFilters}
-              className="inline-flex items-center gap-1 px-3 py-2 border rounded-lg text-sm text-gray-600 hover:bg-gray-50 transition-colors">
-              <X className="w-4 h-4" />
-              Xóa lọc
-            </button>
-          )}
-
-          {/* Toggle xem giao dịch đã ẩn — áp dụng ngay, không cần bấm Lọc */}
-          <button
-            onClick={toggleShowHidden}
-            title={
-              applied.showHidden
-                ? "Đang xem giao dịch đã ẩn"
-                : "Xem các giao dịch đã ẩn"
-            }
-            className={`inline-flex items-center gap-1.5 px-3 py-2 border rounded-lg text-sm transition-colors ${
-              applied.showHidden
-                ? "border-brand bg-brand-soft text-brand"
-                : "text-gray-600 hover:bg-gray-50"
-            }`}>
-            {applied.showHidden ? (
-              <Eye className="w-4 h-4" />
-            ) : (
-              <EyeOff className="w-4 h-4" />
+              thousandSeparator
+              stacked
+              debounceMs={TEXT_DEBOUNCE_MS}
+            />
+            {amountInvalid && (
+              <p className="mt-1 text-xs text-red-600">
+                Số tiền &quot;Từ&quot; đang lớn hơn &quot;Đến&quot;.
+              </p>
             )}
-            {applied.showHidden ? "Đang xem đã ẩn" : "Giao dịch đã ẩn"}
-          </button>
-        </div>
+          </FilterSection>
+        </FinanceFilterSidebar>
 
-        {/* Table */}
-        <div className="flex-1 overflow-auto">
-          <table className="w-full text-sm">
-            <thead className="sticky top-0 border-b z-10 bg-[var(--dt-bg-soft)]">
-              <tr>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Thời gian
-                </th>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Ngân hàng
-                </th>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Số tài khoản
-                </th>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Số tiền
-                </th>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] min-w-[160px] max-w-[280px]">
-                  Nội dung
-                </th>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Mã tham chiếu
-                </th>
-                <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap min-w-[160px]">
-                  Khách hàng
-                </th>
-                <th className="pl-2 pr-1 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Trạng thái
-                </th>
-                <th className="pl-1 pr-3 py-2.5 text-right font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
-                  Thao tác
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {isLoading ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-4 py-10 text-center text-gray-400">
-                    <Loader2 className="w-5 h-5 animate-spin inline mr-2" />
-                    Đang tải...
-                  </td>
-                </tr>
-              ) : transactions.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={9}
-                    className="px-4 py-10 text-center text-gray-400">
-                    Không có giao dịch nào
-                  </td>
-                </tr>
-              ) : (
-                transactions.map((tx) => {
-                  const amountIn = Number(tx.amountIn);
-                  const vpsg =
-                    vpsgAccess && isVpsgTransaction(tx, vpsgAccounts)
-                      ? vpsgAccess
-                      : null;
-                  return (
-                    <tr
-                      key={tx.id}
-                      className="border-b dt-row transition-colors hover:bg-brand-soft hover:shadow-[inset_3px_0_0_0_var(--dt-primary)] cursor-pointer">
-                      <td className="px-3 py-2.5 leading-tight">
-                        <div>{formatDateParts(tx.transactionDate).time}</div>
-                        <div className="text-xs text-gray-500">
-                          {formatDateParts(tx.transactionDate).date}
-                        </div>
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        {tx.bankBrandName || "-"}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap dt-mono">
-                        {tx.accountNumber || "-"}
-                      </td>
-                      <td className="px-3 py-2.5 text-left font-medium text-green-600 whitespace-nowrap dt-mono">
-                        +{formatCurrency(amountIn)}
-                      </td>
-                      <td className="px-3 py-2.5 min-w-[160px] max-w-[280px] break-words whitespace-normal align-middle">
-                        {tx.transactionContent || "-"}
-                      </td>
-                      <td className="px-3 py-2.5 whitespace-nowrap">
-                        {tx.referenceNumber || "-"}
-                      </td>
-                      <td className="px-3 py-2.5 min-w-[160px] max-w-[220px] break-words whitespace-normal align-middle">
-                        {vpsg ? (
-                          <span className="text-xs text-gray-500">
-                            Quỹ tiền mặt VPSG
-                          </span>
-                        ) : (
-                          <SepayCustomerCell tx={tx} />
-                        )}
-                      </td>
-                      <td className="pl-2 pr-1 py-2.5 whitespace-nowrap align-middle">
-                        {vpsg ? (
-                          <VpsgFundStatus record={vpsgRecordOf(tx.id)} />
-                        ) : (
-                          <SepayStatusBadge status={tx.match?.status} />
-                        )}
-                      </td>
-                      <td className="pl-1 pr-3 py-2.5 whitespace-nowrap align-middle">
-                        {vpsg ? (
-                          <VpsgFundAction
-                            tx={tx}
-                            record={vpsgRecordOf(tx.id)}
-                            access={vpsg}
-                          />
-                        ) : (
-                          <SepayMatchActions
-                            tx={tx}
-                            isHidden={applied.showHidden}
-                          />
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })
+        <div
+          className={`flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-xl border bg-white ${
+            isMobile ? "m-2" : "mb-4 mr-4 mt-4"
+          }`}>
+          {/* Thanh công cụ: tiêu đề + ô tìm | xem đã ẩn + tra cứu khách */}
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b px-4 py-2.5">
+            <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2">
+              {isMobile && (
+                <button
+                  type="button"
+                  title="Bộ lọc"
+                  onClick={() => setShowFilters(true)}
+                  className={`relative shrink-0 rounded-lg border p-2 ${
+                    activeCount > 0
+                      ? "border-brand bg-brand-soft text-brand"
+                      : "text-gray-600 hover:bg-gray-50"
+                  }`}>
+                  <SlidersHorizontal className="h-4 w-4" />
+                  {activeCount > 0 && (
+                    <span className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-red-500 text-[10px] font-bold text-white">
+                      {activeCount}
+                    </span>
+                  )}
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
+              <div className="flex items-center gap-2">
+                <Landmark className="h-5 w-5 shrink-0 text-brand" />
+                <h2 className="whitespace-nowrap text-base font-semibold text-gray-900">
+                  Biến động số dư
+                </h2>
+              </div>
+              <div className="relative">
+                <input
+                  type="text"
+                  value={filters.search}
+                  onChange={(e) => setFilter("search", e.target.value)}
+                  onKeyDown={(e) =>
+                    e.key === "Enter" && setDebouncedSearch(filters.search)
+                  }
+                  placeholder="Tìm nội dung CK, mã tham chiếu, khách hàng..."
+                  title="Tìm theo nội dung chuyển khoản, mã tham chiếu, hoặc tên / mã / SĐT khách hàng đã gắn vào giao dịch"
+                  className="w-72 rounded-lg border py-1.5 pl-3 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-brand lg:w-96"
+                />
+                {filters.search && (
+                  <button
+                    type="button"
+                    title="Xóa tìm kiếm"
+                    onClick={clearSearch}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-600">
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+              {isFetching && !isLoading && (
+                <Loader2
+                  className="h-4 w-4 shrink-0 animate-spin text-brand"
+                  aria-label="Đang cập nhật danh sách"
+                />
+              )}
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {/* Xem giao dịch đã ẩn: áp dụng ngay như các bộ lọc khác */}
+              <button
+                type="button"
+                onClick={() => setFilter("showHidden", !filters.showHidden)}
+                title={
+                  filters.showHidden
+                    ? "Đang xem giao dịch đã ẩn — bấm để quay lại"
+                    : "Xem các giao dịch đã ẩn"
+                }
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-2 text-sm transition-colors ${
+                  filters.showHidden
+                    ? "border-brand bg-brand-soft text-brand"
+                    : "text-gray-700 hover:bg-gray-50"
+                }`}>
+                {filters.showHidden ? (
+                  <Eye className="h-4 w-4" />
+                ) : (
+                  <EyeOff className="h-4 w-4" />
+                )}
+                {filters.showHidden ? "Đang xem đã ẩn" : "Giao dịch đã ẩn"}
+              </button>
+              <CustomerLookup />
+            </div>
+          </div>
 
-        <TablePagination
-          page={page}
-          total={total}
-          limit={limit}
-          unit="giao dịch"
-          onPageChange={setPage}
-          onLimitChange={(next) => {
-            setLimit(next);
-            setPage(1);
-          }}
-          loading={isFetching}
-        />
+          {/* Table */}
+          <div className="flex-1 overflow-auto">
+            <table className="w-full text-sm">
+              <thead className="sticky top-0 border-b z-10 bg-[var(--dt-bg-soft)]">
+                <tr>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Thời gian
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Ngân hàng
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Số tài khoản
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Số tiền
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] min-w-[160px] max-w-[280px]">
+                    Nội dung
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Mã tham chiếu
+                  </th>
+                  <th className="px-3 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap min-w-[160px]">
+                    Khách hàng
+                  </th>
+                  <th className="pl-2 pr-1 py-2.5 text-left font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Trạng thái
+                  </th>
+                  <th className="pl-1 pr-3 py-2.5 text-right font-medium text-[var(--dt-text-muted)] whitespace-nowrap">
+                    Thao tác
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {isLoading ? (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="px-4 py-10 text-center text-gray-400">
+                      <Loader2 className="w-5 h-5 animate-spin inline mr-2" />
+                      Đang tải...
+                    </td>
+                  </tr>
+                ) : transactions.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={9}
+                      className="px-4 py-10 text-center text-gray-400">
+                      Không có giao dịch nào
+                    </td>
+                  </tr>
+                ) : (
+                  transactions.map((tx) => {
+                    const amountIn = Number(tx.amountIn);
+                    const vpsg =
+                      vpsgAccess && isVpsgTransaction(tx, vpsgAccounts)
+                        ? vpsgAccess
+                        : null;
+                    return (
+                      <tr
+                        key={tx.id}
+                        className="border-b dt-row transition-colors hover:bg-brand-soft hover:shadow-[inset_3px_0_0_0_var(--dt-primary)] cursor-pointer">
+                        <td className="px-3 py-2.5 leading-tight">
+                          <div>{formatDateParts(tx.transactionDate).time}</div>
+                          <div className="text-xs text-gray-500">
+                            {formatDateParts(tx.transactionDate).date}
+                          </div>
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          {tx.bankBrandName || "-"}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap dt-mono">
+                          {tx.accountNumber || "-"}
+                        </td>
+                        <td className="px-3 py-2.5 text-left font-medium text-green-600 whitespace-nowrap dt-mono">
+                          +{formatCurrency(amountIn)}
+                        </td>
+                        <td className="px-3 py-2.5 min-w-[160px] max-w-[280px] break-words whitespace-normal align-middle">
+                          {tx.transactionContent || "-"}
+                        </td>
+                        <td className="px-3 py-2.5 whitespace-nowrap">
+                          {tx.referenceNumber || "-"}
+                        </td>
+                        <td className="px-3 py-2.5 min-w-[160px] max-w-[220px] break-words whitespace-normal align-middle">
+                          {vpsg ? (
+                            <span className="text-xs text-gray-500">
+                              Quỹ tiền mặt VPSG
+                            </span>
+                          ) : (
+                            <SepayCustomerCell tx={tx} />
+                          )}
+                        </td>
+                        <td className="pl-2 pr-1 py-2.5 whitespace-nowrap align-middle">
+                          {vpsg ? (
+                            <VpsgFundStatus record={vpsgRecordOf(tx.id)} />
+                          ) : (
+                            <SepayStatusBadge status={tx.match?.status} />
+                          )}
+                        </td>
+                        <td className="pl-1 pr-3 py-2.5 whitespace-nowrap align-middle">
+                          {vpsg ? (
+                            <VpsgFundAction
+                              tx={tx}
+                              record={vpsgRecordOf(tx.id)}
+                              access={vpsg}
+                            />
+                          ) : (
+                            <SepayMatchActions
+                              tx={tx}
+                              isHidden={filters.showHidden}
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          <TablePagination
+            page={page}
+            total={total}
+            limit={limit}
+            unit="giao dịch"
+            onPageChange={setPage}
+            onLimitChange={(next) => {
+              setLimit(next);
+              setPage(1);
+            }}
+            loading={isFetching}
+          />
+        </div>
       </div>
     </PagePermissionGuard>
   );

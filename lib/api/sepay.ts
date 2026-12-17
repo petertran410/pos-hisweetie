@@ -78,7 +78,8 @@ export interface SepayTransactionsParams {
   page?: number;
   limit?: number;
   search?: string;
-  accountNumber?: string;
+  /** Một hoặc nhiều số tài khoản nhận (gửi lặp key `accountNumber=`). */
+  accountNumber?: string[];
   transferType?: "in" | "out";
   /** Lọc số tiền vào tối thiểu (>=). Bằng amountMax → lọc chính xác. */
   amountMin?: string;
