@@ -45,8 +45,8 @@ export interface SalesEvent {
   isActive: boolean;
   note: string | null;
   createdAt: string;
-  customer: { id: number; code: string | null; name: string };
-  branch: { id: number; name: string };
+  customer: { id: number; code: string | null; name: string; isActive: boolean };
+  branch: { id: number; name: string; isActive: boolean };
   bankAccount: SalesEventBankAccount | null;
   transfers: SalesEventTransferRef[];
   invoices: SalesEventInvoiceRef[];
