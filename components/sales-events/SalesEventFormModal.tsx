@@ -25,7 +25,13 @@ const inputCls =
   "w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
 const labelCls = "block text-sm font-medium text-gray-700 mb-1";
 
-type PickedCustomer = { id: number; code: string | null; name: string };
+type PickedCustomer = {
+  id: number;
+  code: string | null;
+  name: string;
+  /** false = khách đã ngừng hoạt động (sự kiện cũ) */
+  isActive?: boolean;
+};
 
 /** Tên chủ TK cho VietQR: viết hoa, không dấu. */
 const toAccountName = (v: string) =>
@@ -115,11 +121,20 @@ export function SalesEventFormModal({
     useSalesEventInvoiceOptions(invoiceSearch);
   const pickedInvoiceIds = new Set(invoices.map((i) => i.id));
 
-  const branchOptions = useMemo(
-    () =>
-      (branches || []).map((b) => ({ value: String(b.id), label: b.name })),
-    [branches]
-  );
+  // Chỉ chi nhánh đang hoạt động; sự kiện cũ có chi nhánh đã ngừng thì vẫn hiện tên để giữ lựa chọn
+  const branchOptions = useMemo(() => {
+    const active = (branches || [])
+      .filter((b) => b.isActive)
+      .map((b) => ({ value: String(b.id), label: b.name }));
+    const current = event?.branch;
+    if (current && !current.isActive) {
+      active.push({
+        value: String(current.id),
+        label: `${current.name} (ngừng hoạt động)`,
+      });
+    }
+    return active;
+  }, [branches, event?.branch]);
 
   const bankList = useMemo(
     () => (bankAccounts || []) as SalesEventBankAccount[],
@@ -243,6 +258,11 @@ export function SalesEventFormModal({
                 <div className="flex items-center justify-between border border-gray-200 rounded-lg px-3 py-2 text-sm">
                   <span className="truncate">
                     {customer.code} · {customer.name}
+                    {customer.isActive === false ? (
+                      <span className="ml-1.5 px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">
+                        Ngừng hoạt động
+                      </span>
+                    ) : null}
                   </span>
                   {!hasDocs && (
                     <button

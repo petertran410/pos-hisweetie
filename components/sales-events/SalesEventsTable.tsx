@@ -124,8 +124,20 @@ export function SalesEventsTable({
                   <td className="px-4 py-3 align-top">
                     <div className="text-gray-500 text-xs">{e.customer.code}</div>
                     {e.customer.name}
+                    {!e.customer.isActive ? (
+                      <div className="mt-1">
+                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Ngừng hoạt động</span>
+                      </div>
+                    ) : null}
                   </td>
-                  <td className="px-4 py-3 align-top">{e.branch.name}</td>
+                  <td className="px-4 py-3 align-top">
+                    {e.branch.name}
+                    {!e.branch.isActive ? (
+                      <div className="mt-1">
+                        <span className="px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">Ngừng hoạt động</span>
+                      </div>
+                    ) : null}
+                  </td>
                   <td className="px-4 py-3 align-top">
                     {e.transfers.map((t) => (
                       <div key={t.id}>
