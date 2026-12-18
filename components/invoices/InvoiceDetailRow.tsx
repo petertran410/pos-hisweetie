@@ -29,6 +29,7 @@ import {
   InvoiceDetail,
 } from "@/lib/types/invoice";
 import Swal from "sweetalert2";
+import { DeliveryBookingHistory } from "./DeliveryBookingHistory";
 import { InvoicePackingSlipsTab } from "./InvoicePackingSlipsTab";
 import { InvoicePaymentsTab } from "./InvoicePaymentsTab";
 import { ShippingLabelA6Modal } from "./ShippingLabelA6Modal";
@@ -1004,7 +1005,12 @@ export function InvoiceDetailRow({
               )}
 
               {activeTab === "deliveries" && (
-                <InvoicePackingSlipsTab invoiceId={invoice.id} />
+                <div className="space-y-4">
+                  <InvoicePackingSlipsTab invoiceId={invoice.id} />
+                  <div className="border-t pt-4">
+                    <DeliveryBookingHistory invoiceId={invoice.id} />
+                  </div>
+                </div>
               )}
               {activeTab === "payments" && (
                 <InvoicePaymentsTab invoiceId={invoice.id} />

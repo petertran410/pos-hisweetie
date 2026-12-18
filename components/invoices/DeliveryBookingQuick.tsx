@@ -3,11 +3,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronRight, Loader2, ScanLine, Search, X } from "lucide-react";
+import { ChevronRight, Loader2, ScanLine, Search, Truck, X } from "lucide-react";
 import { useBranchStore } from "@/lib/store/branch";
-import { invoicesApi, type DeliveryBookingCandidate } from "@/lib/api/invoices";
+import {
+  invoicesApi,
+  type ActiveDeliveryBooking,
+  type DeliveryBookingCandidate,
+} from "@/lib/api/invoices";
 import { DocumentScanner } from "@/components/shared/DocumentScanner";
-import { DeliveryBookingModal } from "./DeliveryBookingModal";
+import { DeliveryBookingModal, type DeliveryBookingEdit } from "./DeliveryBookingModal";
+import { BookedMessageSheet } from "./BookedMessageSheet";
 
 /**
  * Đặt xe giao hàng nhanh (mobile, mở từ menu): chọn hóa đơn trong danh sách hoặc
@@ -15,12 +20,23 @@ import { DeliveryBookingModal } from "./DeliveryBookingModal";
  * Thứ tự chọn / quét = thứ tự giao (Người nhận 1, 2…).
  */
 
-// Nhãn trạng thái các hóa đơn còn cần giao (backend chỉ trả 3 trạng thái này)
-const STATUS_CHIP: Record<number, { label: string; cls: string }> = {
-  3: { label: "Đang xử lý", cls: "bg-sky-100 text-sky-800" },
-  5: { label: "Đóng hàng", cls: "bg-amber-100 text-amber-800" },
-  6: { label: "Đang giao hàng", cls: "bg-blue-100 text-blue-800" },
+// Nhãn trạng thái chứng từ còn cần giao (backend chỉ trả 3 trạng thái mỗi loại)
+const STATUS_CHIP: Record<DocKind, Record<number, { label: string; cls: string }>> = {
+  invoice: {
+    3: { label: "Đang xử lý", cls: "bg-sky-100 text-sky-800" },
+    5: { label: "Đóng hàng", cls: "bg-amber-100 text-amber-800" },
+    6: { label: "Đang giao hàng", cls: "bg-blue-100 text-blue-800" },
+  },
+  consignment: {
+    2: { label: "Đã xác nhận", cls: "bg-sky-100 text-sky-800" },
+    3: { label: "Đã đóng hàng", cls: "bg-amber-100 text-amber-800" },
+    4: { label: "Đang giao", cls: "bg-blue-100 text-blue-800" },
+  },
 };
+
+type DocKind = DeliveryBookingCandidate["kind"];
+// Hóa đơn và phiếu ký gửi có thể trùng id → khoá theo loại + id
+const keyOf = (d: { kind: DocKind; id: number }) => `${d.kind}:${d.id}`;
 
 const DATE_PRESETS = [
   { key: "today", label: "Hôm nay", days: 0 },
@@ -48,7 +64,26 @@ const formatKg = (w: unknown) => {
   return kg > 0 ? `${String(Math.round(kg * 10) / 10).replace(".", ",")} kg` : "";
 };
 
+const FILTERS = [
+  { key: "all", label: "Tất cả" },
+  { key: "todo", label: "Chưa đặt xe" },
+  { key: "booked", label: "Đã đặt xe" },
+] as const;
+type BookingFilter = (typeof FILTERS)[number]["key"];
+
+const hhmm = (iso: string) =>
+  new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
+
+/** Chứng từ đã đặt xe đang mở xem tin (chọn từ danh sách hoặc quét QR). */
+interface BookedRef {
+  kind: DocKind;
+  id: number;
+  code: string;
+  booking: ActiveDeliveryBooking;
+}
+
 interface Picked {
+  kind: DocKind;
   id: number;
   code: string;
   customerName: string;
@@ -64,13 +99,17 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
   const [preset, setPreset] = useState<DatePreset>("today");
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
+  const [filter, setFilter] = useState<BookingFilter>("all");
+  const [booked, setBooked] = useState<BookedRef | null>(null);
+  // Sửa tin đã gửi: soạn lại cho đúng các chứng từ của tin cũ
+  const [editing, setEditing] = useState<{ edit: DeliveryBookingEdit; docs: Picked[] } | null>(null);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search.trim()), 350);
     return () => clearTimeout(t);
   }, [search]);
 
-  // Backend chỉ trả hóa đơn Đang xử lý / Đóng hàng / Đang giao hàng của chi nhánh được phép;
+  // Backend chỉ trả hóa đơn / phiếu ký gửi còn cần giao của chi nhánh đang chọn (được phép);
   // đang tìm theo mã / tên → không giới hạn ngày
   const params = useMemo(() => {
     const { from, to } = dateRange(preset);
@@ -83,21 +122,32 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
     queryFn: () => invoicesApi.getDeliveryBookingCandidates(params),
     enabled: step === "pick" && branchId > 0,
   });
-  const invoices = list.data ?? [];
+  const all = list.data ?? [];
+  const isBooked = (inv: DeliveryBookingCandidate) => !!inv.deliveryBooking;
+  const countOf = (k: BookingFilter) =>
+    k === "all" ? all.length : all.filter((i) => isBooked(i) === (k === "booked")).length;
+  const invoices = filter === "all" ? all : all.filter((i) => isBooked(i) === (filter === "booked"));
 
   const toggle = (inv: DeliveryBookingCandidate) =>
     setPicked((p) =>
-      p.some((x) => x.id === inv.id)
-        ? p.filter((x) => x.id !== inv.id)
-        : [...p, { id: inv.id, code: inv.code, customerName: inv.customer?.name ?? "" }],
+      p.some((x) => keyOf(x) === keyOf(inv))
+        ? p.filter((x) => keyOf(x) !== keyOf(inv))
+        : [...p, { kind: inv.kind, id: inv.id, code: inv.code, customerName: inv.customer?.name ?? "" }],
     );
 
-  // Bước soạn: tải dữ liệu soạn tin của các hóa đơn đã chọn (đúng thứ tự chọn)
-  const ids = picked.map((p) => p.id);
+  // Bước soạn: tải dữ liệu soạn tin của chứng từ đã chọn (đúng thứ tự chọn), hoặc của tin đang sửa
+  const chosen = editing ? editing.docs : picked;
   const docs = useQuery({
-    queryKey: ["delivery-booking-docs", ids],
-    queryFn: () => invoicesApi.getDeliveryBookingDocs(ids),
-    enabled: step === "compose" && ids.length > 0,
+    queryKey: ["delivery-booking-docs", chosen.map(keyOf)],
+    queryFn: async () => {
+      const rows = await invoicesApi.getDeliveryBookingDocs(
+        chosen.filter((d) => d.kind === "invoice").map((d) => d.id),
+        chosen.filter((d) => d.kind === "consignment").map((d) => d.id),
+      );
+      // Thứ tự chọn = thứ tự giao (Người nhận 1, 2…)
+      return chosen.flatMap((c) => rows.filter((r) => keyOf(r) === keyOf(c)));
+    },
+    enabled: step === "compose" && chosen.length > 0,
     staleTime: 0,
   });
   const failed = docs.error as Error | null;
@@ -105,9 +155,14 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
   if (step === "compose" && docs.data?.length) {
     return (
       <DeliveryBookingModal
+        key={editing ? `edit-${editing.edit.logId}` : "new"}
         invoices={docs.data}
+        edit={editing?.edit}
         onClose={onClose}
-        onBack={() => setStep("pick")}
+        onBack={() => {
+          setEditing(null);
+          setStep("pick");
+        }}
       />
     );
   }
@@ -125,7 +180,7 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
         <div className="min-w-0">
           <h2 className="text-lg font-semibold text-gray-900">Đặt xe giao hàng</h2>
           <p className="text-xs text-gray-500 truncate">
-            Bước 1/2 · Chọn hóa đơn cần giao{branch?.name ? ` · ${branch.name}` : ""}
+            Bước 1/2 · Chọn hóa đơn / ký gửi cần giao{branch?.name ? ` · ${branch.name}` : ""}
           </p>
         </div>
       </header>
@@ -152,7 +207,7 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tìm mã hóa đơn, khách hàng…"
+            placeholder="Tìm mã hóa đơn, ký gửi, khách hàng…"
             aria-label="Tìm hóa đơn"
             className="flex-1 bg-transparent outline-none text-base sm:text-sm text-gray-900"
           />
@@ -174,8 +229,26 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
             ))}
           </div>
         )}
+        <div className="flex gap-2 overflow-x-auto">
+          {FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              aria-pressed={filter === f.key}
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-sm ${
+                filter === f.key
+                  ? "border-brand bg-brand-soft text-brand font-medium"
+                  : "border-gray-200 bg-white text-gray-700"
+              }`}>
+              {f.label}
+              {list.data ? ` (${countOf(f.key)})` : ""}
+            </button>
+          ))}
+        </div>
         <p className="text-xs text-gray-500">
-          Hóa đơn Đang xử lý, Đóng hàng, Đang giao hàng · thứ tự chọn = thứ tự giao
+          Hóa đơn & phiếu ký gửi còn cần giao của {branch?.name ?? "chi nhánh đang chọn"} · thứ tự chọn
+          = thứ tự giao
         </p>
       </div>
 
@@ -185,32 +258,48 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
             <Loader2 className="w-5 h-5 animate-spin" />
           </div>
         ) : invoices.length === 0 ? (
-          <p className="py-10 text-center text-sm text-gray-400">Không có hóa đơn nào</p>
+          <p className="py-10 text-center text-sm text-gray-400">Không có hóa đơn, phiếu ký gửi nào</p>
         ) : (
           invoices.map((inv) => {
-            const order = picked.findIndex((p) => p.id === inv.id) + 1;
-            const st = STATUS_CHIP[inv.status];
+            const order = picked.findIndex((p) => keyOf(p) === keyOf(inv)) + 1;
+            const st = STATUS_CHIP[inv.kind]?.[inv.status];
             const d = inv.delivery;
             const viaCarrier = inv.deliveryMode === "carrier" && inv.deliveryCarrier;
             const kg = formatKg(d?.weight);
+            const bk = inv.deliveryBooking;
             return (
               <button
-                key={inv.id}
+                key={keyOf(inv)}
                 type="button"
-                onClick={() => toggle(inv)}
-                aria-pressed={order > 0}
+                // Đã đặt xe: không chọn lại (tránh đặt trùng) → mở tin để xem, sửa, thu hồi
+                onClick={() =>
+                  bk ? setBooked({ kind: inv.kind, id: inv.id, code: inv.code, booking: bk }) : toggle(inv)
+                }
+                aria-pressed={bk ? undefined : order > 0}
                 className={`w-full text-left flex gap-3 rounded-xl border bg-white px-3.5 py-3 ${
                   order > 0 ? "border-brand ring-1 ring-brand" : "border-gray-200"
                 }`}>
                 <span
+                  aria-hidden="true"
                   className={`mt-0.5 w-6 h-6 rounded-md border-2 flex items-center justify-center text-xs font-bold shrink-0 ${
-                    order > 0 ? "bg-brand border-brand text-white" : "border-gray-300"
+                    bk
+                      ? "bg-emerald-100 border-emerald-200 text-emerald-700"
+                      : order > 0
+                        ? "bg-brand border-brand text-white"
+                        : "border-gray-300"
                   }`}>
-                  {order > 0 ? order : ""}
+                  {bk ? "✓" : order > 0 ? order : ""}
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="flex items-start justify-between gap-2">
-                    <span className="font-semibold text-brand">{inv.code}</span>
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-semibold text-brand">{inv.code}</span>
+                      {inv.kind === "consignment" && (
+                        <span className="rounded bg-purple-50 px-1.5 py-0.5 text-[11px] font-semibold text-purple-700">
+                          Ký gửi
+                        </span>
+                      )}
+                    </span>
                     {st && (
                       <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${st.cls}`}>
                         {st.label}
@@ -231,6 +320,14 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
                     )}
                     {kg ? ` · ${kg}` : ""}
                   </span>
+                  {bk && (
+                    <span className="mt-1.5 flex items-center gap-1.5 rounded-lg bg-emerald-50 px-2 py-1.5 text-xs text-emerald-800">
+                      <Truck className="w-3.5 h-3.5 shrink-0" />
+                      <b className="font-semibold">Đã đặt xe giao hàng</b>
+                      <span>· {hhmm(bk.sentAt)}</span>
+                      <span className="ml-auto font-semibold text-brand">Xem tin ›</span>
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -241,17 +338,22 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
       <footer className="bg-white border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] flex items-center gap-3">
         <div className="flex-1 min-w-0">
           <div className="text-sm font-semibold text-gray-900">
-            {picked.length ? `Đã chọn ${picked.length} hóa đơn` : "Chưa chọn hóa đơn"}
+            {picked.length ? `Đã chọn ${picked.length} chứng từ` : "Chưa chọn chứng từ"}
           </div>
           <div className="text-xs text-gray-500 truncate">
             {failed
               ? failed.message || "Không tải được hóa đơn"
-              : picked.map((p) => p.code).join(" → ")}
+              : picked.length
+                ? picked.map((p) => p.code).join(" → ")
+                : "Chứng từ đã đặt xe: chạm để xem, sửa hoặc thu hồi tin"}
           </div>
         </div>
         <button
           type="button"
-          onClick={() => setStep("compose")}
+          onClick={() => {
+            setEditing(null);
+            setStep("compose");
+          }}
           disabled={!picked.length || (step === "compose" && !failed)}
           className="h-12 px-5 rounded-xl bg-brand text-white font-semibold flex items-center gap-1.5 disabled:opacity-50">
           {step === "compose" && !failed ? (
@@ -262,19 +364,52 @@ export function DeliveryBookingQuick({ onClose }: { onClose: () => void }) {
         </button>
       </footer>
 
+      {booked && (
+        <BookedMessageSheet
+          docRef={booked.kind === "consignment" ? { consignmentId: booked.id } : { invoiceId: booked.id }}
+          code={booked.code}
+          booking={booked.booking}
+          onClose={() => setBooked(null)}
+          onRecalled={() => setBooked(null)}
+          onEdit={(item) => {
+            setBooked(null);
+            setEditing({
+              edit: { logId: item.id, sentAt: item.sentAt, userName: item.userName, text: item.text },
+              docs: item.docs.length
+                ? item.docs
+                    .filter((d) => d.entityType !== "orders")
+                    .map((d) => ({
+                      kind: d.entityType === "consignments" ? ("consignment" as const) : ("invoice" as const),
+                      id: d.id,
+                      code: d.code,
+                      customerName: "",
+                    }))
+                : [{ kind: booked.kind, id: booked.id, code: booked.code, customerName: "" }],
+            });
+            setStep("compose");
+          }}
+        />
+      )}
+
       {scanning && (
         <DocumentScanner
           branchId={branchId}
-          documentType="invoice"
+          documentType="any"
           packingType="delivery-booking"
-          selectedIds={picked.map((p) => p.id)}
-          title="Quét QR phiếu giao hàng"
-          closeLabel={picked.length ? `Xong · ${picked.length} hóa đơn` : "Đóng"}
+          selectedIds={picked.map(keyOf)}
+          title="Quét QR phiếu giao hàng / ký gửi"
+          closeLabel={picked.length ? `Xong · ${picked.length} chứng từ` : "Đóng"}
           onDocument={(doc) => {
+            if (doc.deliveryBooking) {
+              // Đã đặt xe: không chọn lại, đóng quét và mở tin đã gửi
+              setScanning(false);
+              setBooked({ kind: doc.kind, id: doc.id, code: doc.code, booking: doc.deliveryBooking });
+              return false;
+            }
             setPicked((p) =>
-              p.some((x) => x.id === doc.id)
+              p.some((x) => keyOf(x) === keyOf(doc))
                 ? p
-                : [...p, { id: doc.id, code: doc.code, customerName: doc.customer?.name ?? "" }],
+                : [...p, { kind: doc.kind, id: doc.id, code: doc.code, customerName: doc.customer?.name ?? "" }],
             );
             setScannedNote((n) => [...n, doc.code]);
           }}
