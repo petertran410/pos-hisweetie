@@ -195,10 +195,52 @@ export const smaxChatApi = {
   bookDelivery: (body: {
     invoiceId?: number;
     invoiceIds?: number[];
+    /** Phiếu ký gửi: gộp chung tin với hóa đơn được. */
+    consignmentIds?: number[];
     orderId?: number;
     orderIds?: number[];
     text: string;
     confirmed?: boolean;
   }): Promise<{ ok: true }> =>
     apiClient.post("/smax/chat/delivery-booking", body),
+
+  /** Tin đặt xe đã gửi của 1 hóa đơn / đơn đặt hàng (mới nhất trước). */
+  deliveryBookingHistory: (params: {
+    invoiceId?: number;
+    consignmentId?: number;
+    orderId?: number;
+  }): Promise<DeliveryBookingHistoryItem[]> =>
+    apiClient.get("/smax/chat/delivery-booking/history", params),
+
+  /** Thu hồi tin đặt xe trong nhóm Zalo (trong 24 giờ, cả tin gộp nhiều chứng từ). */
+  recallDeliveryBooking: (logId: number): Promise<{ ok: true }> =>
+    apiClient.post(`/smax/chat/delivery-booking/${logId}/recall`, { confirmed: true }),
+
+  /** Sửa tin đặt xe = thu hồi tin cũ + gửi tin mới (thu hồi lỗi → không gửi tin mới). */
+  editDeliveryBooking: (
+    logId: number,
+    body: { invoiceIds?: number[]; consignmentIds?: number[]; orderIds?: number[]; text: string },
+  ): Promise<{ ok: true }> =>
+    apiClient.post(`/smax/chat/delivery-booking/${logId}/edit`, { ...body, confirmed: true }),
+
+  /** Gửi lại đúng nội dung tin đặt xe vào nhóm Zalo. */
+  resendDeliveryBooking: (logId: number): Promise<{ ok: true }> =>
+    apiClient.post(`/smax/chat/delivery-booking/${logId}/resend`, { confirmed: true }),
 };
+
+export interface DeliveryBookingHistoryItem {
+  id: number;
+  sentAt: string;
+  userName: string;
+  text: string;
+  /** Mọi chứng từ gộp chung tin này (+ loại & id theo cùng thứ tự). */
+  codes: string[];
+  docs: { id: number; code: string; entityType: "invoices" | "consignments" | "orders" }[];
+  /** id tin cũ khi đây là tin đã sửa. */
+  editOf: number | null;
+  /** id tin gốc khi đây là tin gửi lại. */
+  resendOf: number | null;
+  recalledAt: string | null;
+  recalledBy: string | null;
+  canRecall: boolean;
+}

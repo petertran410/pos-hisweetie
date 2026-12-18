@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowDown,
@@ -20,6 +20,7 @@ import {
   Send,
   Store,
   Truck,
+  Undo2,
   User,
   X,
 } from "lucide-react";
@@ -31,6 +32,7 @@ import { useAuthStore } from "@/lib/store/auth";
 import type { Invoice } from "@/lib/types/invoice";
 import type { Order } from "@/lib/types/order";
 import { buildDefaults, formatPhone } from "./ShippingLabelA6Modal";
+import { parseBookingText, receiverForDoc } from "./deliveryBookingText";
 
 /**
  * Đặt xe giao hàng: soạn tin từ hóa đơn hoặc đơn đặt hàng (sửa được), gửi vào nhóm Zalo
@@ -68,6 +70,13 @@ const cleanName = (name: string) =>
 
 const line = (...parts: string[]) => parts.map((p) => p.trim()).filter(Boolean).join(" - ");
 
+/** "11:20 18/12" */
+export const timeDayMonth = (iso: string) => {
+  const d = new Date(iso);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(d.getHours())}:${p(d.getMinutes())} ${p(d.getDate())}/${p(d.getMonth() + 1)}`;
+};
+
 // Giới hạn độ dài tin (backend MaxLength 2000)
 const MAX_TEXT = 2000;
 
@@ -103,6 +112,8 @@ const formatKg = (kg: number) => {
 
 interface Receiver {
   docId: number;
+  /** Phiếu ký gửi gộp chung tin với hóa đơn (gửi kèm consignmentIds). */
+  consignment: boolean;
   code: string;
   name: string;
   phone: string;
@@ -120,6 +131,7 @@ const toReceiver = (doc: BookingDoc): Receiver => {
   if (carrier) {
     return {
       docId: doc.id,
+      consignment: (doc as { kind?: string }).kind === "consignment",
       code: doc.code || "",
       name: carrier.name,
       phone: cleanPhone(formatPhone(carrier.phone)),
@@ -132,6 +144,7 @@ const toReceiver = (doc: BookingDoc): Receiver => {
   }
   return {
     docId: doc.id,
+    consignment: (doc as { kind?: string }).kind === "consignment",
     code: doc.code || "",
     name: cleanName(d.receiverName),
     phone: cleanPhone(d.receiverPhone),
@@ -142,20 +155,30 @@ const toReceiver = (doc: BookingDoc): Receiver => {
   };
 };
 
+/** Sửa tin đã gửi: điền sẵn từ tin cũ; gửi = thu hồi tin cũ + gửi tin mới. */
+export interface DeliveryBookingEdit {
+  logId: number;
+  sentAt: string;
+  userName: string;
+  text: string;
+}
+
 type DeliveryBookingModalProps = {
   onClose: () => void;
   /** Mở từ "Đặt xe giao hàng" nhanh (mobile): quay lại bước chọn hóa đơn */
   onBack?: () => void;
+  edit?: DeliveryBookingEdit;
 } & (
   | { invoices: Invoice[]; orders?: never }
   | { orders: Order[]; invoices?: never }
 );
 
 export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
-  const { onClose, onBack } = props;
+  const { onClose, onBack, edit } = props;
   const isOrder = !!props.orders;
   const docs: BookingDoc[] = props.orders ?? props.invoices ?? [];
-  const docLabel = isOrder ? "đơn đặt hàng" : "hóa đơn";
+  const hasConsignment = docs.some((d) => (d as { kind?: string }).kind === "consignment");
+  const docLabel = isOrder ? "đơn đặt hàng" : hasConsignment ? "chứng từ" : "hóa đơn";
   // Người gửi / chi nhánh theo chứng từ đầu tiên
   const doc = docs[0];
   const multi = docs.length > 1;
@@ -168,13 +191,37 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
     retry: false,
   });
 
+  // Sửa tin: điền sẵn những gì đọc được từ tin cũ, phần còn lại lấy từ chứng từ
+  const parsed = useMemo(() => (edit ? parseBookingText(edit.text) : null), [edit]);
   const [senderId, setSenderId] = useState<number | null>(userId);
-  const [senderName, setSenderName] = useState("Diệp Trà");
-  const [senderPhone, setSenderPhone] = useState("");
-  const [branchAddress, setBranchAddress] = useState("");
-  const [receivers, setReceivers] = useState<Receiver[]>(() => docs.map(toReceiver));
-  const [payer, setPayer] = useState<Payer | null>(null);
-  const [vehicle, setVehicle] = useState<Vehicle>("Thông thường");
+  const [senderName, setSenderName] = useState(parsed?.sender?.name || "Diệp Trà");
+  const [senderPhone, setSenderPhone] = useState(parsed?.sender?.phone ?? "");
+  const [branchAddress, setBranchAddress] = useState(parsed?.sender?.address ?? "");
+  const [receivers, setReceivers] = useState<Receiver[]>(() =>
+    docs.map((d, i) => {
+      const r = toReceiver(d);
+      const old = parsed ? receiverForDoc(parsed, r.code, i, docs.length) : null;
+      return old
+        ? {
+            ...r,
+            name: old.name || r.name,
+            phone: old.phone,
+            address: old.address || r.address,
+            note: old.note,
+            weight: old.weight || r.weight,
+          }
+        : r;
+    }),
+  );
+  const [payer, setPayer] = useState<Payer | null>(() =>
+    parsed?.payer === PAYER_LABEL.sender ? "sender" : parsed?.payer === PAYER_LABEL.receiver ? "receiver" : null,
+  );
+  const [vehicle, setVehicle] = useState<Vehicle>(() =>
+    (VEHICLES as readonly string[]).includes(parsed?.vehicle ?? "") ? (parsed!.vehicle as Vehicle) : "Thông thường",
+  );
+  const [sendError, setSendError] = useState<string | null>(null);
+  // Sửa tin: giữ SĐT / địa chỉ người gửi của tin cũ tới khi đổi nhân viên
+  const keepOldSender = useRef(!!parsed?.sender);
 
   const updateReceiver = (i: number, patch: Partial<Receiver>) =>
     setReceivers((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
@@ -204,12 +251,12 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
   const sender = senderOptions?.find((u) => u.id === senderId);
   // SĐT theo nhân viên được chọn (sửa được sau đó)
   useEffect(() => {
-    setSenderPhone(formatPhone(sender?.phone));
+    setSenderPhone((cur) => (keepOldSender.current ? cur : formatPhone(sender?.phone)));
   }, [sender?.id, sender?.phone]);
   // Địa chỉ chi nhánh của chứng từ (Cài đặt → Chi nhánh)
   const branchSaved = branches?.find((b) => b.id === branchId)?.address ?? "";
   useEffect(() => {
-    setBranchAddress(branchSaved);
+    setBranchAddress((cur) => (keepOldSender.current ? cur : branchSaved));
   }, [branchSaved]);
 
   // Tin theo mẫu: tiêu đề + mã chứng từ │ NGƯỜI GỬI │ NGƯỜI NHẬN (1, 2…) │ thanh toán, phương tiện, ghi chú.
@@ -244,23 +291,45 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
     .map((b) => [b.heading, ...b.lines].filter(Boolean).join("\n"))
     .join("\n\n");
 
+  const queryClient = useQueryClient();
   const send = useMutation({
     mutationFn: () => {
-      const ids = receivers.map((r) => r.docId);
+      const ids = receivers.filter((r) => !r.consignment).map((r) => r.docId);
+      // Phiếu ký gửi gộp chung tin với hóa đơn
+      const consignmentIds = receivers.filter((r) => r.consignment).map((r) => r.docId);
       const docIds = isOrder
         ? ids.length > 1
           ? { orderIds: ids }
           : { orderId: ids[0] }
-        : ids.length > 1
-          ? { invoiceIds: ids }
-          : { invoiceId: ids[0] };
+        : {
+            ...(ids.length ? { invoiceIds: ids } : {}),
+            ...(consignmentIds.length ? { consignmentIds } : {}),
+          };
+      setSendError(null);
+      if (edit) {
+        return smaxChatApi.editDeliveryBooking(edit.logId, {
+          ...(isOrder ? { orderIds: ids } : { invoiceIds: ids, consignmentIds }),
+          text,
+        });
+      }
       return smaxChatApi.bookDelivery({ ...docIds, text, confirmed: true });
     },
     onSuccess: () => {
-      toast.success(`Đã gửi tin đặt xe vào nhóm ${target.data?.groupName ?? "đặt xe"}`);
+      toast.success(
+        edit
+          ? "Đã thu hồi tin cũ và gửi tin mới vào nhóm đặt xe"
+          : `Đã gửi tin đặt xe vào nhóm ${target.data?.groupName ?? "đặt xe"}`,
+      );
+      queryClient.invalidateQueries({ queryKey: ["delivery-booking-history"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-booking-candidates"] });
       onClose();
     },
-    onError: (e: Error) => toast.error(e.message || "Không gửi được tin đặt xe"),
+    onError: (e: Error) => {
+      // Sửa tin: lỗi thu hồi / gửi phải đọc được rõ → giữ trên màn hình, không chỉ toast
+      const msg = e.message || (edit ? "Không sửa được tin đặt xe" : "Không gửi được tin đặt xe");
+      if (edit) setSendError(msg);
+      toast.error(msg, { duration: edit ? 10_000 : undefined });
+    },
   });
 
   const receiverNo = (i: number) => (receivers.length > 1 ? ` ${i + 1}` : "");
@@ -328,7 +397,7 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
             </span>
             <div className="min-w-0">
               <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2 flex-wrap">
-                Đặt xe giao hàng
+                {edit ? "Sửa tin đặt xe" : "Đặt xe giao hàng"}
                 <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
                   {multi ? `${docs.length} ${docLabel}` : doc.code}
                 </span>
@@ -354,6 +423,17 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
         {/* Máy tính 3 cột: Người gửi + Vận chuyển │ Người nhận │ Xem trước (không phải cuộn).
             Điện thoại xếp dọc: Người gửi → Người nhận → Vận chuyển → Xem trước. */}
         <div className="flex-1 overflow-auto px-4 sm:px-6 py-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_20rem] gap-6 items-start">
+            {edit && (
+              <div className="lg:col-span-3 flex gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-3 text-sm text-amber-900">
+                <Info className="w-4 h-4 mt-0.5 shrink-0 text-amber-600" />
+                <p>
+                  Đang sửa tin đã gửi lúc{" "}
+                  <b>{timeDayMonth(edit.sentAt)}</b>{" "}
+                  ({edit.userName}). Khi gửi: <b>thu hồi tin cũ</b> trong nhóm Zalo rồi <b>gửi tin mới</b>. Thu hồi
+                  không được thì tin mới không được gửi.
+                </p>
+              </div>
+            )}
             {/* Người gửi */}
             <section className="min-w-0 space-y-3 lg:col-start-1 lg:row-start-1">
               <h3 className={sectionTitle}>
@@ -368,7 +448,10 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
                       size="form"
                       options={(senderOptions ?? []).map((u) => ({ value: String(u.id), label: u.name }))}
                       value={senderId ? String(senderId) : ""}
-                      onChange={(v) => setSenderId(v ? Number(v) : null)}
+                      onChange={(v) => {
+                        keepOldSender.current = false;
+                        setSenderId(v ? Number(v) : null);
+                      }}
                       placeholder="— Chọn nhân viên —"
                       searchPlaceholder="Tìm nhân viên…"
                     />
@@ -411,7 +494,7 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
               </h3>
               {receivers.map((r, i) => (
                 <div
-                  key={r.docId}
+                  key={`${r.consignment ? "kg" : "hd"}-${r.docId}`}
                   className={`space-y-3 ${receivers.length > 1 ? "rounded-xl border border-gray-200 p-3" : ""}`}>
                   {(receivers.length > 1 || r.viaCarrier) && (
                     <div className="flex items-center gap-1.5 text-sm font-medium text-gray-800">
@@ -493,12 +576,12 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
                   </div>
                 </div>
               ))}
-              {onBack && (
+              {onBack && !edit && (
                 <button
                   type="button"
                   onClick={onBack}
                   className="w-full h-11 rounded-xl border border-dashed border-gray-300 text-sm font-medium text-brand hover:bg-gray-50">
-                  + Thêm hóa đơn
+                  + Thêm hóa đơn / ký gửi
                 </button>
               )}
             </section>
@@ -633,6 +716,12 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
           </div>
         </div>
 
+        {sendError && (
+          <div role="alert" className="mx-4 sm:mx-6 mt-3 flex gap-2 rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+            <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+            <p className="min-w-0 break-words">{sendError}</p>
+          </div>
+        )}
         <div className="flex items-center justify-between gap-3 px-6 py-4 border-t">
           <p
             className={`text-xs flex items-center gap-1 min-w-0 ${blocked ? "text-red-600" : "text-gray-500"}`}>
@@ -657,8 +746,14 @@ export function DeliveryBookingModal(props: DeliveryBookingModalProps) {
               onClick={() => send.mutate()}
               disabled={!!missing || !!blocked || !target.data || send.isPending}
               className="px-5 py-2 text-sm font-medium text-white bg-brand rounded-xl hover:opacity-90 flex items-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed">
-              {send.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              Gửi tin đặt xe
+              {send.isPending ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : edit ? (
+                <Undo2 className="w-4 h-4" />
+              ) : (
+                <Send className="w-4 h-4" />
+              )}
+              {edit ? "Thu hồi & gửi tin mới" : "Gửi tin đặt xe"}
             </button>
           </div>
         </div>

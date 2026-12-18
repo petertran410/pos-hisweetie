@@ -17,7 +17,8 @@ interface DocumentScannerProps {
   packingType: ScanPurpose;
   /** Chứng từ đã chọn; documentType "any" → khoá dạng `${kind}:${id}` */
   selectedIds: (number | string)[];
-  onDocument: (document: ScannedDocument) => void;
+  /** Trả false: không báo "Đã thêm" (vd chứng từ đã xử lý theo cách khác). */
+  onDocument: (document: ScannedDocument) => void | false;
   onClose: () => void;
   /** Tiêu đề thay cho "Quét QR hóa đơn…" */
   title?: string;
@@ -229,8 +230,9 @@ export function DocumentScanner({
               ) {
                 toast.info(`${document.code} đã được chọn`);
               } else {
-                onDocumentRef.current(document);
-                toast.success(`Đã thêm ${document.code}`);
+                if (onDocumentRef.current(document) !== false) {
+                  toast.success(`Đã thêm ${document.code}`);
+                }
               }
             } catch (error) {
               toast.error(

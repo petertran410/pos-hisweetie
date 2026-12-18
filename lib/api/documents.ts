@@ -1,6 +1,7 @@
 import { apiClient } from "@/lib/config/api";
 import type { ColdCargoItem } from "@/lib/types/cold-cargo-warning";
 import type { InvoicePaymentNote } from "@/lib/types/invoice";
+import type { ActiveDeliveryBooking } from "@/lib/api/invoices";
 
 export interface ScannedDocument {
   kind: "invoice" | "consignment";
@@ -14,6 +15,8 @@ export interface ScannedDocument {
   coldItemCount?: number;
   coldItems?: ColdCargoItem[];
   paymentNote?: InvoicePaymentNote | null;
+  /** Chỉ khi quét để đặt xe: tin đặt xe còn hiệu lực của hóa đơn (null = chưa đặt xe). */
+  deliveryBooking?: ActiveDeliveryBooking | null;
 }
 
 /** Quét QR để báo đơn (3 loại phiếu) hoặc để chọn hóa đơn đặt xe giao hàng. */
