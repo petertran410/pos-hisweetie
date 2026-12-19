@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { API_URL, getAuthHeaders } from "@/lib/config/api";
 import { printTemplatesApi } from "@/lib/api/print-templates";
 import {
@@ -13,11 +14,21 @@ import {
 } from "@/lib/utils/html-safety";
 import {
   MM_TO_PX,
+  type Paper,
   contentWidthMm,
   pageRule,
   pageSizeMm,
   parsePaper,
+  rollPrintableWidth,
 } from "@/lib/utils/paper";
+import {
+  type ThermalPrinter,
+  canvasToMono,
+  escPosRaster,
+  getThermalPrinter,
+  sendToThermalPrinter,
+  thermalHead,
+} from "@/lib/utils/thermal-printer";
 
 const ITEM_TABLE_HEADER_GROUPS = [
   ["san pham", "ten hang", "hang hoa", "ma hang"],
@@ -230,11 +241,43 @@ export function templatePageRule(
 }
 
 /**
+ * In theo khổ giấy của mẫu. Mẫu giấy cuộn (K58, K80…) mà trình duyệt này đã
+ * chọn máy in nhiệt Bluetooth → in thẳng ra máy đó; còn lại → hộp thoại in.
+ */
+async function printInFrame(
+  content: string,
+  template: TemplatePaper | undefined,
+  fallbackPaper = "A5"
+): Promise<void> {
+  const paper = parsePaper(template?.paperSize, fallbackPaper);
+  const printer = paper.roll ? getThermalPrinter() : null;
+  if (!printer) return printInDialog(content, template, fallbackPaper);
+  try {
+    const { confirmed } = await printThermal(content, paper, printer);
+    if (confirmed) toast.success("Đã gửi lệnh in ra máy in Bluetooth");
+    else toast.warning(THERMAL_UNCONFIRMED, { duration: 10_000 });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    toast.error(`Không in được ra máy in Bluetooth: ${reason}`, {
+      duration: 10_000,
+      action: {
+        label: "Mở hộp thoại in",
+        onClick: () => void printInDialog(content, template, fallbackPaper),
+      },
+    });
+  }
+}
+
+/** Máy in không trả lời lệnh hỏi trạng thái: đã gửi nhưng không chắc phiếu ra. */
+export const THERMAL_UNCONFIRMED =
+  "Đã gửi lệnh in nhưng máy in Bluetooth chưa phản hồi. Nếu phiếu không ra, kiểm tra máy in đã bật và không đang nối với điện thoại.";
+
+/**
  * In nội dung trong iframe ẩn, ĐÚNG khổ giấy của mẫu (máy in nhận khổ này).
  * Giấy cuộn: đo chiều dài phiếu rồi đặt trang dài đúng bằng đó, đỡ in thừa
  * giấy trắng. Resolve khi hộp thoại in đóng.
  */
-async function printInFrame(
+async function printInDialog(
   content: string,
   template: TemplatePaper | undefined,
   fallbackPaper = "A5"
@@ -285,11 +328,36 @@ async function printInFrame(
   });
 }
 
-/** Chọn mẫu in (chỉ định → mặc định → đầu tiên) và render nội dung cho entity. */
+type PickableTemplate = { id: number; isDefault?: boolean; paperSize?: string | null };
+
+/**
+ * Mẫu dùng để in: mẫu được chỉ định → (khi in, trên máy đã chọn máy in nhiệt
+ * Bluetooth) mẫu giấy cuộn, ưu tiên đúng khổ máy in → mẫu mặc định → mẫu đầu tiên.
+ */
+function pickTemplate<T extends PickableTemplate>(
+  templates: T[],
+  templateId?: number,
+  forPrinter = true
+): T {
+  const chosen = templateId ? templates.find((t) => t.id === templateId) : undefined;
+  if (chosen) return chosen;
+  const printer = forPrinter ? getThermalPrinter() : null;
+  if (printer) {
+    const rolls = templates.filter((t) => parsePaper(t.paperSize).roll);
+    const fits = rolls.filter((t) => parsePaper(t.paperSize).width === printer.paper);
+    const roll = fits.find((t) => t.isDefault) ?? fits[0] ?? rolls.find((t) => t.isDefault) ?? rolls[0];
+    if (roll) return roll;
+  }
+  return templates.find((t) => t.isDefault) ?? templates[0];
+}
+
+/** Chọn mẫu in (`pickTemplate`) và render nội dung cho entity. */
 async function renderEntityPrint(
   templateFor: string,
   entityId: number,
-  templateId?: number
+  templateId?: number,
+  /** false: dựng ảnh gửi đi (Zalo), không đổi mẫu theo máy in của máy này. */
+  forPrinter = true
 ): Promise<{
   template: { id: number; paperSize?: string | null; orientation?: string | null };
   content: string;
@@ -303,11 +371,7 @@ async function renderEntityPrint(
     throw new Error(`Chưa có mẫu in cho loại "${templateFor}"`);
   }
 
-  // Ưu tiên mẫu được chỉ định; fallback mẫu mặc định / mẫu đầu tiên.
-  const template =
-    (templateId && templates.find((t: any) => t.id === templateId)) ||
-    templates.find((t: any) => t.isDefault) ||
-    templates[0];
+  const template = pickTemplate(templates, templateId, forPrinter);
 
   const preview = await printTemplatesApi.renderPreview(template.id, entityId);
 
@@ -389,7 +453,7 @@ export async function printDeliverySlip(
     throw new Error("Chưa có mẫu in phiếu giao hàng");
   }
 
-  const template = templates.find((t: any) => t.isDefault) || templates[0];
+  const template = pickTemplate(templates);
   const resolvedEntityType =
     entityType === "order" ? "order_delivery" : "invoice_delivery";
 
@@ -539,21 +603,18 @@ function paginate(units: PrintUnit[], first: number, next: number): PrintUnit[][
   return pages;
 }
 
-export async function renderPrintImage(
-  templateFor: "invoice" | "order",
-  entityId: number,
-  fileName: string
-): Promise<File[]> {
-  const { template, content } = await renderEntityPrint(templateFor, entityId);
-  const paper = parsePaper(template.paperSize);
-  const page = pageSizeMm(paper, template.orientation === "landscape");
-  const width = Math.round(page.width * MM_TO_PX);
-
+/**
+ * Dựng bản in trong iframe ẩn rộng `width` px (lề `padding` mm như khi in) để
+ * chụp thành ảnh: ảnh ngoài và font được nhúng sẵn, vì ảnh SVG không tải được.
+ */
+async function withSnapshotFrame<T>(
+  content: string,
+  width: number,
+  padding: { x: number; y: number },
+  capture: (doc: Document) => Promise<T>
+): Promise<T> {
   // Ảnh ngoài làm "bẩn" canvas → nhúng thẳng data URL
-  const parsed = new DOMParser().parseFromString(
-    addPrintSerialNumberColumn(content, templateFor),
-    "text/html"
-  );
+  const parsed = new DOMParser().parseFromString(content, "text/html");
   await Promise.all(
     [...parsed.images].map(async (img) => {
       const data = await imageToDataUrl(img.src);
@@ -581,7 +642,7 @@ export async function renderPrintImage(
       buildPrintDocumentHtml(parsed.body.innerHTML, undefined, { fontCss }).replace(
         "</head>",
         // Lề giấy như khi in (@page margin) + nền trắng
-        `<style>body{padding:${paper.marginY}mm ${paper.marginX}mm;background:#fff}</style></head>`
+        `<style>body{padding:${padding.y}mm ${padding.x}mm;background:#fff}</style></head>`
       )
     );
     doc.close();
@@ -589,57 +650,158 @@ export async function renderPrintImage(
     await waitForPrintFonts(doc);
     // Mồi font cho ảnh SVG, nếu không trang chụp đầu có thể mất chữ.
     await warmUpEmbeddedPrintFonts(faceCss);
-    // Giấy cuộn: 1 ảnh dài bằng cả phiếu; giấy tờ: chia trang theo chiều cao tờ
-    const pageHeight = page.height
-      ? Math.round(page.height * MM_TO_PX)
-      : doc.documentElement.scrollHeight;
-    // Lề trên/dưới mỗi trang = padding của body
-    const margin = Math.round(paper.marginY * MM_TO_PX);
-    const units = printUnits(doc);
-    const pages = page.height
-      ? paginate(units, pageHeight - margin, pageHeight - 2 * margin)
-      : [units];
-
-    // x2 cho chữ nét khi khách phóng to trên Zalo
-    const scale = 2;
-    const files: File[] = [];
-    for (let i = 0; i < pages.length; i++) {
-      const keep = new Set(pages[i].map((u) => u.el));
-      const saved = units.map((u) => u.el.style.display);
-      units.forEach((u) => {
-        if (!keep.has(u.el)) u.el.style.display = "none";
-      });
-      const xhtml = new XMLSerializer().serializeToString(doc.documentElement);
-      units.forEach((u, k) => (u.el.style.display = saved[k]));
-
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${pageHeight}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
-      const image = new Image();
-      image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-      await image.decode();
-
-      const canvas = document.createElement("canvas");
-      canvas.width = width * scale;
-      canvas.height = pageHeight * scale;
-      const ctx = canvas.getContext("2d")!;
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.scale(scale, scale);
-      ctx.drawImage(image, 0, 0);
-      if (pages.length > 1) {
-        ctx.fillStyle = "#666";
-        ctx.font = "10px sans-serif";
-        ctx.textAlign = "right";
-        ctx.fillText(`Trang ${i + 1}/${pages.length}`, width - margin, pageHeight - margin / 2);
-      }
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/png")
-      );
-      if (!blob) throw new Error("Không chụp được bản in");
-      const name = pages.length > 1 ? `${fileName}-${i + 1}.png` : `${fileName}.png`;
-      files.push(new File([blob], name, { type: "image/png" }));
-    }
-    return files;
+    return await capture(doc);
   } finally {
     iframe.remove();
   }
+}
+
+/**
+ * Vẽ tài liệu (XHTML đã serialize) cỡ `width`×`height` px lên canvas nền trắng,
+ * phóng `scale` lần. Ảnh SVG nạp font dần (mỗi độ đậm × bảng chữ một file):
+ * vẽ lại tới khi lượng mực đứng yên ~100 ms, kẻo phiếu đầu tiên mất chữ.
+ */
+async function drawSnapshot(
+  xhtml: string,
+  width: number,
+  height: number,
+  scale: number
+): Promise<HTMLCanvasElement> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject width="100%" height="100%">${xhtml}</foreignObject></svg>`;
+  const image = new Image();
+  image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await image.decode();
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  const draw = () => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, 0, 0);
+    ctx.drawImage(image, 0, 0);
+    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+    let ink = 0;
+    for (let i = 0; i < data.length; i += 4) if (data[i] < 128) ink++;
+    return ink;
+  };
+  const deadline = performance.now() + 3000;
+  let last = draw();
+  for (let stable = 0; stable < 3 && performance.now() < deadline; ) {
+    await new Promise((resolve) => setTimeout(resolve, 35));
+    const ink = draw();
+    stable = ink > 0 && ink === last ? stable + 1 : 0;
+    last = ink;
+  }
+  return canvas;
+}
+
+export async function renderPrintImage(
+  templateFor: "invoice" | "order",
+  entityId: number,
+  fileName: string
+): Promise<File[]> {
+  const { template, content } = await renderEntityPrint(
+    templateFor,
+    entityId,
+    undefined,
+    false
+  );
+  const paper = parsePaper(template.paperSize);
+  const page = pageSizeMm(paper, template.orientation === "landscape");
+  const width = Math.round(page.width * MM_TO_PX);
+
+  return withSnapshotFrame(
+    addPrintSerialNumberColumn(content, templateFor),
+    width,
+    { x: paper.marginX, y: paper.marginY },
+    async (doc) => {
+      // Giấy cuộn: 1 ảnh dài bằng cả phiếu; giấy tờ: chia trang theo chiều cao tờ
+      const pageHeight = page.height
+        ? Math.round(page.height * MM_TO_PX)
+        : doc.documentElement.scrollHeight;
+      // Lề trên/dưới mỗi trang = padding của body
+      const margin = Math.round(paper.marginY * MM_TO_PX);
+      const units = printUnits(doc);
+      const pages = page.height
+        ? paginate(units, pageHeight - margin, pageHeight - 2 * margin)
+        : [units];
+
+      // x2 cho chữ nét khi khách phóng to trên Zalo
+      const scale = 2;
+      const files: File[] = [];
+      for (let i = 0; i < pages.length; i++) {
+        const keep = new Set(pages[i].map((u) => u.el));
+        const saved = units.map((u) => u.el.style.display);
+        units.forEach((u) => {
+          if (!keep.has(u.el)) u.el.style.display = "none";
+        });
+        const xhtml = new XMLSerializer().serializeToString(doc.documentElement);
+        units.forEach((u, k) => (u.el.style.display = saved[k]));
+
+        const canvas = await drawSnapshot(xhtml, width, pageHeight, scale);
+        if (pages.length > 1) {
+          const ctx = canvas.getContext("2d")!;
+          ctx.fillStyle = "#666";
+          ctx.font = "10px sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(`Trang ${i + 1}/${pages.length}`, width - margin, pageHeight - margin / 2);
+        }
+        const blob = await new Promise<Blob | null>((resolve) =>
+          canvas.toBlob(resolve, "image/png")
+        );
+        if (!blob) throw new Error("Không chụp được bản in");
+        const name = pages.length > 1 ? `${fileName}-${i + 1}.png` : `${fileName}.png`;
+        files.push(new File([blob], name, { type: "image/png" }));
+      }
+      return files;
+    }
+  );
+}
+
+/**
+ * In mẫu giấy cuộn ra máy in nhiệt Bluetooth: chụp phiếu thành ảnh đúng số
+ * điểm của đầu in (8 điểm/mm) rồi gửi lệnh ESC/POS. Trang rộng bằng vùng in
+ * của khổ mẫu, lề 1,5 mm (giống app). Mẫu hẹp hơn đầu in → giữ cỡ, đặt giữa;
+ * rộng hơn → thu nhỏ cho vừa.
+ */
+async function printThermal(
+  content: string,
+  paper: Paper,
+  printer: ThermalPrinter
+): Promise<{ confirmed: boolean }> {
+  const head = thermalHead(printer);
+  const own = rollPrintableWidth(paper.width);
+  const pageMm = Math.max(own, head.widthMm);
+  const width = Math.round(pageMm * MM_TO_PX);
+  const padding = { x: 1.5 + (pageMm - own) / 2, y: paper.marginY };
+  const canvas = await withSnapshotFrame(content, width, padding, (doc) =>
+    drawSnapshot(
+      new XMLSerializer().serializeToString(doc.documentElement),
+      width,
+      doc.documentElement.scrollHeight,
+      head.dots / width
+    )
+  );
+  const image = canvasToMono(canvas);
+  if (!image.height) throw new Error("Phiếu in trống");
+  return sendToThermalPrinter(escPosRaster(image));
+}
+
+/** Phiếu in thử: kiểm tra máy in đã nối và đúng khổ (khung cách đều hai mép). */
+export async function printThermalTest(
+  printer: ThermalPrinter
+): Promise<{ confirmed: boolean }> {
+  const head = thermalHead(printer);
+  const time = new Date().toLocaleString("vi-VN");
+  const content = `
+    <div style="border:1px solid #000;padding:6px;text-align:center">
+      <div style="font-size:16px;font-weight:700">IN THỬ</div>
+      <div>Máy in Bluetooth · giấy ${printer.paper} mm</div>
+      <div style="font-size:11px">Vùng in ${head.widthMm} mm · ${time}</div>
+    </div>
+    <div style="margin-top:6px;font-size:11px">Khung cách đều hai mép giấy là đúng khổ.</div>`;
+  return printThermal(content, parsePaper(`K${printer.paper}`), printer);
 }
