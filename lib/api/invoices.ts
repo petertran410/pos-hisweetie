@@ -166,13 +166,28 @@ export interface CreateInvoiceFromOrderRequest {
 
 /** Hóa đơn còn cần giao, để chọn đặt xe (mọi người dùng, theo chi nhánh được phép). */
 export interface DeliveryBookingCandidate {
+  /** Hóa đơn hoặc phiếu ký gửi (gộp chung 1 tin đặt xe được). */
+  kind: "invoice" | "consignment";
   id: number;
   code: string;
+  /** Trạng thái theo loại chứng từ (hóa đơn / phiếu ký gửi). */
   status: number;
+  date: string;
   customer: { name: string } | null;
   deliveryMode: "direct" | "carrier" | null;
   deliveryCarrier: { id: number; name: string } | null;
   delivery: { address: string | null; weight: number | null } | null;
+  /** Đã đặt xe giao hàng: tin đặt xe mới nhất chưa thu hồi (null = chưa đặt xe). */
+  deliveryBooking: ActiveDeliveryBooking | null;
+}
+
+export interface ActiveDeliveryBooking {
+  /** id nhật ký của tin (dùng để sửa / thu hồi). */
+  logId: number;
+  sentAt: string;
+  userName: string;
+  /** Còn trong 24 giờ: sửa / thu hồi được. */
+  canEdit: boolean;
 }
 
 export const invoicesApi = {
@@ -186,9 +201,15 @@ export const invoicesApi = {
     to?: string;
   }): Promise<DeliveryBookingCandidate[]> =>
     apiClient.get("/invoices/delivery-booking/candidates", params),
-  /** Dữ liệu soạn tin đặt xe (người nhận, chành, khối lượng), đúng thứ tự ids. */
-  getDeliveryBookingDocs: (ids: number[]): Promise<Invoice[]> =>
-    apiClient.get("/invoices/delivery-booking/docs", { ids: ids.join(",") }),
+  /** Dữ liệu soạn tin đặt xe (người nhận, chành, khối lượng) của hóa đơn + phiếu ký gửi. */
+  getDeliveryBookingDocs: (
+    ids: number[],
+    consignmentIds: number[] = [],
+  ): Promise<(Invoice & { kind: "invoice" | "consignment" })[]> =>
+    apiClient.get("/invoices/delivery-booking/docs", {
+      ids: ids.join(","),
+      ...(consignmentIds.length ? { consignmentIds: consignmentIds.join(",") } : {}),
+    }),
   /**
    * Tổng các cột tiền của TOÀN BỘ hóa đơn match filter (không phân trang).
    * Dùng cho hàng "tổng" hiển thị ngay dưới header bảng hóa đơn.
