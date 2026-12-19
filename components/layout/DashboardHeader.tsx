@@ -20,6 +20,7 @@ import { ROUTE_PERMISSIONS } from "@/lib/permissions/registry";
 import { useReportAccess } from "@/lib/permissions/reportPermissions";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { DeliveryBookingQuick } from "../invoices/DeliveryBookingQuick";
+import { ThermalPrinterModal } from "../print-templates/ThermalPrinterModal";
 import {
   Menu,
   X,
@@ -36,6 +37,7 @@ export function DashboardHeader() {
   // ── Desktop states (giữ nguyên) ──
   const [hoveredMenu, setHoveredMenu] = useState<string | null>(null);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showPrinter, setShowPrinter] = useState(false);
   const userMenuRef = useRef<HTMLDivElement>(null);
   // Menu tài khoản: bấm ra ngoài khung hoặc Esc thì đóng
   useEffect(() => {
@@ -451,6 +453,14 @@ export function DashboardHeader() {
                       Thiết bị đăng nhập
                     </Link>
                     <button
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        setShowPrinter(true);
+                      }}
+                      className="w-full text-left px-4 py-2 text-sm hover:bg-gray-100">
+                      Máy in Bluetooth
+                    </button>
+                    <button
                       onClick={handleLogout}
                       className="w-full text-left px-4 py-2 text-sm text-red-600 hover:bg-gray-100">
                       Đăng xuất
@@ -745,6 +755,9 @@ export function DashboardHeader() {
       )}
       {showDeliveryQuick && (
         <DeliveryBookingQuick onClose={() => setShowDeliveryQuick(false)} />
+      )}
+      {showPrinter && (
+        <ThermalPrinterModal onClose={() => setShowPrinter(false)} />
       )}
     </header>
   );
