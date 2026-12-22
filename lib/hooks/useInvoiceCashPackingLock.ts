@@ -1,42 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { packingSlipsApi } from "@/lib/api/packing-slips";
+import { invoicesApi } from "@/lib/api/invoices";
 
-interface PackingSlipListResponse {
-  data?: unknown;
-}
-
-interface PackingSlipSummary {
-  cancelledAt?: string | null;
-  paymentMethod?: string | null;
-}
-
-function getPackingSlips(response: unknown): PackingSlipSummary[] {
-  if (Array.isArray(response)) return response;
-  if (
-    response &&
-    typeof response === "object" &&
-    Array.isArray((response as PackingSlipListResponse).data)
-  ) {
-    return (response as PackingSlipListResponse).data as PackingSlipSummary[];
-  }
-  return [];
-}
-
-export function hasActiveCashPackingSlip(response: unknown): boolean {
-  return getPackingSlips(response).some(
-    (packingSlip) =>
-      packingSlip &&
-      !packingSlip.cancelledAt &&
-      packingSlip.paymentMethod === "cash"
-  );
-}
-
+/**
+ * Hóa đơn có phiếu giao hàng thu tiền mặt chưa hủy → khóa "Xử lý hóa đơn" /
+ * đổi trạng thái / hủy (trừ Admin). Hỏi qua `/invoices/:id/cash-packing-lock`
+ * nên chỉ cần quyền xem hóa đơn, không cần quyền Giao hàng.
+ * Key nằm dưới "packing-slips" để thêm / sửa / hủy phiếu giao hàng làm mới luôn.
+ */
 export function useInvoiceCashPackingLock(invoiceId: number) {
   return useQuery({
-    queryKey: ["packing-slips", "invoice", invoiceId],
-    queryFn: () => packingSlipsApi.getPackingSlips({ invoiceId, limit: 100 }),
+    queryKey: ["packing-slips", "invoice-cash-lock", invoiceId],
+    queryFn: () => invoicesApi.getCashPackingLock(invoiceId),
     enabled: invoiceId > 0,
     staleTime: 30_000,
-    select: (response) => hasActiveCashPackingSlip(response),
+    select: (response) => response.locked === true,
   });
 }
