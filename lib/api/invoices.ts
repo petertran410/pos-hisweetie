@@ -217,6 +217,9 @@ export const invoicesApi = {
   getTotals: (params?: any): Promise<InvoicesTotalsResponse> => {
     return apiClient.get("/invoices/totals", params);
   },
+  /** Hóa đơn có phiếu giao hàng thu tiền mặt chưa hủy (chỉ cần quyền xem hóa đơn). */
+  getCashPackingLock: (id: number): Promise<{ locked: boolean }> =>
+    apiClient.get(`/invoices/${id}/cash-packing-lock`),
   getInvoice: (id: number): Promise<Invoice> => {
     return apiClient.get(`/invoices/${id}`);
   },
