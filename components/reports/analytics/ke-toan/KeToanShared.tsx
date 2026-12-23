@@ -81,6 +81,8 @@ export function PagedTable<T>({
   totals,
   rowKey,
   pageSize = 100,
+  onPageSizeChange,
+  unit,
   maxHeight = 620,
   empty,
 }: {
@@ -89,6 +91,10 @@ export function PagedTable<T>({
   totals?: T | null;
   rowKey?: (row: T, i: number) => string | number;
   pageSize?: number;
+  /** Có truyền → thanh phân trang đầy đủ như các trang danh sách (chọn số dòng + số trang). */
+  onPageSizeChange?: (n: number) => void;
+  /** Đơn vị sau tổng số dòng, vd. "sản phẩm". */
+  unit?: string;
   maxHeight?: number;
   empty?: string;
 }) {
@@ -159,11 +165,19 @@ export function PagedTable<T>({
         empty={empty}
       />
       <TablePagination
-        size="sm"
+        size={onPageSizeChange ? "md" : "sm"}
         page={current}
         total={total}
         limit={pageSize}
+        unit={unit}
         onPageChange={setPage}
+        onLimitChange={
+          onPageSizeChange &&
+          ((n) => {
+            onPageSizeChange(n);
+            setPage(1);
+          })
+        }
         framed={false}
       />
     </div>

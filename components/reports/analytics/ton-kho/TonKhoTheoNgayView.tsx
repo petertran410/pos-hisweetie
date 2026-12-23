@@ -4,27 +4,40 @@ import { useMemo, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { ColumnToggle } from "@/components/shared/ColumnToggle";
 import { ExportMenu } from "@/components/reports/ExportMenu";
-import type { TonKhoFilters, TonKhoRow } from "@/lib/api/analytics-ton-kho";
+import type {
+  MisaCell,
+  TonKhoFilters,
+  TonKhoMisa,
+  TonKhoRow,
+} from "@/lib/api/analytics-ton-kho";
 import {
   useExportTonKho,
   useTonKhoFilterOptions,
   useTonKhoTheoNgay,
 } from "@/lib/hooks/useAnalyticsTonKho";
-import { formatNumber } from "@/lib/utils";
+import { usePageSize } from "@/lib/hooks/usePageSize";
+import { formatDate, formatNumber } from "@/lib/utils";
 import { PagedTable, type KeToanColumn } from "../ke-toan/KeToanShared";
-import { ErrorBox, LoadingBlock, UpdatedAt } from "../mua-hang/MuaHangCommon";
+import {
+  ErrorBox,
+  LoadingBlock,
+  NoteBox,
+  UpdatedAt,
+} from "../mua-hang/MuaHangCommon";
 import { fmtDate } from "../mua-hang/muaHangFormat";
 import { Panel } from "../shared/AnalyticsCharts";
+import { MisaOnlyPanel } from "./MisaOnlyPanel";
 import { TonKhoFilterBar } from "./TonKhoFilterBar";
+import { misaQty, qty } from "./tonKhoFormat";
 
 type Column = KeToanColumn<TonKhoRow> & { label: string };
 
-/** Số tồn: tối đa 4 chữ số lẻ như file Excel; 0 / không có → để trống. */
-const qty = (v: unknown) =>
-  typeof v === "number" && v !== 0 ? formatNumber(v, "en-US", { max: 4 }) : "";
 const price = (v: unknown) => (typeof v === "number" ? formatNumber(v) : "");
 const negative = (v: unknown) =>
   typeof v === "number" && v < 0 ? "#C0392B" : undefined;
+/** Lệch (thừa hay thiếu) đều tô đỏ, khớp thì mờ đi. */
+const mismatch = (v: unknown) =>
+  typeof v !== "number" ? undefined : v ? "#C0392B" : "var(--dt-text-muted)";
 
 const text = (
   key: string,
@@ -68,6 +81,64 @@ const PRICE_COLUMNS: Column[] = [
   priceColumn("base", "Bảng giá chung"),
 ];
 
+const misaColumn = (
+  branch: { id: number; name: string },
+  key: keyof MisaCell,
+  label: string,
+  extra: Partial<Column>,
+): Column => ({
+  key: `misa-${key}-${branch.id}`,
+  label: `${label} ${branch.name}`,
+  align: "right",
+  value: (r) => r.misa?.cells[branch.id]?.[key],
+  format: misaQty,
+  sortable: true,
+  ...extra,
+});
+
+/** Vì sao số so với Misa của dòng này cần đọc khác đi. */
+const MISA_NOTE_COLUMN: Column = {
+  ...text("misaNote", "Ghi chú Misa", ({ misa }) =>
+    [
+      misa?.unit && `Tính theo ${misa.unit}`,
+      misa?.sharedWith.length &&
+        `Chung Mã Misa với ${misa.sharedWith.join(", ")}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  ),
+  // Chỉ nới rộng khi có chữ, để bảng không rộng thêm vì cột trống.
+  format: (v) =>
+    v ? <span className="block min-w-[240px]">{String(v)}</span> : "",
+};
+
+function MisaStatus({ misa }: { misa: TonKhoMisa }) {
+  if (misa.status !== "ok")
+    return (
+      <div className="mb-3">
+        <NoteBox>
+          {misa.status === "error"
+            ? "Chưa lấy được tồn trên Misa, bảng chỉ có tồn POS. Hãy tải lại sau ít phút."
+            : "Chưa có số tồn trên Misa của ngày này, bảng chỉ có tồn POS."}
+        </NoteBox>
+      </div>
+    );
+  return (
+    <div
+      className="mb-3 text-[12.5px]"
+      style={{ color: "var(--dt-text-secondary)" }}>
+      <b>
+        {misa.takenAt
+          ? `Tồn Misa lấy lúc ${formatDate(misa.takenAt)}.`
+          : "Tồn Misa là số đã lưu cuối ngày này, không đổi theo nếu Misa sửa chứng từ lùi ngày."}
+      </b>{" "}
+      Chênh lệch = tồn POS − tồn Misa. Hóa đơn được ghi vào Misa theo ngày đẩy,
+      nên hàng đã bán mà chưa đẩy cũng tạo chênh lệch (cột “Bán, chưa đẩy Misa”,
+      tính hóa đơn trong 14 ngày gần nhất).
+    </div>
+  );
+}
+
 /** Cột ẩn sẵn cho bảng đỡ rộng; file Excel luôn có đủ cột. */
 const HIDDEN_BY_DEFAULT = [
   "productType",
@@ -80,10 +151,13 @@ const HIDDEN_BY_DEFAULT = [
 export function TonKhoTheoNgayView() {
   const [filters, setFilters] = useState<TonKhoFilters>({});
   const [hidden, setHidden] = useState<string[]>(HIDDEN_BY_DEFAULT);
+  const [limit, setLimit] = usePageSize("tonKhoTheoNgayPageSize");
   const { data: options } = useTonKhoFilterOptions();
   const { data, isLoading, isFetching, error } = useTonKhoTheoNgay(filters);
   const exportFile = useExportTonKho();
 
+  const branches = data?.branches;
+  const misa = data?.misa;
   const columns = useMemo<Column[]>(() => {
     const stockColumn = (
       key: string,
@@ -98,15 +172,25 @@ export function TonKhoTheoNgayView() {
       color: negative,
       sortable: true,
     });
+    const compared = misa?.status === "ok" ? misa.branches : [];
     return [
       ...PRODUCT_COLUMNS,
-      ...(data?.branches ?? []).map((b) =>
+      // Số Misa đứng ngay sau tồn POS của cùng kho để đối chiếu theo hàng ngang.
+      ...(branches ?? []).flatMap((b) => [
         stockColumn(`branch-${b.id}`, b.name, (r) => r.stock[b.id]),
-      ),
+        ...(compared.some((m) => m.id === b.id)
+          ? [
+              misaColumn(b, "qty", "Tồn Misa", {}),
+              misaColumn(b, "diff", "Chênh lệch", { color: mismatch }),
+              misaColumn(b, "unpushed", "Bán, chưa đẩy Misa", { format: qty }),
+            ]
+          : []),
+      ]),
       stockColumn("total", "Tổng tồn", (r) => r.total),
+      ...(compared.length ? [MISA_NOTE_COLUMN] : []),
       ...PRICE_COLUMNS,
     ];
-  }, [data?.branches]);
+  }, [branches, misa]);
   const visible = useMemo(
     () => columns.filter((c) => !hidden.includes(c.key)),
     [columns, hidden],
@@ -131,6 +215,7 @@ export function TonKhoTheoNgayView() {
           retailHcm: null,
           base: null,
         },
+        misa: { unit: null, sharedWith: [], cells: data.misa.totals },
       }
     : null;
 
@@ -185,17 +270,21 @@ export function TonKhoTheoNgayView() {
               }
             />
           }>
+          <MisaStatus misa={data.misa} />
           <PagedTable
             columns={visible}
             rows={data.rows}
             totals={totals}
             rowKey={(r) => r.code}
-            pageSize={50}
+            pageSize={limit}
+            onPageSizeChange={setLimit}
+            unit="sản phẩm"
             empty="Không có sản phẩm nào khớp bộ lọc"
           />
-          <UpdatedAt at={data.updatedAt} count={data.rows.length} />
+          <UpdatedAt at={data.updatedAt} />
         </Panel>
       )}
+      {data && !error && <MisaOnlyPanel misa={data.misa} />}
     </>
   );
 }
