@@ -79,6 +79,12 @@ export const ANALYTICS_REPORTS: AnalyticsReportDef[] = [
       { slug: "dat-theo-don", label: "Đặt Theo Đơn" },
     ],
   },
+  {
+    slug: "ton-kho",
+    label: "Tồn Kho Theo Ngày",
+    perm: "reports:analytics_inventory",
+    pages: [{ slug: "", label: "Tồn Kho Theo Ngày" }],
+  },
 ];
 
 export const ANALYTICS_CONFIG_PERM = "reports:analytics_config";
