@@ -227,6 +227,8 @@ export interface LeadDashboardData {
   };
   /** Mốc tính "quá 24 giờ / 14 ngày". Khối "Cần xử lý" là tồn đọng hiện tại, không giới hạn theo kỳ. */
   asOf: string;
+  /** true = người xem chỉ thấy lead giao cho mình (Sale). */
+  ownOnly: boolean;
   kpis: LeadKpis;
   funnel: LeadFunnelStage[];
   bySource: LeadSourceRow[];
