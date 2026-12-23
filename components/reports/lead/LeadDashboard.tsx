@@ -60,6 +60,13 @@ export function LeadDashboard() {
                 : "Tổng quan lead, phễu chuyển đổi và hiệu suất nhân sự"}
             </p>
           </div>
+          {data?.ownOnly && (
+            <span
+              className="text-[11.5px] font-medium px-2 py-0.5 rounded-full mb-0.5"
+              style={{ background: "var(--dt-cyan-bg)", color: "var(--dt-text-secondary)" }}>
+              Chỉ lead giao cho bạn
+            </span>
+          )}
         </div>
 
         <LeadFilterBar
@@ -73,7 +80,11 @@ export function LeadDashboard() {
         ) : query.isError ? (
           <LeadError onRetry={() => query.refetch()} />
         ) : !data || isEmpty ? (
-          <LeadEmpty onReset={() => setFilterState(DEFAULT_LEAD_FILTERS)} />
+          <LeadEmpty
+            ownOnly={data?.ownOnly}
+            allTime={data?.period.from === null}
+            onReset={() => setFilterState(DEFAULT_LEAD_FILTERS)}
+          />
         ) : (
           <>
             <LeadKpiGrid kpis={data.kpis} compareLabel={data.period.compareLabel} />
