@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/config/api";
 import type {
   AnalyticsAxis,
   AnalyticsMetric,
+  SalesScopeFilters,
 } from "@/lib/api/analytics-reports";
 
 // Phân tích › Khách Hàng: trang ĐLCL Lermao / Mứt Lermao / Boduo / Phượng Hoàng,
@@ -18,7 +19,7 @@ export type DlclPage =
   | "xuat-data";
 
 /** Bộ lọc chung (thay các slicer Power BI của các trang). */
-export interface DlclFilters {
+export interface DlclFilters extends SalesScopeFilters {
   year: number;
   years?: number[];
   months?: number[];

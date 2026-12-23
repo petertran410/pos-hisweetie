@@ -568,6 +568,8 @@ export function infoSheet(o: {
   filters: DlclFilters;
   options?: DlclOptions;
   columnNames?: string[];
+  /** Bộ lọc khách / người bán đang chọn (salesScopeInfo). */
+  scope?: [string, string | undefined][];
 }): DlclSheet {
   const { filters: f, program: p } = o;
   const rows: [string, string | null | undefined][] = [
@@ -580,6 +582,7 @@ export function infoSheet(o: {
     ["Chương trình: thương hiệu", p.brand],
     ["Chương trình: danh mục", p.categories.join(", ")],
     ["Cột ĐLCL", f.distributorIds?.length ? o.columnNames?.join(", ") : null],
+    ...(o.scope ?? []),
     ["Phạm vi loại hàng", f.productTypes?.join(", ")],
     ["Thương hiệu", f.brands?.join(", ")],
     ["Danh mục hàng", f.categories?.join(", ")],

@@ -222,6 +222,15 @@ function CustomerPage() {
         filters={filters}
         onChange={setFilters}
         show={isAccounts ? ACCOUNT_FILTERS : FILTERS}
+        strip={
+          isAccounts
+            ? {
+                ...filters,
+                customerGroupId: accountGroupId,
+                representatives: undefined,
+              }
+            : undefined
+        }
       />
       {section === "demand" && (
         <div className="dt-panel p-3 flex flex-wrap items-center gap-3">

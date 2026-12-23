@@ -3,13 +3,14 @@ import type {
   AnalyticsMetric,
   CardValue,
   MetricRow,
+  SalesScopeFilters,
 } from "@/lib/api/analytics-reports";
 
 // Báo cáo Phân tích › Khách Hàng (thay report Power BI "Báo Cáo Khách Hàng").
 // Backend: /reports/analytics/khach-hang/*
 
 /** Bộ lọc chung (giống các tab Kinh Doanh): phạm vi loại hàng + lọc sản phẩm, đều chọn nhiều. */
-export interface KhFilters {
+export interface KhFilters extends SalesScopeFilters {
   year: number;
   months?: number[];
   /** Phạm vi loại hàng của sổ bán hàng; bỏ trống = mọi loại hàng. */

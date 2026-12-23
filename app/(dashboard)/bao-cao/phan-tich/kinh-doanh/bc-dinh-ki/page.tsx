@@ -34,6 +34,7 @@ import type {
   DkUnit,
   KdFilters,
 } from "@/lib/api/analytics-kinh-doanh";
+import { hasSalesScope } from "@/lib/api/analytics-reports";
 import { useCan } from "@/lib/hooks/useCan";
 import { useDebtTrackingSummary } from "@/lib/hooks/useDebtTracking";
 import {
@@ -259,7 +260,15 @@ function PeriodicPage() {
         filters={filters}
         onChange={setFilters}
         show={PRODUCT_FILTERS}
-        note="Kỳ đang chạy so với cùng số ngày của kỳ trước; kỳ đã trọn so trọn kỳ"
+        note={
+          tab === "tai-chinh" || tab === "kho"
+            ? "Tab Tài chính và Kho tính cả công ty, không theo bộ lọc khách, người bán, hàng"
+            : tab === "tom-tat" && hasSalesScope(filters)
+              ? "Thẻ Tài chính, Kho và Công nợ của Tóm tắt vẫn tính cả công ty"
+              : "Kỳ đang chạy so với cùng số ngày của kỳ trước; kỳ đã trọn so trọn kỳ"
+        }
+        strip={tab === "tai-chinh" || tab === "kho" ? false : undefined}
+        dk={{ unit, refDate }}
       />
 
       {sales.error ? (

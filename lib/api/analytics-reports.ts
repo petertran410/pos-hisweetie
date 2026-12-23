@@ -22,7 +22,56 @@ export const MAIN_PRODUCT_TYPES = [
 export const OTHER_TEAM_ID = 0;
 export const OTHER_TEAM_LABEL = "6.Khác (ngoài team)";
 
-export interface AnalyticsBusinessFilters {
+/** Tình trạng nợ như trang Theo dõi công nợ; NO_TERM = còn nợ nhưng chưa đặt hạn nợ. */
+export type DebtStatusFilter = "OVERDUE" | "DUE" | "NORMAL" | "NO_TERM";
+
+/** Bộ lọc khách / người bán dùng chung mọi trang Kinh Doanh (backend: SalesScopeQueryDto). */
+export interface SalesScopeFilters {
+  /** Nhóm khách hàng (customer_groups.id), chọn nhiều. */
+  customerGroupIds?: number[];
+  /** Đích danh khách (customers.id), chọn nhiều: tính cả tài khoản chính + phụ. */
+  customerIds?: number[];
+  /** Người bán ghi trên hoá đơn (users.id), chọn nhiều. */
+  sellerIds?: number[];
+  /** Công nợ hiện tại của khách (cộng tài khoản chính + phụ). */
+  debtState?: "owing" | "none";
+  debtStatus?: DebtStatusFilter[];
+  /** key = khách thuộc nhóm có chữ KEY / VIP (như tab Key PerSale). */
+  keyCustomer?: "key" | "normal";
+}
+
+export const DEBT_STATE_OPTIONS = [
+  { value: "owing", label: "Còn nợ" },
+  { value: "none", label: "Không nợ" },
+];
+export const DEBT_STATUS_OPTIONS: { value: DebtStatusFilter; label: string }[] =
+  [
+    { value: "OVERDUE", label: "Quá hạn" },
+    { value: "DUE", label: "Đến hạn" },
+    { value: "NORMAL", label: "Bình thường" },
+    { value: "NO_TERM", label: "Chưa đặt hạn nợ" },
+  ];
+export const KEY_CUSTOMER_OPTIONS = [
+  { value: "key", label: "Chỉ khách key" },
+  { value: "normal", label: "Chỉ khách thường" },
+];
+
+/** Chỉ lấy bộ lọc khách / người bán (chuyển bộ lọc giữa các API). */
+export const salesScopeOf = (f: SalesScopeFilters): SalesScopeFilters => ({
+  customerGroupIds: f.customerGroupIds,
+  customerIds: f.customerIds,
+  sellerIds: f.sellerIds,
+  debtState: f.debtState,
+  debtStatus: f.debtStatus,
+  keyCustomer: f.keyCustomer,
+});
+
+export const hasSalesScope = (f: SalesScopeFilters) =>
+  Object.values(salesScopeOf(f)).some((v) =>
+    Array.isArray(v) ? v.length > 0 : !!v,
+  );
+
+export interface AnalyticsBusinessFilters extends SalesScopeFilters {
   year: number;
   months?: number[];
   axis?: AnalyticsAxis;
@@ -50,6 +99,7 @@ export interface AnalyticsBusinessFilters {
 /** Chỉ giữ các bộ lọc API Tổng Quan nhận (backend chặn tham số lạ). */
 export function businessParams(f: AnalyticsBusinessFilters) {
   return {
+    ...salesScopeOf(f),
     year: f.year,
     months: f.months,
     axis: f.axis,

@@ -131,6 +131,7 @@ export function KhRetentionTab() {
         onChange={setFilters}
         options={options}
         singleMonth
+        strip={false}
         extra={
           <KhPeriodNote
             fetching={isFetching}

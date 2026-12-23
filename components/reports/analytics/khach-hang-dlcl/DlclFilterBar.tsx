@@ -8,8 +8,11 @@ import type {
   DlclOptions,
 } from "@/lib/api/analytics-khach-hang-dlcl";
 import { KD_NO_REP, KD_NO_REP_LABEL } from "@/lib/api/analytics-kinh-doanh";
+import { hasSalesScope, salesScopeOf } from "@/lib/api/analytics-reports";
 import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { METRIC_OPTIONS } from "../analyticsFormat";
+import { CustomerStrip } from "../kinh-doanh/CustomerStrip";
+import { SalesScopeRow } from "../kinh-doanh/SalesScopeRow";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
@@ -77,6 +80,7 @@ export function DlclFilterBar({
 
   const years = (options?.years ?? [filters.year]).slice().reverse();
   const hasExtra =
+    hasSalesScope(filters) ||
     !!filters.months?.length ||
     !!filters.representatives?.length ||
     !!filters.productTypes?.length ||
@@ -180,90 +184,109 @@ export function DlclFilterBar({
   };
 
   return (
-    <div className="dt-panel p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2.5">
-        {multiYear ? (
-          <div className="w-44">
-            <FilterMultiSelect
+    <>
+      <div className="dt-panel p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {multiYear ? (
+            <div className="w-44">
+              <FilterMultiSelect
+                options={years.map((y) => ({
+                  value: String(y),
+                  label: `Năm ${y}`,
+                }))}
+                values={(filters.years?.length
+                  ? filters.years
+                  : [filters.year]
+                ).map(String)}
+                onChange={(vals) => {
+                  const ys = vals.map(Number).sort((a, b) => a - b);
+                  if (!ys.length) return;
+                  set({ years: ys, year: ys[ys.length - 1] });
+                }}
+                placeholder="Chọn năm"
+                multiLabel={(n) => `${n} năm`}
+              />
+            </div>
+          ) : (
+            <AnalyticsSelect
               options={years.map((y) => ({
-                value: String(y),
+                key: String(y),
                 label: `Năm ${y}`,
               }))}
-              values={(filters.years?.length
-                ? filters.years
-                : [filters.year]
-              ).map(String)}
-              onChange={(vals) => {
-                const ys = vals.map(Number).sort((a, b) => a - b);
-                if (!ys.length) return;
-                set({ years: ys, year: ys[ys.length - 1] });
-              }}
-              placeholder="Chọn năm"
-              multiLabel={(n) => `${n} năm`}
+              value={String(filters.year)}
+              onChange={(k) => set({ year: Number(k) })}
+              className="w-36"
+            />
+          )}
+          <div className="w-44">
+            <FilterMultiSelect
+              options={MONTH_OPTIONS}
+              values={(filters.months ?? []).map(String)}
+              onChange={(vals) =>
+                set({ months: vals.map(Number).sort((a, b) => a - b) })
+              }
+              placeholder="Cả năm"
+              multiLabel={(n) => `${n} tháng`}
             />
           </div>
-        ) : (
-          <AnalyticsSelect
-            options={years.map((y) => ({ key: String(y), label: `Năm ${y}` }))}
-            value={String(filters.year)}
-            onChange={(k) => set({ year: Number(k) })}
-            className="w-36"
-          />
-        )}
-        <div className="w-44">
-          <FilterMultiSelect
-            options={MONTH_OPTIONS}
-            values={(filters.months ?? []).map(String)}
-            onChange={(vals) =>
-              set({ months: vals.map(Number).sort((a, b) => a - b) })
-            }
-            placeholder="Cả năm"
-            multiLabel={(n) => `${n} tháng`}
-          />
+          {!hideMetric && (
+            <div className="dt-seg" title="Tính toán bởi">
+              {METRIC_OPTIONS.map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  data-on={(filters.metric ?? "amount") === o.key}
+                  onClick={() => set({ metric: o.key })}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {extra}
+          <div className="flex-1" />
+          {status}
+          {hasExtra && (
+            <button
+              type="button"
+              onClick={reset}
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-2 rounded-lg hover:bg-gray-50"
+              style={{ color: "var(--dt-text-secondary)" }}>
+              <RotateCcw className="w-3.5 h-3.5" />
+              Xoá lọc
+            </button>
+          )}
         </div>
-        {!hideMetric && (
-          <div className="dt-seg" title="Tính toán bởi">
-            {METRIC_OPTIONS.map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                data-on={(filters.metric ?? "amount") === o.key}
-                onClick={() => set({ metric: o.key })}>
-                {o.label}
-              </button>
+
+        <SalesScopeRow filters={filters} onChange={set} />
+        {cells.length > 0 && (
+          <div
+            className={`grid gap-2.5 grid-cols-2 md:grid-cols-3 ${XL_COLS[Math.min(spans, 6)] ?? "xl:grid-cols-6"}`}>
+            {cells.map((c) => (
+              <div
+                key={c.key}
+                // Ô dài: trọn phần còn lại của hàng ở màn hình vừa, 2 cột khi đủ rộng.
+                className={
+                  c.wide ? `col-span-2 ${mdWide} xl:col-span-2` : undefined
+                }>
+                {c.el}
+              </div>
             ))}
           </div>
         )}
-        {extra}
-        <div className="flex-1" />
-        {status}
-        {hasExtra && (
-          <button
-            type="button"
-            onClick={reset}
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-2 rounded-lg hover:bg-gray-50"
-            style={{ color: "var(--dt-text-secondary)" }}>
-            <RotateCcw className="w-3.5 h-3.5" />
-            Xoá lọc
-          </button>
-        )}
       </div>
-
-      {cells.length > 0 && (
-        <div
-          className={`grid gap-2.5 grid-cols-2 md:grid-cols-3 ${XL_COLS[Math.min(spans, 6)] ?? "xl:grid-cols-6"}`}>
-          {cells.map((c) => (
-            <div
-              key={c.key}
-              // Ô dài: trọn phần còn lại của hàng ở màn hình vừa, 2 cột khi đủ rộng.
-              className={
-                c.wide ? `col-span-2 ${mdWide} xl:col-span-2` : undefined
-              }>
-              {c.el}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      {/* Chọn nhiều năm (Xuất Data): số khách key tính theo năm gần nhất đang chọn. */}
+      <CustomerStrip
+        filters={{
+          ...salesScopeOf(filters),
+          year: filters.year,
+          months: filters.months,
+          productTypes: filters.productTypes,
+          brands: filters.brands,
+          categories: filters.categories,
+          productCodes: filters.productCodes,
+          representatives: filters.representatives,
+        }}
+      />
+    </>
   );
 }
