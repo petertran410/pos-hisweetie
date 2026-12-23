@@ -33,10 +33,12 @@ import type {
 import { INVOICE_STATUS } from "@/lib/types/invoice";
 import { getDebtRuleTypeLabel } from "@/lib/api/debt-tracking";
 import { formatCurrency } from "@/lib/utils";
+import { printDeliverySlips, printEntities } from "@/lib/utils/print";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { CodeLink } from "../shared/CodeLink";
 import { ColumnToggle } from "../shared/ColumnToggle";
 import { TablePagination } from "../shared/TablePagination";
+import { PrintTemplateButton } from "../print-templates/PrintTemplateButton";
 import { usePageSize } from "@/lib/hooks/usePageSize";
 import { InvoicePickupSummaryModal } from "./InvoicePickupSummaryModal";
 import { MergeInvoicesModal } from "./MergeInvoicesModal";
@@ -611,6 +613,8 @@ export function InvoicesTable({
   const [deliveryInvoices, setDeliveryInvoices] = useState<Invoice[] | null>(null);
   const [isDeliveryLoading, setIsDeliveryLoading] = useState(false);
   const canBookDelivery = useCan("invoices", "update");
+  const [isPrinting, setIsPrinting] = useState(false);
+  const hasPermPrint = useCan("invoices", "print");
   const [sortBy, setSortBy] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc" | null>(null);
 
@@ -978,6 +982,24 @@ export function InvoicesTable({
       toast.error(err.message || "Không tải được hóa đơn");
     } finally {
       setIsDeliveryLoading(false);
+    }
+  };
+
+  /** In tất cả hóa đơn đã tick trong một bản in (như nút In ở dòng chi tiết). */
+  const handlePrintSelected = async (templateId?: number) => {
+    setIsPrinting(true);
+    try {
+      await printEntities("invoice", selectedIds, templateId);
+      // Đóng hộp thoại in hóa đơn xong thì in tiếp phiếu giao hàng của các hóa đơn đó
+      try {
+        await printDeliverySlips("invoice", selectedIds);
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : "Không thể in phiếu giao hàng");
+      }
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "In thất bại");
+    } finally {
+      setIsPrinting(false);
     }
   };
 
@@ -1367,7 +1389,7 @@ export function InvoicesTable({
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
             {/* Thao tác theo nhiều hóa đơn: chỉ hiện khi chọn từ 2 hóa đơn */}
             {selectedInvoices.length >= 2 && (
               <>
@@ -1402,6 +1424,15 @@ export function InvoicesTable({
                   </button>
                 )}
               </>
+            )}
+            {selectedInvoices.length > 0 && hasPermPrint && (
+              <PrintTemplateButton
+                templateFor="invoice"
+                variant="toolbar"
+                label={`In (${selectedInvoices.length})`}
+                loading={isPrinting}
+                onPrint={handlePrintSelected}
+              />
             )}
             {selectedInvoices.length > 0 && (
               <button

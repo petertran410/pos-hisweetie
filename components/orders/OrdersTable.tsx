@@ -21,11 +21,15 @@ import type { Order } from "@/lib/types/order";
 import type { CustomerSearchResult } from "@/lib/types/customer";
 import { getDebtRuleTypeLabel } from "@/lib/api/debt-tracking";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { printEntities } from "@/lib/utils/print";
+import { useCan } from "@/lib/hooks/useCan";
+import { toast } from "sonner";
 import { PermissionGate } from "../permissions/PermissionGate";
 import { CodeLink } from "../shared/CodeLink";
 import { InvoiceAlertIcons } from "../invoices/InvoiceAlertIcons";
 import { ColumnToggle } from "../shared/ColumnToggle";
 import { TablePagination } from "../shared/TablePagination";
+import { PrintTemplateButton } from "../print-templates/PrintTemplateButton";
 import { usePageSize } from "@/lib/hooks/usePageSize";
 import {
   EMPTY_ORDER_ADVANCED_SEARCH,
@@ -305,6 +309,8 @@ export function OrdersTable({
 }: OrdersTableProps) {
   const { selectedBranch } = useBranchStore();
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [isPrinting, setIsPrinting] = useState(false);
+  const hasPermPrint = useCan("orders", "print");
   const [expandedOrderId, setExpandedOrderId] = useState<number | null>(null);
   const [didAutoExpand, setDidAutoExpand] = useState(false);
   const [search, setSearch] = useState(() => filters?.search ?? "");
@@ -469,15 +475,35 @@ export function OrdersTable({
     }
   }, [autoExpandCode, orders, didAutoExpand]);
 
-  const toggleSelectAll = () =>
-    setSelectedIds(
-      selectedIds.length === orders.length ? [] : orders.map((o) => o.id)
+  // Đơn đã tick được giữ khi sang trang khác → ô "chọn tất cả" chỉ xét trang này.
+  const isPageFullySelected =
+    orders.length > 0 && orders.every((o) => selectedIds.includes(o.id));
+
+  const toggleSelectAll = () => {
+    const pageIds = orders.map((o) => o.id);
+    setSelectedIds((prev) =>
+      isPageFullySelected
+        ? prev.filter((id) => !pageIds.includes(id))
+        : [...new Set([...prev, ...pageIds])]
     );
+  };
 
   const toggleSelect = (id: number) =>
     setSelectedIds((prev) =>
       prev.includes(id) ? prev.filter((i) => i !== id) : [...prev, id]
     );
+
+  /** In tất cả đơn đã tick trong một bản in. */
+  const handlePrintSelected = async (templateId?: number) => {
+    setIsPrinting(true);
+    try {
+      await printEntities("order", selectedIds, templateId);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "In thất bại");
+    } finally {
+      setIsPrinting(false);
+    }
+  };
 
   const toggleExpand = (id: number) =>
     setExpandedOrderId((prev) => (prev === id ? null : id));
@@ -555,7 +581,7 @@ export function OrdersTable({
     <PermissionGate resource="orders" action="view">
       <div className="flex-1 flex flex-col overflow-hidden bg-white mt-4 mr-4 mb-4 border rounded-xl min-w-0">
         {/* ── Toolbar ── */}
-        <div className="border-b px-4 py-2.5 flex items-center justify-between gap-4 shrink-0">
+        <div className="border-b px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <h2 className="text-base font-semibold text-gray-900 whitespace-nowrap">
               Đặt hàng
@@ -578,7 +604,26 @@ export function OrdersTable({
               />
             </OrdersAdvancedSearch>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            {selectedIds.length > 0 && (
+              <>
+                {hasPermPrint && (
+                  <PrintTemplateButton
+                    templateFor="order"
+                    variant="toolbar"
+                    label={`In (${selectedIds.length})`}
+                    loading={isPrinting}
+                    onPrint={handlePrintSelected}
+                  />
+                )}
+                <button
+                  onClick={() => setSelectedIds([])}
+                  className="px-2 py-1.5 text-xs text-gray-500 hover:text-red-600"
+                  title="Bỏ chọn tất cả đơn đặt hàng">
+                  Bỏ chọn ({selectedIds.length})
+                </button>
+              </>
+            )}
             <PermissionGate resource="orders" action="create">
               <button
                 onClick={onCreateClick}
@@ -635,9 +680,7 @@ export function OrdersTable({
                 <th className="px-4 py-2.5 text-left w-10 sticky left-0 bg-gray-50">
                   <input
                     type="checkbox"
-                    checked={
-                      selectedIds.length === orders.length && orders.length > 0
-                    }
+                    checked={isPageFullySelected}
                     onChange={toggleSelectAll}
                     className="cursor-pointer"
                   />

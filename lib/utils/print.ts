@@ -215,6 +215,9 @@ export function buildPrintDocumentHtml(
       height: auto;
     }
     * { box-sizing: border-box; }
+    /* In nhiều phiếu một lần (printEntities): mỗi phiếu bắt đầu ở trang mới */
+    .print-doc { display: flow-root; }
+    .print-doc + .print-doc { break-before: page; }
   </style>
   <style>${options?.fontCss ?? printFontCss()}</style>
 </head>
@@ -243,26 +246,39 @@ export function templatePageRule(
 /**
  * In theo khổ giấy của mẫu. Mẫu giấy cuộn (K58, K80…) mà trình duyệt này đã
  * chọn máy in nhiệt Bluetooth → in thẳng ra máy đó; còn lại → hộp thoại in.
+ * `content` là mảng: nhiều phiếu cùng mẫu, in chung một lần.
  */
 async function printInFrame(
-  content: string,
+  content: string | string[],
   template: TemplatePaper | undefined,
   fallbackPaper = "A5"
 ): Promise<void> {
+  const contents = [content].flat();
   const paper = parsePaper(template?.paperSize, fallbackPaper);
   const printer = paper.roll ? getThermalPrinter() : null;
-  if (!printer) return printInDialog(content, template, fallbackPaper);
+  if (!printer) return printInDialog(contents, template, fallbackPaper);
+  let sent = 0;
   try {
-    const { confirmed } = await printThermal(content, paper, printer);
+    let confirmed = true;
+    // Gửi lần lượt từng phiếu để máy in cắt giấy sau mỗi phiếu
+    for (const item of contents) {
+      const result = await printThermal(item, paper, printer);
+      confirmed = confirmed && result.confirmed;
+      sent++;
+    }
     if (confirmed) toast.success("Đã gửi lệnh in ra máy in Bluetooth");
     else toast.warning(THERMAL_UNCONFIRMED, { duration: 10_000 });
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
-    toast.error(`Không in được ra máy in Bluetooth: ${reason}`, {
+    const progress =
+      contents.length > 1 ? ` (đã gửi ${sent}/${contents.length} phiếu)` : "";
+    toast.error(`Không in được ra máy in Bluetooth${progress}: ${reason}`, {
       duration: 10_000,
       action: {
         label: "Mở hộp thoại in",
-        onClick: () => void printInDialog(content, template, fallbackPaper),
+        // Chỉ các phiếu chưa gửi, tránh in trùng
+        onClick: () =>
+          void printInDialog(contents.slice(sent), template, fallbackPaper),
       },
     });
   }
@@ -275,10 +291,10 @@ export const THERMAL_UNCONFIRMED =
 /**
  * In nội dung trong iframe ẩn, ĐÚNG khổ giấy của mẫu (máy in nhận khổ này).
  * Giấy cuộn: đo chiều dài phiếu rồi đặt trang dài đúng bằng đó, đỡ in thừa
- * giấy trắng. Resolve khi hộp thoại in đóng.
+ * giấy trắng (nhiều phiếu: theo phiếu dài nhất). Resolve khi hộp thoại in đóng.
  */
 async function printInDialog(
-  content: string,
+  contents: string[],
   template: TemplatePaper | undefined,
   fallbackPaper = "A5"
 ): Promise<void> {
@@ -297,6 +313,14 @@ async function printInDialog(
     throw new Error("Không tạo được iframe in");
   }
 
+  // Lọc từng phiếu trước khi ghép: thẻ thiếu đóng trong mẫu không nuốt phiếu sau
+  const content =
+    contents.length > 1
+      ? contents
+          .map((c) => `<div class="print-doc">${sanitizePrintHtml(c)}</div>`)
+          .join("")
+      : contents[0];
+
   doc.open();
   doc.write(buildPrintDocumentHtml(content, pageRule(paper, landscape)));
   doc.close();
@@ -314,8 +338,11 @@ async function printInDialog(
       await waitForPrintFonts(doc);
       if (paper.roll) {
         // Luật @page đặt sau thắng luật trước. +2 mm để dòng cuối không tràn sang trang 2.
-        const height =
-          doc.documentElement.scrollHeight / MM_TO_PX + 2 * paper.marginY + 2;
+        const docs = [...doc.querySelectorAll<HTMLElement>(".print-doc")];
+        const contentHeight = docs.length
+          ? Math.max(...docs.map((d) => d.offsetHeight))
+          : doc.documentElement.scrollHeight;
+        const height = contentHeight / MM_TO_PX + 2 * paper.marginY + 2;
         const style = doc.createElement("style");
         style.textContent = pageRule(paper, landscape, height);
         doc.head.appendChild(style);
@@ -392,6 +419,110 @@ export async function printEntity(
     templateId
   );
   await printInFrame(addPrintSerialNumberColumn(content, templateFor), template);
+}
+
+/** Số phiếu dựng cùng lúc khi in hàng loạt. */
+const BULK_RENDER_CONCURRENCY = 5;
+/** Backend cho 300 lần dựng phiếu/phút/người; quá thì chờ hết cửa sổ rồi chạy tiếp. */
+const RATE_LIMIT_WAIT_MS = 10_000;
+const RATE_LIMIT_MAX_WAITS = 7;
+
+/** Dựng 1 phiếu; bị giới hạn tần suất (429) thì chờ rồi thử lại. */
+async function renderPreviewPatiently(
+  templateId: number,
+  entityId: number,
+  entityType?: string
+): Promise<string> {
+  for (let waits = 0; ; waits++) {
+    try {
+      const preview = await printTemplatesApi.renderPreview(
+        templateId,
+        entityId,
+        entityType
+      );
+      if (!preview?.content) {
+        throw new Error("Không render được nội dung in");
+      }
+      return preview.content;
+    } catch (error) {
+      const status = (error as { status?: number } | null)?.status;
+      if (status !== 429 || waits >= RATE_LIMIT_MAX_WAITS) throw error;
+      await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_WAIT_MS));
+    }
+  }
+}
+
+/**
+ * In nhiều chứng từ cùng loại trong MỘT bản in (một hộp thoại in / một file
+ * PDF), theo thứ tự `entityIds`, mỗi chứng từ bắt đầu ở trang mới. Một phiếu
+ * dựng lỗi → báo lỗi và không in gì, tránh thiếu phiếu mà không ai biết.
+ */
+async function printMany(
+  templateFor: string,
+  entityIds: number[],
+  options: { templateId?: number; entityType?: string; missing?: string } = {}
+): Promise<void> {
+  if (!entityIds.length) return;
+  const templates = await printTemplatesApi.getAll({
+    templateFor,
+    isActive: true,
+  });
+  if (!templates?.length) {
+    throw new Error(
+      options.missing ?? `Chưa có mẫu in cho loại "${templateFor}"`
+    );
+  }
+  const template = pickTemplate<PickableTemplate & TemplatePaper>(
+    templates,
+    options.templateId
+  );
+
+  const contents: string[] = new Array(entityIds.length);
+  let next = 0;
+  let failed = false;
+  const worker = async () => {
+    while (!failed && next < entityIds.length) {
+      const index = next++;
+      try {
+        const content = await renderPreviewPatiently(
+          template.id,
+          entityIds[index],
+          options.entityType
+        );
+        contents[index] = addPrintSerialNumberColumn(content, templateFor);
+      } catch (error) {
+        failed = true;
+        throw error;
+      }
+    }
+  };
+  await Promise.all(
+    Array.from(
+      { length: Math.min(BULK_RENDER_CONCURRENCY, entityIds.length) },
+      worker
+    )
+  );
+  await printInFrame(contents, template);
+}
+
+/** Như `printEntity` nhưng cho nhiều chứng từ đã tick, gộp vào một bản in. */
+export function printEntities(
+  templateFor: string,
+  entityIds: number[],
+  templateId?: number
+): Promise<void> {
+  return printMany(templateFor, entityIds, { templateId });
+}
+
+/** Như `printDeliverySlip` nhưng cho nhiều chứng từ, gộp vào một bản in. */
+export function printDeliverySlips(
+  entityType: "order" | "invoice",
+  entityIds: number[]
+): Promise<void> {
+  return printMany("delivery", entityIds, {
+    entityType: entityType === "order" ? "order_delivery" : "invoice_delivery",
+    missing: "Chưa có mẫu in phiếu giao hàng",
+  });
 }
 
 const PENDING_PRINT_KEY = "pending-print";
