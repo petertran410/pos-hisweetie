@@ -155,6 +155,7 @@ export const ACTION_LABELS: Record<string, string> = {
   analytics_periodic: "Phân tích - Định kì / Hằng tuần",
   analytics_accounting: "Phân tích - Kế toán",
   analytics_purchasing: "Phân tích - Chuyển kho / Thu mua",
+  analytics_inventory: "Phân tích - Tồn kho theo ngày",
   analytics_kpi: "Phân tích - KPI Sale",
   analytics_config: "Phân tích - Sửa cấu hình",
   // ── Báo cáo chi tiết (mỗi loại = 1 quyền, khớp backend reports:*) ──
@@ -391,6 +392,7 @@ export const REPORT_SUBGROUPS: ReportSubgroup[] = [
       "analytics_periodic",
       "analytics_accounting",
       "analytics_purchasing",
+      "analytics_inventory",
       "analytics_kpi",
       "analytics_config",
     ],
@@ -475,6 +477,7 @@ export const REPORT_LEAF_LABELS: Record<string, string> = {
   analytics_periodic: "Định kì / Hằng tuần",
   analytics_accounting: "Kế toán",
   analytics_purchasing: "Chuyển kho / Thu mua",
+  analytics_inventory: "Tồn kho theo ngày (xem + xuất Excel)",
   analytics_kpi: "KPI Sale",
   analytics_config: "Sửa cấu hình",
 };

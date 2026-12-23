@@ -93,6 +93,7 @@ export const REPORT_VIEWTYPE_PERMISSION: Record<
     Periodic: "reports:analytics_periodic",
     Accounting: "reports:analytics_accounting",
     Purchasing: "reports:analytics_purchasing",
+    Inventory: "reports:analytics_inventory",
     Kpi: "reports:analytics_kpi",
     Config: "reports:analytics_config",
   },
