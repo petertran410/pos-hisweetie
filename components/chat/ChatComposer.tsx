@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   Sparkles,
+  FileBadge,
   FileText,
   Images,
   Loader2,
@@ -39,6 +40,7 @@ import type {
   LibraryFile,
   MentionMember,
   OutgoingAttachment,
+  PublicationFile,
 } from "@/lib/types/smaxChat";
 import { messagePreview, messageThumb } from "@/lib/chat/messageActions";
 import { renderPrintImage } from "@/lib/utils/print";
@@ -46,6 +48,7 @@ import { QuickInsertMenu, useQuickOptions } from "./QuickInsertMenu";
 import { EmojiStickerPicker } from "./EmojiStickerPicker";
 import { ImageGalleryModal } from "./ImageGalleryModal";
 import { LibraryPickerModal } from "./LibraryPickerModal";
+import { PublicationPickerModal } from "./PublicationPickerModal";
 import { QuickRepliesModal, useQuickReplies } from "./QuickRepliesModal";
 import { filterMembers, findMentions, MentionMenu } from "./MentionMenu";
 import { norm, type QuickOption } from "./QuickInsertMenu";
@@ -139,6 +142,8 @@ export function ChatComposer({
   const [text, setText] = useState(() => drafts.get(draftKey) ?? "");
   const [items, setItems] = useState<Item[]>([]);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [publicationOpen, setPublicationOpen] = useState(false);
+  const canPublication = useCan("products", "view_publication");
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
   // Ảnh sản phẩm đã chèn: hiện để tick chọn ảnh gửi kèm (mặc định chưa chọn)
   const [productPicks, setProductPicks] = useState<
@@ -167,6 +172,8 @@ export function ChatComposer({
       .filter((i) => p.selected.includes(i.id))
       .map((i) => ({ ...i, productId: p.productId, productName: p.name, kind: p.kind })),
   );
+  // Còn đính kèm được bao nhiêu tệp/ảnh trong lượt gửi này
+  const attachRoom = Math.max(MAX_FILES - items.length - selectedProductImages.length, 0);
   // Ảnh trong dải đính kèm (tệp tải lên + ảnh sản phẩm/báo đơn đã chèn) — bấm để xem lớn
   const gallery = [
     ...items
@@ -615,6 +622,31 @@ export function ChatComposer({
     });
   };
 
+  /** PDF công bố đã chọn: backend chép thành tệp đính kèm → gửi chung luồng đính kèm. */
+  const addPublications = (files: PublicationFile[]) => {
+    if (disabled) return;
+    const next = files.map((f) => ({
+      id: f.id,
+      item: {
+        key: `cb-${Date.now()}-${f.id}`,
+        file: new File([], f.name, { type: "application/pdf" }),
+        localUrl: null,
+        status: "uploading",
+      } as Item,
+    }));
+    setItems((cur) => [...cur, ...next.map((n) => n.item)]);
+    next.forEach(async ({ id, item }) => {
+      let done: Partial<Item>;
+      try {
+        done = { status: "done", result: await smaxChatApi.attachPublication(id) };
+      } catch (e) {
+        done = { status: "error", error: (e as Error).message || "Không lấy được file công bố" };
+      }
+      setItems((cur) => cur.map((i) => (i.key === item.key ? { ...i, ...done } : i)));
+    });
+    requestAnimationFrame(() => textRef.current?.focus());
+  };
+
   const addFiles = (files: File[]) => {
     if (disabled || !files.length) return;
     const room = MAX_FILES - items.length;
@@ -961,6 +993,13 @@ export function ChatComposer({
           onClose={() => setLibraryOpen(false)}
         />
       )}
+      {publicationOpen && (
+        <PublicationPickerModal
+          max={attachRoom}
+          onPick={addPublications}
+          onClose={() => setPublicationOpen(false)}
+        />
+      )}
 
       <input
         ref={inputRef}
@@ -1074,6 +1113,18 @@ export function ChatComposer({
               <Images className="w-4 h-4" />
             </button>
           </CustomTooltip>
+          {canPublication && (
+            <CustomTooltip content="Gửi công bố sản phẩm (PDF)" delayMs={200}>
+              <button
+                onClick={() => setPublicationOpen(true)}
+                disabled={disabled || !attachRoom}
+                aria-label="Công bố sản phẩm"
+                className="chat-tap h-8 w-8 flex items-center justify-center rounded-md text-gray-500 hover:bg-gray-100 hover:text-brand disabled:opacity-40"
+              >
+                <FileBadge className="w-4 h-4" />
+              </button>
+            </CustomTooltip>
+          )}
           <CustomTooltip content="Emoji & sticker" delayMs={200}>
             <button
               // mousedown: không làm mất con trỏ trong ô soạn
