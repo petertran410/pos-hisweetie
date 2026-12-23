@@ -9,6 +9,7 @@ import type {
   LibraryAlbum,
   LibraryFile,
   OutgoingAttachment,
+  PublicationFile,
   QuickReply,
   QuickReplyList,
   RecentChat,
@@ -134,6 +135,11 @@ export const smaxChatApi = {
     apiClient.delete("/smax/chat/library/files", { files: files.map(({ id, name }) => ({ id, name })) }),
   importLibraryFile: (f: Pick<LibraryFile, "url" | "name" | "mime">): Promise<OutgoingAttachment[]> =>
     apiClient.post("/smax/chat/library/import", { items: [{ url: f.url, name: f.name, mime: f.mime }] }, 120_000),
+
+  // Công bố sản phẩm: danh sách PDF, lấy PDF đã chọn làm tệp đính kèm
+  publications: (): Promise<PublicationFile[]> => apiClient.get("/smax/chat/publications"),
+  attachPublication: (id: number): Promise<OutgoingAttachment> =>
+    apiClient.post(`/smax/chat/publications/${id}/attach`, {}, 60_000),
 
   uploadAttachment: (file: File): Promise<OutgoingAttachment[]> => {
     const form = new FormData();

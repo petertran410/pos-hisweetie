@@ -168,6 +168,19 @@ export interface LibraryFile {
 }
 
 /** Tệp đã tải lên POS, chờ gửi qua Zalo (path do backend cấp). */
+/** PDF công bố của sản phẩm, chọn để gửi kèm tin. */
+export interface PublicationFile {
+  id: number;
+  name: string;
+  size: number | null;
+  url: string;
+  productId: number;
+  productCode: string;
+  productName: string;
+  productImage: string | null;
+  publicationDate: string | null;
+}
+
 export interface OutgoingAttachment {
   path: string;
   kind: "image" | "video" | "file";
