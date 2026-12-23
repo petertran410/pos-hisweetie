@@ -10,17 +10,21 @@ import {
   OTHER_TEAM_ID,
   OTHER_TEAM_LABEL,
   SALE_CHANNEL_OPTIONS,
+  hasSalesScope,
   type AnalyticsMetric,
   type SaleChannel,
 } from "@/lib/api/analytics-reports";
 import {
   KD_NO_REP,
   KD_NO_REP_LABEL,
+  type DkUnit,
   type KdFilters,
 } from "@/lib/api/analytics-kinh-doanh";
 import { useAnalyticsFilterOptions } from "@/lib/hooks/useAnalyticsReports";
 import { useKdOptions } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { METRIC_OPTIONS } from "../analyticsFormat";
+import { CustomerStrip } from "./CustomerStrip";
+import { SalesScopeRow } from "./SalesScopeRow";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 
 const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => ({
@@ -69,6 +73,13 @@ interface Props {
   /** Chỉ số đang chọn khi trang giữ riêng (vd Lợi nhuận — KdFilters chỉ có chỉ số bán hàng). */
   metric?: string;
   onMetricChange?: (key: string) => void;
+  /**
+   * Bộ lọc của dải Công nợ + Khách key khi khác bộ lọc của thanh (vd nhóm khách chọn bằng tab con);
+   * false = không hiện dải (phần của trang không theo bộ lọc khách).
+   */
+  strip?: KdFilters | false;
+  /** BC Định Kì: kỳ của dải Khách key (tuần / tháng / quý / năm chứa ngày mốc). */
+  dk?: { unit: DkUnit; refDate?: string };
 }
 
 /** Số cột lưới hàng ô lọc (class viết sẵn để Tailwind giữ lại). */
@@ -104,7 +115,10 @@ const KD_OPTION_KEYS: KdFilterKey[] = [
   "product",
 ];
 
-/** Thanh lọc các trang Kinh Doanh (thay slicer Power BI). */
+/**
+ * Thanh lọc các trang Kinh Doanh (thay slicer Power BI). Mọi trang đều có hàng ô lọc khách / người bán
+ * (SalesScopeRow) và dải Công nợ khách hàng + Số khách key (CustomerStrip) ngay dưới thanh.
+ */
 export function KdFilterBar({
   filters,
   onChange,
@@ -113,6 +127,8 @@ export function KdFilterBar({
   metrics,
   metric,
   onMetricChange,
+  strip,
+  dk,
 }: Props) {
   const on = (k: KdFilterKey) => show.includes(k);
   const { data: base } = useAnalyticsFilterOptions();
@@ -125,6 +141,7 @@ export function KdFilterBar({
     list.map((v) => ({ value: v, label: v }));
 
   const hasExtra =
+    hasSalesScope(filters) ||
     !!filters.months?.length ||
     filters.saleTeamId !== undefined ||
     !!filters.productTypes?.length ||
@@ -413,132 +430,138 @@ export function KdFilterBar({
     : "grid-cols-2 md:grid-cols-3 xl:grid-cols-6";
 
   return (
-    <div className="dt-panel p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2.5">
-        <AnalyticsSelect
-          options={yearOptions}
-          value={String(filters.year)}
-          onChange={(k) => set({ year: Number(k) })}
-          className="w-36"
-        />
-        {on("months") && (
-          <div className="w-44">
-            <FilterMultiSelect
-              options={MONTH_OPTIONS}
-              values={(filters.months ?? []).map(String)}
-              onChange={(vals) =>
-                set({ months: vals.map(Number).sort((a, b) => a - b) })
+    <>
+      <div className="dt-panel p-4 space-y-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <AnalyticsSelect
+            options={yearOptions}
+            value={String(filters.year)}
+            onChange={(k) => set({ year: Number(k) })}
+            className="w-36"
+          />
+          {on("months") && (
+            <div className="w-44">
+              <FilterMultiSelect
+                options={MONTH_OPTIONS}
+                values={(filters.months ?? []).map(String)}
+                onChange={(vals) =>
+                  set({ months: vals.map(Number).sort((a, b) => a - b) })
+                }
+                placeholder="Cả năm"
+                multiLabel={(n) => `${n} tháng`}
+              />
+            </div>
+          )}
+          {on("metric") && (
+            <div className="dt-seg">
+              {(metrics ?? METRIC_OPTIONS).map((o) => (
+                <button
+                  key={o.key}
+                  type="button"
+                  data-on={(metric ?? filters.metric ?? "amount") === o.key}
+                  onClick={() =>
+                    onMetricChange
+                      ? onMetricChange(o.key)
+                      : set({ metric: o.key as AnalyticsMetric })
+                  }>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+          )}
+          {on("scope") && (
+            <div className="w-56">
+              <FilterMultiSelect
+                options={strOpts(kd?.productTypes)}
+                values={filters.productTypes ?? []}
+                onChange={(vals) =>
+                  set({ productTypes: vals.length ? vals : undefined })
+                }
+                placeholder="Phạm vi loại hàng: Tất cả"
+                multiLabel={(n) => `${n} loại hàng`}
+              />
+            </div>
+          )}
+          {on("scope") && (
+            <>
+              <div className="dt-seg dt-seg-sm">
+                <button
+                  type="button"
+                  title="Chỉ tính Hàng OEM, Hàng thương hiệu, Hàng thương mại"
+                  data-on={
+                    (filters.productTypes ?? []).length ===
+                      MAIN_PRODUCT_TYPES.length &&
+                    MAIN_PRODUCT_TYPES.every((t) =>
+                      (filters.productTypes ?? []).includes(t),
+                    )
+                  }
+                  onClick={() =>
+                    set({ productTypes: [...MAIN_PRODUCT_TYPES] })
+                  }>
+                  Hàng chính
+                </button>
+                <button
+                  type="button"
+                  data-on={!filters.productTypes?.length}
+                  onClick={() => set({ productTypes: undefined })}>
+                  Mọi loại hàng
+                </button>
+              </div>
+              <div className="dt-seg dt-seg-sm">
+                <button
+                  type="button"
+                  title="Bỏ khách / nhân viên trong Cấu hình › Loại trừ nội bộ"
+                  data-on={filters.excludeInternal !== false}
+                  onClick={() => set({ excludeInternal: undefined })}>
+                  Bỏ nội bộ
+                </button>
+                <button
+                  type="button"
+                  data-on={filters.excludeInternal === false}
+                  onClick={() => set({ excludeInternal: false })}>
+                  Gồm nội bộ
+                </button>
+              </div>
+            </>
+          )}
+          <div className="flex-1" />
+          {note && (
+            <span
+              className="text-[12px]"
+              style={{ color: "var(--dt-text-muted)" }}>
+              {note}
+            </span>
+          )}
+          {hasExtra && (
+            <button
+              type="button"
+              onClick={() =>
+                onChange({ year: filters.year, metric: filters.metric })
               }
-              placeholder="Cả năm"
-              multiLabel={(n) => `${n} tháng`}
-            />
-          </div>
-        )}
-        {on("metric") && (
-          <div className="dt-seg">
-            {(metrics ?? METRIC_OPTIONS).map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                data-on={(metric ?? filters.metric ?? "amount") === o.key}
-                onClick={() =>
-                  onMetricChange
-                    ? onMetricChange(o.key)
-                    : set({ metric: o.key as AnalyticsMetric })
+              className="inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-2 rounded-lg hover:bg-gray-50"
+              style={{ color: "var(--dt-text-secondary)" }}>
+              <RotateCcw className="w-3.5 h-3.5" />
+              Xoá lọc
+            </button>
+          )}
+        </div>
+        <SalesScopeRow filters={filters} onChange={set} />
+        {visible.length > 0 && (
+          <div className={`grid gap-2.5 ${gridCls}`}>
+            {visible.map((s) => (
+              <div
+                key={s.key}
+                // Ô dài: trọn hàng ở màn hình vừa, 2 cột khi đủ rộng để cả hàng nằm 1 dòng.
+                className={
+                  s.wide ? `col-span-2 ${mdWide} xl:col-span-2` : undefined
                 }>
-                {o.label}
-              </button>
+                {s.el}
+              </div>
             ))}
           </div>
         )}
-        {on("scope") && (
-          <div className="w-56">
-            <FilterMultiSelect
-              options={strOpts(kd?.productTypes)}
-              values={filters.productTypes ?? []}
-              onChange={(vals) =>
-                set({ productTypes: vals.length ? vals : undefined })
-              }
-              placeholder="Phạm vi loại hàng: Tất cả"
-              multiLabel={(n) => `${n} loại hàng`}
-            />
-          </div>
-        )}
-        {on("scope") && (
-          <>
-            <div className="dt-seg dt-seg-sm">
-              <button
-                type="button"
-                title="Chỉ tính Hàng OEM, Hàng thương hiệu, Hàng thương mại"
-                data-on={
-                  (filters.productTypes ?? []).length ===
-                    MAIN_PRODUCT_TYPES.length &&
-                  MAIN_PRODUCT_TYPES.every((t) =>
-                    (filters.productTypes ?? []).includes(t),
-                  )
-                }
-                onClick={() => set({ productTypes: [...MAIN_PRODUCT_TYPES] })}>
-                Hàng chính
-              </button>
-              <button
-                type="button"
-                data-on={!filters.productTypes?.length}
-                onClick={() => set({ productTypes: undefined })}>
-                Mọi loại hàng
-              </button>
-            </div>
-            <div className="dt-seg dt-seg-sm">
-              <button
-                type="button"
-                title="Bỏ khách / nhân viên trong Cấu hình › Loại trừ nội bộ"
-                data-on={filters.excludeInternal !== false}
-                onClick={() => set({ excludeInternal: undefined })}>
-                Bỏ nội bộ
-              </button>
-              <button
-                type="button"
-                data-on={filters.excludeInternal === false}
-                onClick={() => set({ excludeInternal: false })}>
-                Gồm nội bộ
-              </button>
-            </div>
-          </>
-        )}
-        <div className="flex-1" />
-        {note && (
-          <span
-            className="text-[12px]"
-            style={{ color: "var(--dt-text-muted)" }}>
-            {note}
-          </span>
-        )}
-        {hasExtra && (
-          <button
-            type="button"
-            onClick={() =>
-              onChange({ year: filters.year, metric: filters.metric })
-            }
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-2 rounded-lg hover:bg-gray-50"
-            style={{ color: "var(--dt-text-secondary)" }}>
-            <RotateCcw className="w-3.5 h-3.5" />
-            Xoá lọc
-          </button>
-        )}
       </div>
-      {visible.length > 0 && (
-        <div className={`grid gap-2.5 ${gridCls}`}>
-          {visible.map((s) => (
-            <div
-              key={s.key}
-              // Ô dài: trọn hàng ở màn hình vừa, 2 cột khi đủ rộng để cả hàng nằm 1 dòng.
-              className={
-                s.wide ? `col-span-2 ${mdWide} xl:col-span-2` : undefined
-              }>
-              {s.el}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
+      {strip !== false && <CustomerStrip filters={strip ?? filters} dk={dk} />}
+    </>
   );
 }

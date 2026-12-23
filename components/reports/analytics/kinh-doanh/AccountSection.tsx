@@ -23,6 +23,11 @@ import {
 } from "../khach-hang-dlcl/dlclExcel";
 import { numText, pctText } from "../khach-hang-dlcl/dlclFormat";
 import { ErrorBox, Skeleton, UpdatedAt, ViewTabs } from "./KdUi";
+import { salesScopeInfo } from "./SalesScopeRow";
+import {
+  useKdOptions,
+  useKdSelectedCustomers,
+} from "@/lib/hooks/useAnalyticsKinhDoanh";
 
 /** 1 tab con của Theo Dõi Nhóm Khách = 1 nhóm khách trong customer_groups. */
 export interface AccountGroupTab {
@@ -75,6 +80,8 @@ export function AccountSection({
 }) {
   const groupId = group?.id;
   const groupName = group?.label;
+  const { data: kdOptions } = useKdOptions();
+  const customers = useKdSelectedCustomers(filters.customerIds);
   const [search, setSearch] = useState("");
   const [reps, setReps] = useState<string[]>([]);
   const all = useMemo(() => data?.accounts ?? [], [data]);
@@ -216,6 +223,7 @@ export function AccountSection({
         "Khách / NV nội bộ",
         filters.excludeInternal === false ? "Gồm nội bộ" : "Bỏ nội bộ",
       ],
+      ...salesScopeInfo(filters, kdOptions, customers),
       ["Thương hiệu", filters.brands?.join(", ")],
       ["Danh mục hàng", filters.categories?.join(", ")],
       ["Mã hàng", filters.productCodes?.join(", ")],

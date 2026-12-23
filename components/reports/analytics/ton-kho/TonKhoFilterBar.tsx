@@ -171,6 +171,18 @@ export function TonKhoFilterBar({
           placeholder="Mã Misa: Tất cả"
           searchable={false}
         />
+        <FilterSearchableSelect
+          options={[
+            { value: "diff", label: "Lệch với Misa" },
+            { value: "match", label: "Khớp với Misa" },
+          ]}
+          value={filters.misa ?? ""}
+          onChange={(v) =>
+            set({ misa: (v || undefined) as TonKhoFilters["misa"] })
+          }
+          placeholder="So với Misa: Tất cả"
+          searchable={false}
+        />
       </div>
     </div>
   );

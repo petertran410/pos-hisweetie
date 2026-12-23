@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/config/api";
 import type {
   AnalyticsBusinessFilters,
   AnalyticsMetric,
+  DebtStatusFilter,
 } from "@/lib/api/analytics-reports";
 
 // Phân tích › Kinh Doanh — các trang BC Định Kì, Khách Hàng, Sản Phẩm, Đối Thủ.
@@ -42,6 +43,10 @@ export interface KdOptions {
   customerTypes: string[];
   /** Nhóm khách buôn / chuỗi / lẻ (customer_groups) — ô chọn nhóm của Theo Dõi Nhóm Khách. */
   customerTypeGroups?: { id: number; name: string }[];
+  /** Nhóm khách hàng đang dùng — bộ lọc Nhóm khách hàng. */
+  customerGroups?: { id: number; name: string }[];
+  /** Người bán trên hoá đơn — bộ lọc Người bán (code: phần trước @ của email). */
+  sellers?: { id: number; name: string; code: string | null }[];
   specialGroups: string[];
   demandCustomers: { code: string; name: string }[];
   /** Người đại diện (đại lý ĐLCL Lermao) — bộ lọc Người đại diện. */
@@ -50,10 +55,78 @@ export interface KdOptions {
   parentReps?: Record<string, string>;
 }
 
+/** 1 khách (tài khoản chính + phụ) của ô lọc Khách hàng. */
+export interface KdCustomerOption {
+  id: number;
+  code: string;
+  name: string;
+}
+export interface KdCustomerOptions {
+  /** Số khách khớp; rows chỉ có các khách đầu danh sách. */
+  total: number;
+  rows: KdCustomerOption[];
+}
+
 export interface DateRange {
   from: string;
   to: string;
 }
+
+// ── Công nợ + khách key (dải dưới thanh lọc mọi trang) ──────────────────────
+export interface KdDebtSummary {
+  updatedAt: string;
+  /** Σ công nợ hiện tại (đã trừ khách trả trước) = cộng cột Công nợ của bảng chi tiết. */
+  total: number;
+  owingCustomers: number;
+  prepaid: number;
+  /** Cần thanh toán ngay: hoá đơn tới hạn / quá hạn hoặc phần vượt hạn mức. */
+  required: number;
+  overdue: number;
+  overLimit: number;
+  overdueCustomers: number;
+  due: number;
+  dueCustomers: number;
+  /** Nợ của khách chưa đặt hạn nợ (không tính được quá hạn). */
+  noTerm: number;
+  noTermCustomers: number;
+}
+
+/** 1 khách: gộp tài khoản chính + phụ cùng mã gốc. */
+export interface KdDebtRow {
+  base: string;
+  name: string;
+  groups: string | null;
+  debt: number;
+  required: number;
+  /** Quá hạn / đến hạn theo hoá đơn (khách nợ theo ngày). */
+  overdue: number;
+  due: number;
+  /** Vượt hạn mức (khách nợ theo hạn mức). */
+  overLimit: number;
+  maxDaysOverdue: number;
+  status: DebtStatusFilter | null;
+  policy: {
+    ruleType: string;
+    creditLimit: number | null;
+    termDays: number | null;
+    scheduleDays: number[] | null;
+  } | null;
+  salePic: string | null;
+  lastPayment: { date: string; amount: number } | null;
+}
+
+export type KdKeyCustomers =
+  | { period: null }
+  | {
+      period: DateRange;
+      compareLabel: string | null;
+      updatedAt: string;
+      /** Khách key (khách cha) có mua trong kỳ / kỳ trước / tổng khách key. */
+      bought: number;
+      previous: number;
+      growth: number | null;
+      total: number;
+    };
 
 // ── BC Định Kì (báo cáo cho sếp) ─────────────────────────────────────────────
 /** Loại kỳ: tuần (Thứ 2 – CN) / tháng / quý / năm chứa ngày mốc. */
@@ -817,6 +890,21 @@ export const analyticsKdConfigApi = {
 
 export const analyticsKdApi = {
   options: (): Promise<KdOptions> => apiClient.get(`${BASE}/options`),
+  /** Tìm khách để chọn đích danh (tên / mã / SĐT); customerIds: lấy tên các khách đang chọn. */
+  searchCustomers: (p: {
+    search?: string;
+    keyCustomer?: KdFilters["keyCustomer"];
+    customerIds?: number[];
+  }): Promise<KdCustomerOptions> => apiClient.get(`${BASE}/tim-khach`, p),
+  /** Công nợ theo bộ lọc khách của trang — quyền reports:customer_debt. */
+  debtSummary: (f: KdFilters): Promise<KdDebtSummary> =>
+    apiClient.get(`${BASE}/cong-no`, f),
+  debtRows: (f: KdFilters): Promise<{ updatedAt: string; rows: KdDebtRow[] }> =>
+    apiClient.get(`${BASE}/cong-no/chi-tiet`, f),
+  keyCustomers: (f: KdFilters): Promise<KdKeyCustomers> =>
+    apiClient.get(`${BASE}/khach-key`, f),
+  periodicKeyCustomers: (f: DkFilters): Promise<KdKeyCustomers> =>
+    apiClient.get(`${BASE}/bc-dinh-ki/khach-key`, f),
   periodicSales: (f: DkFilters): Promise<DkSales> =>
     apiClient.get(`${BASE}/bc-dinh-ki/kinh-doanh`, f),
   /** Giá vốn / lợi nhuận gộp — cần quyền reports:analytics_management. */

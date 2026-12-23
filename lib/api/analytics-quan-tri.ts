@@ -1,5 +1,10 @@
 import { apiClient } from "@/lib/config/api";
-import type { AnalyticsAxis, SaleChannel } from "@/lib/api/analytics-reports";
+import {
+  salesScopeOf,
+  type AnalyticsAxis,
+  type SaleChannel,
+  type SalesScopeFilters,
+} from "@/lib/api/analytics-reports";
 import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
 
 // Báo cáo Phân tích › Quản Trị (thay report Power BI "Báo Cáo Quản Trị").
@@ -12,7 +17,7 @@ export type QtMetric =
 /** Bookmark của trang Lợi Nhuận. */
 export type QtProfitView = "team" | "customer" | "product" | "customerDetail";
 
-export interface QtFilters {
+export interface QtFilters extends SalesScopeFilters {
   year: number;
   months?: number[];
   axis?: AnalyticsAxis;
@@ -45,6 +50,7 @@ export interface QtFilters {
 /** Bộ lọc của trang Kinh Doanh → bộ lọc API lợi nhuận (cùng sổ bán hàng). */
 export function qtFiltersFromKd(f: KdFilters, metric?: QtMetric): QtFilters {
   return {
+    ...salesScopeOf(f),
     year: f.year,
     months: f.months,
     axis: f.axis,

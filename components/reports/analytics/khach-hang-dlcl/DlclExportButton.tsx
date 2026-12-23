@@ -10,8 +10,13 @@ import {
   type DlclPeriod,
   type StrategicProgram,
 } from "@/lib/api/analytics-khach-hang-dlcl";
+import {
+  useKdOptions,
+  useKdSelectedCustomers,
+} from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { formatNumber } from "@/lib/utils";
 import { ExportMenu } from "@/components/reports/ExportMenu";
+import { salesScopeInfo } from "../kinh-doanh/SalesScopeRow";
 import { infoSheet, writeDlclExcel, type DlclSheet } from "./dlclExcel";
 
 interface ExportableReport {
@@ -49,6 +54,8 @@ export function DlclExportButton<T extends ExportableReport>({
   /** Sheet thêm của bản chi tiết (đặt trước các sheet tổng quan). */
   detailSheets?: (data: T) => DlclSheet[];
 }) {
+  const { data: kdOptions } = useKdOptions();
+  const customers = useKdSelectedCustomers(filters.customerIds);
   const run = async (withDetail: boolean) => {
     if (!data) return;
     try {
@@ -71,6 +78,7 @@ export function DlclExportButton<T extends ExportableReport>({
             filters,
             options,
             columnNames: d.columns?.map((c) => c.name),
+            scope: salesScopeInfo(filters, kdOptions, customers),
           }),
         ],
       );

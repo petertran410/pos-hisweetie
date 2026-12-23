@@ -20,6 +20,8 @@ export interface TonKhoFilters {
   hasMisaCode?: "yes" | "no";
   /** Bỏ trống = "nonzero" (tồn khác 0). */
   stock?: StockState;
+  /** So với tồn trên Misa: đang lệch / khớp. */
+  misa?: "diff" | "match";
 }
 
 export interface TonKhoFilterOptions {
@@ -53,6 +55,40 @@ export interface TonKhoRow {
     retailHcm: number | null;
     base: number | null;
   };
+  /** null = sản phẩm chưa có Mã Misa, hoặc chưa có số Misa của ngày này. */
+  misa: {
+    /** Đơn vị trên Misa, chỉ có khi khác đơn vị POS. */
+    unit: string | null;
+    /** Các mã POS khác dùng chung Mã Misa (chênh lệch tính cho cả nhóm). */
+    sharedWith: string[];
+    /** branchId → số so sánh (không có khoá = cả hai bên đều bằng 0). */
+    cells: Record<string, MisaCell>;
+  } | null;
+}
+
+export interface MisaCell {
+  qty: number;
+  /** Tồn POS − tồn Misa. */
+  diff: number;
+  /** Đã bán trên POS, đến hết ngày xem chưa đẩy sang Misa. */
+  unpushed: number;
+}
+
+export interface MisaOnlyRow {
+  misaCode: string;
+  name: string | null;
+  unit: string | null;
+  stock: Record<string, number>;
+}
+
+export interface TonKhoMisa {
+  /** none = chưa có số của ngày này · error = không lấy được. */
+  status: "ok" | "none" | "error";
+  /** Lúc đọc tồn hiện tại trên Misa; null = số đã lưu cuối ngày. */
+  takenAt: string | null;
+  branches: { id: number; name: string }[];
+  totals: Record<string, MisaCell>;
+  unlinked: MisaOnlyRow[];
 }
 
 export interface TonKhoReport {
@@ -63,6 +99,7 @@ export interface TonKhoReport {
   branches: { id: number; name: string }[];
   rows: TonKhoRow[];
   totals: { stock: Record<string, number>; total: number };
+  misa: TonKhoMisa;
   updatedAt: string;
 }
 

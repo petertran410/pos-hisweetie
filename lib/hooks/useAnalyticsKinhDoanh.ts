@@ -4,9 +4,11 @@ import {
   analyticsKdApi,
   CustomerSection,
   DkFilters,
+  DkUnit,
   KdFilters,
   PivotParams,
 } from "@/lib/api/analytics-kinh-doanh";
+import { salesScopeOf } from "@/lib/api/analytics-reports";
 import { useAuthStore } from "@/lib/store/auth";
 
 // Hook cho Phân tích › Kinh Doanh (BC Định Kì, Khách Hàng, Sản Phẩm, Đối Thủ).
@@ -67,6 +69,84 @@ export function useKdOptions(enabled = true) {
     enabled: ready && enabled,
     staleTime: 5 * 60_000,
   });
+}
+
+/**
+ * Danh sách của ô lọc Khách hàng, tìm ở server theo luật tìm khách chung. search = null: ô chưa mở
+ * → chưa tải. searching: chưa có kết quả của đúng chữ đang gõ (rows rỗng, không trả kết quả cũ).
+ */
+export function useKdCustomerSearch(
+  search: string | null,
+  keyCustomer?: KdFilters["keyCustomer"],
+) {
+  const ready = useReady();
+  const text = search?.trim() ?? "";
+  const { data, isError } = useAnalyticsQuery({
+    queryKey: [...KEY, "tim-khach", text, keyCustomer ?? null],
+    queryFn: async () => ({
+      text,
+      keyCustomer,
+      ...(await analyticsKdApi.searchCustomers({
+        search: text || undefined,
+        keyCustomer,
+      })),
+    }),
+    enabled: ready && search !== null,
+  });
+  const current =
+    data?.text === text && data.keyCustomer === keyCustomer ? data : undefined;
+  return {
+    rows: current?.rows ?? [],
+    total: current?.total ?? 0,
+    searching: !current && !isError,
+    isError,
+  };
+}
+
+/** Mã + tên các khách đang chọn ở ô lọc Khách hàng. */
+export function useKdSelectedCustomers(ids?: number[]) {
+  const ready = useReady();
+  const { data } = useAnalyticsQuery({
+    queryKey: [...KEY, "khach-dang-chon", ids ?? []],
+    queryFn: () => analyticsKdApi.searchCustomers({ customerIds: ids }),
+    enabled: ready && !!ids?.length,
+    placeholderData: keepPreviousData,
+  });
+  return ids?.length ? data?.rows : undefined;
+}
+
+/** Công nợ là số hiện tại: chỉ gửi bộ lọc khách / người bán → đổi kỳ, đổi hàng không tải lại. */
+const debtParams = (f: KdFilters): KdFilters => ({
+  ...salesScopeOf(f),
+  year: new Date().getFullYear(),
+  customerGroupId: f.customerGroupId,
+  representatives: f.representatives,
+});
+
+/** Thẻ Công nợ khách hàng (quyền Công nợ khách hàng). */
+export function useKdDebtSummary(f: KdFilters, enabled = true) {
+  const p = debtParams(f);
+  return useKdQuery("cong-no", p, () => analyticsKdApi.debtSummary(p), enabled);
+}
+
+/** Bảng Chi tiết công nợ theo từng khách. */
+export function useKdDebtRows(f: KdFilters) {
+  const p = debtParams(f);
+  return useKdQuery("cong-no-chi-tiet", p, () => analyticsKdApi.debtRows(p));
+}
+
+/** Số khách key có mua trong kỳ; dk: kỳ của BC Định Kì (tuần / tháng / quý / năm). */
+export function useKdKeyCustomers(
+  f: KdFilters,
+  dk?: { unit: DkUnit; refDate?: string },
+) {
+  // axis chỉ đổi trục biểu đồ, không đổi số khách → bỏ để không tải lại.
+  const p = { ...f, ...dk, axis: undefined };
+  return useKdQuery("khach-key", p, () =>
+    dk
+      ? analyticsKdApi.periodicKeyCustomers({ ...p, unit: dk.unit })
+      : analyticsKdApi.keyCustomers(p),
+  );
 }
 
 /** BC Định Kì › Tóm tắt + Kinh doanh (cùng 1 khoá: 2 tab dùng chung cache). */

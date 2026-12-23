@@ -33,6 +33,15 @@ interface FilterMultiSelectProps {
   hideDisabledUntilSearch?: boolean;
   /** "form": ô cao như ô nhập trong form (giống FilterSearchableSelect size="form"). */
   size?: "filter" | "form";
+  /**
+   * Danh sách dài, tìm ở server: gọi khi mở ô (chuỗi rỗng), mỗi lần gõ và khi đóng ô (chuỗi rỗng).
+   * Component hiện nguyên `options` của nơi dùng, không tự lọc theo chữ gõ.
+   */
+  onSearch?: (text: string) => void;
+  /** Dòng báo thay "Không tìm thấy" khi `options` rỗng (vd đang tìm, lỗi tải). */
+  emptyText?: string;
+  /** Ghi chú cuối danh sách (vd còn bao nhiêu dòng chưa hiện). */
+  footnote?: string;
 }
 
 /**
@@ -51,6 +60,9 @@ export function FilterMultiSelect({
   size = "filter",
   renderOptionAction,
   hideDisabledUntilSearch = false,
+  onSearch,
+  emptyText = "Không tìm thấy",
+  footnote,
 }: FilterMultiSelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -61,6 +73,17 @@ export function FilterMultiSelect({
 
   const PANEL_MAX_H = 280;
   const pos = useDropdownPosition(open, triggerRef, PANEL_MAX_H, panelWidth);
+  const remote = !!onSearch;
+
+  const changeSearch = (text: string) => {
+    setSearch(text);
+    onSearch?.(text);
+  };
+  // Handler bấm ra ngoài chỉ gắn 1 lần → giữ bản mới nhất của changeSearch.
+  const changeSearchRef = useRef(changeSearch);
+  useEffect(() => {
+    changeSearchRef.current = changeSearch;
+  });
 
   useEffect(() => {
     const h = (e: MouseEvent) => {
@@ -72,7 +95,7 @@ export function FilterMultiSelect({
         !panelRef.current.contains(t)
       ) {
         setOpen(false);
-        setSearch("");
+        changeSearchRef.current("");
       }
     };
     document.addEventListener("mousedown", h);
@@ -85,13 +108,14 @@ export function FilterMultiSelect({
   }, [open, searchable, !!pos]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const filtered = useMemo(() => {
+    if (remote) return options;
     const q = foldSearch(search.trim());
     if (!q)
       return hideDisabledUntilSearch
         ? options.filter((o) => !o.disabled)
         : options;
     return options.filter((o) => foldSearch(o.label).includes(q));
-  }, [options, search, hideDisabledUntilSearch]);
+  }, [options, search, hideDisabledUntilSearch, remote]);
 
   const selectedLabels = useMemo(
     () => options.filter((o) => values.includes(o.value)).map((o) => o.label),
@@ -106,18 +130,24 @@ export function FilterMultiSelect({
   };
 
   const summary =
-    selectedLabels.length === 0
-      ? placeholder
-      : selectedLabels.length === 1
-        ? selectedLabels[0]
-        : multiLabel(selectedLabels.length);
+    // Tìm ở server: khách đang chọn có thể chưa nằm trong options → đếm theo values.
+    remote && values.length > selectedLabels.length
+      ? multiLabel(values.length)
+      : selectedLabels.length === 0
+        ? placeholder
+        : selectedLabels.length === 1
+          ? selectedLabels[0]
+          : multiLabel(selectedLabels.length);
 
   return (
     <div className="relative" ref={ref}>
       <button
         ref={triggerRef}
         type="button"
-        onClick={() => setOpen((o) => !o)}
+        onClick={() => {
+          if (!open) onSearch?.(search);
+          setOpen((o) => !o);
+        }}
         className={`w-full flex items-center justify-between gap-2 border rounded-lg cursor-pointer transition-colors select-none bg-white ${
           size === "form"
             ? "min-h-10 px-3 py-2 text-base sm:text-sm text-left"
@@ -127,7 +157,9 @@ export function FilterMultiSelect({
         }`}>
         <span
           className={`truncate ${
-            selectedLabels.length ? "text-gray-800" : "text-gray-400"
+            selectedLabels.length || (remote && values.length)
+              ? "text-gray-800"
+              : "text-gray-400"
           }`}>
           {summary}
         </span>
@@ -174,7 +206,7 @@ export function FilterMultiSelect({
                   <input
                     ref={searchInputRef}
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => changeSearch(e.target.value)}
                     placeholder={searchPlaceholder}
                     className="w-full pl-8 pr-2 py-1.5 text-sm border rounded-md focus:outline-none focus:ring-1 focus:ring-brand"
                   />
@@ -185,7 +217,7 @@ export function FilterMultiSelect({
             <div className="overflow-y-auto [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:bg-gray-200 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent">
               {filtered.length === 0 ? (
                 <div className="px-3 py-4 text-sm text-gray-400 text-center">
-                  Không tìm thấy
+                  {emptyText}
                 </div>
               ) : (
                 filtered.map((opt, idx) => {
@@ -243,6 +275,11 @@ export function FilterMultiSelect({
                 })
               )}
             </div>
+            {footnote && filtered.length > 0 && (
+              <div className="px-3 py-1.5 text-xs text-gray-400 border-t border-gray-100">
+                {footnote}
+              </div>
+            )}
           </div>,
           document.body,
         )}
