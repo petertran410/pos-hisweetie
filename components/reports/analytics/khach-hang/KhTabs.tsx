@@ -10,6 +10,7 @@ import {
   useKhRepeat,
   useKhWeekly,
 } from "@/lib/hooks/useAnalyticsKhachHang";
+import { useReportAccess } from "@/lib/permissions/reportPermissions";
 import { KhFilterBar } from "./KhFilterBar";
 import { KhNewCustomersView } from "./KhNewCustomersView";
 import { KhRepeatView } from "./KhRepeatView";
@@ -18,6 +19,9 @@ import { KhPeriodNote, KhStatus, UpdatedAt } from "./KhCharts";
 
 // Các trang của Phân tích › Khách Hàng dùng làm tab trong Kinh Doanh › Khách Hàng: mỗi tab
 // tự giữ bộ lọc riêng (như các tab ĐLCL), không phụ thuộc khung báo cáo / route.
+
+/** Giá vốn / lợi nhuận: cùng quyền với các mục lợi nhuận của Kinh Doanh. */
+const PROFIT_PERM = "reports:analytics_management";
 
 const thisMonth = (): KhFilters => {
   const now = new Date();
@@ -87,6 +91,7 @@ export function KhNewCustomersTab() {
   });
   const { data: options } = useKhFilterOptions();
   const { data, isLoading, isFetching, error } = useKhNewCustomers(filters);
+  const { has } = useReportAccess();
 
   return (
     <>
@@ -109,7 +114,7 @@ export function KhNewCustomersTab() {
         year={filters.year}>
         {data?.period && (
           <>
-            <KhNewCustomersView data={data} />
+            <KhNewCustomersView data={data} withProfit={has(PROFIT_PERM)} />
             <UpdatedAt at={data.updatedAt} />
           </>
         )}
