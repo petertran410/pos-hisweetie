@@ -108,6 +108,30 @@ const misaColumn = (
   ...extra,
 });
 
+/**
+ * Chênh lệch của mã dùng chung Mã Misa là của cả nhóm, nên ghi thêm tồn POS cả nhóm ngay dưới
+ * để không bị hiểu là số của riêng dòng đó.
+ */
+const diffColumn = (branch: { id: number; name: string }): Column =>
+  misaColumn(branch, "diff", "Chênh lệch", {
+    color: mismatch,
+    format: (v, { misa }) => {
+      const cell = misa?.cells[branch.id];
+      if (!cell || !misa.sharedWith.length) return misaQty(v);
+      return (
+        <>
+          {misaQty(v)}
+          <span
+            className="block text-[11px] whitespace-nowrap"
+            style={{ color: "var(--dt-text-muted)" }}>
+            cả nhóm {misa.sharedWith.length + 1} mã:{" "}
+            {misaQty(cell.qty + cell.diff)}
+          </span>
+        </>
+      );
+    },
+  });
+
 /** Tổng các cột Tồn Misa đang hiện; để trống khi không có gì để so. */
 const MISA_TOTAL_COLUMN: Column = {
   key: "misaTotal",
@@ -161,9 +185,10 @@ function MisaStatus({ misa }: { misa: TonKhoMisa }) {
           ? `Tồn Misa lấy lúc ${formatDate(misa.takenAt)}.`
           : "Tồn Misa là số đã lưu cuối ngày này, không đổi theo nếu Misa sửa chứng từ lùi ngày."}
       </b>{" "}
-      Chênh lệch = tồn POS − tồn Misa. Hóa đơn được ghi vào Misa theo ngày đẩy,
-      nên hàng đã bán mà chưa đẩy cũng tạo chênh lệch (cột “Bán, chưa đẩy Misa”,
-      tính hóa đơn trong 14 ngày gần nhất).
+      Chênh lệch = tồn POS − tồn Misa; các mã POS dùng chung Mã Misa thì cộng
+      tồn cả nhóm rồi mới so. Hóa đơn được ghi vào Misa theo ngày đẩy, nên hàng
+      đã bán mà chưa đẩy cũng tạo chênh lệch (cột “Bán, chưa đẩy Misa”, tính hóa
+      đơn trong 14 ngày gần nhất).
     </div>
   );
 }
@@ -210,7 +235,7 @@ export function TonKhoTheoNgayView() {
         ...(compared.some((m) => m.id === b.id)
           ? [
               misaColumn(b, "qty", "Tồn Misa", {}),
-              misaColumn(b, "diff", "Chênh lệch", { color: mismatch }),
+              diffColumn(b),
               misaColumn(b, "unpushed", "Bán, chưa đẩy Misa", { format: qty }),
             ]
           : []),
