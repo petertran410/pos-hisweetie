@@ -10,6 +10,7 @@ import type {
   DkPeriod,
   DkReceivables,
 } from "@/lib/api/analytics-kinh-doanh";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { MultiLineChart, SimpleColumns } from "../KdCharts";
 import { MiniTable } from "../KdUi";
 import { C, fmtDate, full, int, pct, tyTrieu } from "../kdFormat";
@@ -153,7 +154,8 @@ function ProfitLossSection({ data }: { data: DkFinance }) {
     c && p ? growthOf(f(c), f(p)) : null;
   const gy = (f: (x: DkFinancePl) => number) =>
     c && data.lastYear ? growthOf(f(c), f(data.lastYear)) : null;
-  const money = (v: number | undefined) => (v === undefined ? "—" : tyTrieu(v));
+  const money = (v: number | undefined) =>
+    v === undefined ? "—" : <Money card v={v} fmt={tyTrieu} />;
   const groupLabel = new Map<string, string>(
     data.groups.map((x) => [x.key, x.label]),
   );
@@ -316,6 +318,7 @@ function ProfitLossSection({ data }: { data: DkFinance }) {
             <li>
               {int(data.pending.count)} phiếu chi đang chờ duyệt chưa tính (
               {tyTrieu(data.pending.amount)}).
+              <FullMoney of={data.pending.amount} fmt={tyTrieu} />
             </li>
           )}
           {unmapped > 0 && (
@@ -362,27 +365,32 @@ function CashSection({ data }: { data: DkCash }) {
         <CardGrid>
           <DkCard
             label="Tồn sổ quỹ cuối kỳ"
-            value={tyTrieu(b.current.closing)}
+            value={<Money card v={b.current.closing} fmt={tyTrieu} />}
             previous={growthOf(b.current.closing, b.previous.closing)}
             lastYear={growthOf(b.current.closing, b.lastYear.closing)}
             sub="Tiền mặt + chuyển khoản theo phiếu thu / chi"
           />
           <DkCard
             label="Thu trong kỳ (sổ quỹ)"
-            value={tyTrieu(b.current.receipts)}
+            value={<Money card v={b.current.receipts} fmt={tyTrieu} />}
             previous={growthOf(b.current.receipts, b.previous.receipts)}
             lastYear={growthOf(b.current.receipts, b.lastYear.receipts)}
           />
           <DkCard
             label="Chi trong kỳ (sổ quỹ)"
-            value={tyTrieu(b.current.payments)}
+            value={<Money card v={b.current.payments} fmt={tyTrieu} />}
             previous={growthOf(b.current.payments, b.previous.payments)}
             lastYear={growthOf(b.current.payments, b.lastYear.payments)}
           />
           <DkCard
             label="Tiền mặt nội bộ cuối kỳ"
-            value={tyTrieu(fundTotal.closing)}
-            sub={`Kho HN, Kho SG, Văn phòng · đầu kỳ ${tyTrieu(fundTotal.opening)}`}
+            value={<Money card v={fundTotal.closing} fmt={tyTrieu} />}
+            sub={
+              <>
+                Kho HN, Kho SG, Văn phòng · đầu kỳ {tyTrieu(fundTotal.opening)}
+                <FullMoney of={fundTotal.opening} fmt={tyTrieu} />
+              </>
+            }
           />
         </CardGrid>
 
@@ -492,19 +500,19 @@ function ReceivableSection({
         <CardGrid>
           <DkCard
             label="Nợ phải thu cuối kỳ"
-            value={tyTrieu(c.closing)}
+            value={<Money card v={c.closing} fmt={tyTrieu} />}
             previous={growthOf(c.closing, data.previous.closing)}
             lastYear={growthOf(c.closing, data.lastYear.closing)}
           />
           <DkCard
             label="Bán ghi nợ trong kỳ"
-            value={tyTrieu(c.sales)}
+            value={<Money card v={c.sales} fmt={tyTrieu} />}
             previous={growthOf(c.sales, data.previous.sales)}
             lastYear={growthOf(c.sales, data.lastYear.sales)}
           />
           <DkCard
             label="Thu tiền khách trong kỳ"
-            value={tyTrieu(c.collected)}
+            value={<Money card v={c.collected} fmt={tyTrieu} />}
             previous={growthOf(c.collected, data.previous.collected)}
             lastYear={growthOf(c.collected, data.lastYear.collected)}
           />
@@ -542,6 +550,10 @@ function ReceivableSection({
             nợ đang lưu trên hồ sơ khách hiện là {tyTrieu(data.storedTotal)},
             chênh {tyTrieu(Math.abs(storedGap))} — thường là nợ cũ của khách đã
             ngừng hoạt động, không có chứng từ trên POS.
+            <FullMoney
+              of={[data.storedTotal, Math.abs(storedGap)]}
+              fmt={tyTrieu}
+            />
           </div>
         )}
         <Sub title="Nợ phải thu cuối mỗi mốc">
@@ -566,19 +578,19 @@ function PayableSection({ data }: { data: DkPayables }) {
         <CardGrid>
           <DkCard
             label="Nợ phải trả cuối kỳ"
-            value={tyTrieu(c.closing)}
+            value={<Money card v={c.closing} fmt={tyTrieu} />}
             previous={growthOf(c.closing, data.previous.closing)}
             lastYear={growthOf(c.closing, data.lastYear.closing)}
           />
           <DkCard
             label="Mua hàng + gia công trong kỳ"
-            value={tyTrieu(bought(c))}
+            value={<Money card v={bought(c)} fmt={tyTrieu} />}
             previous={growthOf(bought(c), bought(data.previous))}
             lastYear={growthOf(bought(c), bought(data.lastYear))}
           />
           <DkCard
             label="Đã trả NCC trong kỳ"
-            value={tyTrieu(c.paid)}
+            value={<Money card v={c.paid} fmt={tyTrieu} />}
             previous={growthOf(c.paid, data.previous.paid)}
             lastYear={growthOf(c.paid, data.lastYear.paid)}
           />

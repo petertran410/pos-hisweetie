@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronRight, Loader2, Search, Sparkles } from "lucide-react";
 import { CodeLink } from "@/components/shared/CodeLink";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { TablePagination } from "@/components/shared/TablePagination";
 import { FilterSearchableSelect } from "@/components/ui/filters";
 import { useCustomerGroups } from "@/lib/hooks/useCustomerGroups";
@@ -170,7 +171,13 @@ function RowDetail({ row, onRemind }: { row: ReorderRow; onRemind?: (productIds:
     ],
   ];
   if (row.valuePerDay !== null)
-    facts.push(["Tiêu thụ ước tính", `~${money(row.valuePerDay)}/ngày (giá niêm yết)`]);
+    facts.push([
+      "Tiêu thụ ước tính",
+      <>
+        ~{money(row.valuePerDay)}/ngày (giá niêm yết)
+        <FullMoney of={row.valuePerDay} fmt={money} locale="vi-VN" />
+      </>,
+    ]);
   if (row.openOrderCount > 0) facts.push(["Đơn đang mở", `${row.openOrderCount} đơn`]);
   return (
     // Bảng ngoài có thể rộng hơn khung nhìn (cuộn ngang): ghim chi tiết vừa khung (100cqw của vùng cuộn)
@@ -303,7 +310,13 @@ function RowDetail({ row, onRemind }: { row: ReorderRow; onRemind?: (productIds:
                         ~{amount(p.perDay, p.unit)}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-gray-700 whitespace-nowrap">
-                        {p.valuePerDay !== null ? `~${money(p.valuePerDay)}` : <span className="text-gray-400">—</span>}
+                        {p.valuePerDay !== null ? (
+                          <>
+                            ~<Money v={p.valuePerDay} fmt={money} locale="vi-VN" />
+                          </>
+                        ) : (
+                          <span className="text-gray-400">—</span>
+                        )}
                       </td>
                       <td className="px-3 py-2 text-right tabular-nums text-gray-700 whitespace-nowrap">
                         ~{p.coverDays} ngày

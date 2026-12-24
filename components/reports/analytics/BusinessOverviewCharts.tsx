@@ -17,6 +17,7 @@ import type {
   MetricRow,
 } from "@/lib/api/analytics-reports";
 import { DT_COLORS } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import {
   ColumnChart,
   DonutChart,
@@ -131,9 +132,15 @@ export function BusinessOverviewCharts({
                     {...TOOLTIP_STYLE}
                     filterNull={false}
                     formatter={(v, n) => [
-                      v == null
-                        ? NO_PREV_LABEL
-                        : metricLabel(Number(v), metric),
+                      v == null ? (
+                        NO_PREV_LABEL
+                      ) : (
+                        <Money
+                          key="v"
+                          v={Number(v)}
+                          fmt={(x) => metricLabel(x, metric)}
+                        />
+                      ),
                       n === "cur" ? `Năm ${year}` : `Năm ${year - 1}`,
                     ]}
                   />

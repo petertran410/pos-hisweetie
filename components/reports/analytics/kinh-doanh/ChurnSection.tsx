@@ -5,6 +5,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import type { KdFilters } from "@/lib/api/analytics-kinh-doanh";
 import { useKdChurn } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { BLANK_LABEL, metricLabel } from "../analyticsFormat";
+import { Money } from "@/components/reports/Money";
 import { DonutChart, Panel } from "../shared/AnalyticsCharts";
 import { ErrorBox, Skeleton, ViewTabs } from "./KdUi";
 import { fmtDate, int } from "./kdFormat";
@@ -87,7 +88,10 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                             {c.representative ?? ""}
                           </td>
                           <td className="px-2.5 py-1 text-right dt-mono">
-                            {metricLabel(c.value, data.metric)}
+                            <Money
+                              v={c.value}
+                              fmt={(v) => metricLabel(v, data.metric)}
+                            />
                           </td>
                           <td className="px-2.5 py-1 text-right dt-mono">
                             {c.lastOrder ? fmtDate(c.lastOrder) : ""}
@@ -107,7 +111,10 @@ export function ChurnSection({ filters }: { filters: KdFilters }) {
                               </td>
                               <td />
                               <td className="px-2.5 py-1 text-right dt-mono">
-                                {metricLabel(p.value, data.metric)}
+                                <Money
+                                  v={p.value}
+                                  fmt={(v) => metricLabel(v, data.metric)}
+                                />
                               </td>
                               <td />
                               <td />

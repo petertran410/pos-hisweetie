@@ -1,6 +1,7 @@
 "use client";
 
 import type { IssueType, KhoVanDelivery } from "@/lib/api/khoVan";
+import { FullMoney, Money } from "@/components/reports/Money";
 import {
   Card,
   Grid,
@@ -122,7 +123,8 @@ export function DeliveryPanel({
         />
       </Card>
 
-      <Grid>
+      {/* Khung chi phí rộng hơn: 4 cột tiền có thêm dòng số đầy đủ. */}
+      <div className="grid gap-4 xl:grid-cols-[minmax(540px,1.6fr)_minmax(0,1fr)]">
         <Card title="Chi phí trên phiếu giao theo chi nhánh">
           <MiniTable
             caption="Chi phí trên phiếu giao theo chi nhánh"
@@ -130,10 +132,10 @@ export function DeliveryPanel({
             rows={data.costsByBranch.map((b) => [
               b.branch,
               fmtInt(b.slips),
-              fmtMoney(b.feeGuiBen),
-              fmtMoney(b.feeGrab),
-              fmtMoney(b.cuocGuiHang),
-              fmtMoney(b.cash),
+              <Money key="feeGuiBen" v={b.feeGuiBen} fmt={fmtMoney} locale="vi-VN" />,
+              <Money key="feeGrab" v={b.feeGrab} fmt={fmtMoney} locale="vi-VN" />,
+              <Money key="cuocGuiHang" v={b.cuocGuiHang} fmt={fmtMoney} locale="vi-VN" />,
+              <Money key="cash" v={b.cash} fmt={fmtMoney} locale="vi-VN" />,
             ])}
           />
         </Card>
@@ -150,10 +152,11 @@ export function DeliveryPanel({
           {costs.cash > 0 && (
             <Note>
               Tiền mặt thu {fmtMoney(costs.cash)} trên {fmtInt(costs.cashSlips)} phiếu — cần đối soát nộp quỹ.
+              <FullMoney of={costs.cash} fmt={fmtMoney} locale="vi-VN" />
             </Note>
           )}
         </Card>
-      </Grid>
+      </div>
     </div>
   );
 }

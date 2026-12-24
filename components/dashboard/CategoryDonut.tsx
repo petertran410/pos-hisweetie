@@ -3,6 +3,7 @@
 import { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } from "recharts";
 import type { CategorySlice } from "@/lib/api/dashboard";
 import { money, pct, CATEGORY_PALETTE } from "@/lib/dashboard/format";
+import { DashFullMoney } from "./DashMoney";
 
 interface Props {
   data: CategorySlice[];
@@ -60,10 +61,13 @@ export function CategoryDonut({ data }: Props) {
                 padding: "6px 10px",
                 boxShadow: "0 4px 14px rgba(13,59,66,0.12)",
               }}
-              formatter={(value: number, _n, item) => {
+              formatter={(value: number, _n: string, item) => {
                 const slice = (item?.payload ?? {}) as CategorySlice;
                 return [
-                  `${money(value)} (${pct(slice.percent ?? 0)})`,
+                  <span key="v">
+                    {money(value)} ({pct(slice.percent ?? 0)})
+                    <DashFullMoney of={value} />
+                  </span>,
                   slice.name,
                 ];
               }}

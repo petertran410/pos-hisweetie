@@ -14,6 +14,7 @@ import type {
   DkStock,
   DkStockAlerts,
 } from "@/lib/api/analytics-kinh-doanh";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { Block, SectionTitle } from "../KdUi";
 import { C, int, pct, tyTrieu } from "../kdFormat";
 import { CardGrid, DkCard, PeriodHeader, growthOf, rateOf } from "./DkUi";
@@ -76,7 +77,7 @@ export function DkSummaryTab({
       <CardGrid>
         <DkCard
           label="Doanh số"
-          value={tyTrieu(c.sales.current)}
+          value={<Money card v={c.sales.current} fmt={tyTrieu} />}
           {...g(c.sales)}
           plan={{
             toDate: rateOf(c.sales.current, c.sales.planToDate),
@@ -85,14 +86,14 @@ export function DkSummaryTab({
         />
         <DkCard
           label="Doanh thu thuần"
-          value={tyTrieu(c.netRevenue.current)}
+          value={<Money card v={c.netRevenue.current} fmt={tyTrieu} />}
           {...g(c.netRevenue)}
           sub="Sau giảm giá hoá đơn và hàng trả"
         />
         {profit && (
           <DkCard
             label="Lợi nhuận gộp"
-            value={tyTrieu(profit.current.grossProfit)}
+            value={<Money card v={profit.current.grossProfit} fmt={tyTrieu} />}
             previous={growthOf(
               profit.current.grossProfit,
               profit.previous.grossProfit,
@@ -130,7 +131,7 @@ export function DkSummaryTab({
                   np ? (
                     <span
                       style={{ color: np.netProfit < 0 ? C.warn : C.primary }}>
-                      {tyTrieu(np.netProfit)}
+                      <Money card v={np.netProfit} fmt={tyTrieu} />
                     </span>
                   ) : (
                     "—"
@@ -142,9 +143,15 @@ export function DkSummaryTab({
                     : undefined
                 }
                 sub={
-                  np
-                    ? `Biên ${pct(np.netMargin)} · chi phí ${tyTrieu(np.expense)} · chưa gồm lương, thuê`
-                    : "Kỳ trước ngày lên POS"
+                  np ? (
+                    <>
+                      Biên {pct(np.netMargin)} · chi phí {tyTrieu(np.expense)} ·
+                      chưa gồm lương, thuê
+                      <FullMoney of={np.expense} fmt={tyTrieu} />
+                    </>
+                  ) : (
+                    "Kỳ trước ngày lên POS"
+                  )
                 }
               />
             )}
@@ -152,16 +159,30 @@ export function DkSummaryTab({
               <>
                 <DkCard
                   label="Tồn sổ quỹ cuối kỳ"
-                  value={tyTrieu(cash.book.current.closing)}
+                  value={
+                    <Money card v={cash.book.current.closing} fmt={tyTrieu} />
+                  }
                   previous={growthOf(
                     cash.book.current.closing,
                     cash.book.previous.closing,
                   )}
-                  sub={`Thu ${tyTrieu(cash.book.current.receipts)} · chi ${tyTrieu(cash.book.current.payments)}`}
+                  sub={
+                    <>
+                      Thu {tyTrieu(cash.book.current.receipts)} · chi{" "}
+                      {tyTrieu(cash.book.current.payments)}
+                      <FullMoney
+                        of={[
+                          cash.book.current.receipts,
+                          cash.book.current.payments,
+                        ]}
+                        fmt={tyTrieu}
+                      />
+                    </>
+                  }
                 />
                 <DkCard
                   label="Tiền mặt nội bộ cuối kỳ"
-                  value={tyTrieu(fundClosing)}
+                  value={<Money card v={fundClosing} fmt={tyTrieu} />}
                   sub="Kho HN, Kho SG, Văn phòng"
                 />
               </>
@@ -169,7 +190,9 @@ export function DkSummaryTab({
             {receivables && (
               <DkCard
                 label="Nợ phải thu cuối kỳ"
-                value={tyTrieu(receivables.current.closing)}
+                value={
+                  <Money card v={receivables.current.closing} fmt={tyTrieu} />
+                }
                 previous={growthOf(
                   receivables.current.closing,
                   receivables.previous.closing,
@@ -187,16 +210,24 @@ export function DkSummaryTab({
                 value={
                   <span
                     style={{ color: debt.overdueAmount > 0 ? C.warn : C.ok }}>
-                    {tyTrieu(debt.overdueAmount)}
+                    <Money card v={debt.overdueAmount} fmt={tyTrieu} />
                   </span>
                 }
-                sub={`${int(debt.byDebtStatus.OVERDUE)} khách quá hạn · đến hạn ${tyTrieu(debt.dueAmount)}`}
+                sub={
+                  <>
+                    {int(debt.byDebtStatus.OVERDUE)} khách quá hạn · đến hạn{" "}
+                    {tyTrieu(debt.dueAmount)}
+                    <FullMoney of={debt.dueAmount} fmt={tyTrieu} />
+                  </>
+                }
               />
             )}
             {payables && (
               <DkCard
                 label="Nợ phải trả cuối kỳ"
-                value={tyTrieu(payables.current.closing)}
+                value={
+                  <Money card v={payables.current.closing} fmt={tyTrieu} />
+                }
                 previous={growthOf(
                   payables.current.closing,
                   payables.previous.closing,
@@ -220,9 +251,11 @@ export function DkSummaryTab({
               <DkCard
                 label="Giá trị tồn kho cuối kỳ"
                 value={
-                  stock.current.closing === null
-                    ? "—"
-                    : tyTrieu(stock.current.closing)
+                  stock.current.closing === null ? (
+                    "—"
+                  ) : (
+                    <Money card v={stock.current.closing} fmt={tyTrieu} />
+                  )
                 }
                 previous={
                   stock.current.closing !== null &&
@@ -236,14 +269,14 @@ export function DkSummaryTab({
             {stock?.slow && (
               <DkCard
                 label="Hàng chậm bán"
-                value={tyTrieu(slowValue ?? 0)}
+                value={<Money card v={slowValue ?? 0} fmt={tyTrieu} />}
                 sub={`${pct(stock.slow.stockValue ? (slowValue ?? 0) / stock.slow.stockValue : null)} giá trị tồn · ${int(stock.slow.dead.count + stock.slow.overstock.count)} mã`}
               />
             )}
             {losses && (
               <DkCard
                 label="Hao hụt (kiểm kho thiếu + huỷ)"
-                value={tyTrieu(losses.current.loss)}
+                value={<Money card v={losses.current.loss} fmt={tyTrieu} />}
                 previous={growthOf(losses.current.loss, losses.previous.loss)}
               />
             )}
@@ -259,7 +292,12 @@ export function DkSummaryTab({
                     {int(alerts.lowStock.count)} sắp hết
                   </span>
                 }
-                sub={`Số mã đang bán · hàng loại B ${tyTrieu(alerts.damaged.value)}`}
+                sub={
+                  <>
+                    Số mã đang bán · hàng loại B {tyTrieu(alerts.damaged.value)}
+                    <FullMoney of={alerts.damaged.value} fmt={tyTrieu} />
+                  </>
+                }
               />
             )}
           </CardGrid>
@@ -299,7 +337,10 @@ function ExceptionRow({
   return (
     <li className="flex items-start gap-2.5 py-2 px-1 text-[13px]">
       <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" style={{ color }} />
-      <span className="flex-1 min-w-0">{item.text}</span>
+      <span className="flex-1 min-w-0">
+        {item.text}
+        {item.amounts && <FullMoney of={item.amounts} fmt={tyTrieu} />}
+      </span>
       {"href" in item.target ? (
         <Link
           href={item.target.href}

@@ -3,7 +3,7 @@
 // Biểu đồ & khung panel dùng chung cho các báo cáo Phân tích (recharts + lớp dt-*).
 // Số hiển thị theo chỉ số (metric) bằng metricLabel / metricAxis của analyticsFormat.
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -19,6 +19,7 @@ import {
 } from "recharts";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import { CATEGORY_PALETTE } from "@/lib/dashboard/format";
+import { Money, fullMoney } from "@/components/reports/Money";
 import {
   TOOLTIP_STYLE,
   metricAxis,
@@ -64,13 +65,61 @@ export function Panel({
   );
 }
 
-/** Nhãn số trên thanh: 1 dòng, không xuống hàng (Label mặc định của recharts tự ngắt dòng theo bề rộng thanh). */
+const FULL_FONT = 10;
+/** Bề rộng gần đúng (px) của một số viết bằng font giao diện: chữ số rộng, dấu phẩy hẹp. */
+const numberWidth = (text: string) =>
+  [...text].reduce((w, c) => w + (/[,. -]/.test(c) ? 0.29 : 0.63), 0) *
+  FULL_FONT;
+
+/** Bề rộng (px) dòng số đầy đủ dài nhất cạnh thanh ngang; 0 = không số nào bị viết tắt. */
+export function fullLabelWidth(
+  values: number[],
+  fmt: (v: number) => string,
+): number {
+  return Math.max(
+    0,
+    ...values.map((v) => numberWidth(fullMoney(v, fmt(v)) ?? "")),
+  );
+}
+
+/**
+ * Dòng số đầy đủ trên đầu cột đứng (không ghi "đ" cho gọn). Cột hơi hẹp thì chữ nhỏ lại
+ * (tới 9px); vẫn không đủ chỗ thì các nhãn đè nhau → text trả null, khi đó số đầy đủ xem
+ * bằng cách rê chuột vào cột.
+ */
+export function columnFullLabel(
+  values: number[],
+  fmt: (v: number) => string,
+  chartWidth: number,
+): { show: boolean; size: number; text: (v: number) => string | null } {
+  const text = (v: number) => fullMoney(v, fmt(v))?.replace(" đ", "") ?? null;
+  const widest = Math.max(0, ...values.map((v) => numberWidth(text(v) ?? "")));
+  // 64 = trục dọc + lề của biểu đồ.
+  const room = (chartWidth - 64) / values.length - 3;
+  const size = [FULL_FONT, 9.5, 9].find(
+    (s) => widest * (s / FULL_FONT) <= room,
+  );
+  const show = widest > 0 && size !== undefined;
+  return {
+    show,
+    size: size ?? FULL_FONT,
+    text: (v) => (show ? text(v) : null),
+  };
+}
+
+/**
+ * Nhãn số trên thanh: không xuống hàng (Label mặc định của recharts tự ngắt dòng theo bề
+ * rộng thanh). full = số đầy đủ, viết thành dòng thứ hai ngay dưới số rút gọn.
+ */
 export function BarText(props: {
   x?: number | string;
   y?: number | string;
   width?: number | string;
   height?: number | string;
   text: string;
+  full?: string | null;
+  /** Cỡ chữ của dòng full (mặc định 10). */
+  fullSize?: number;
   side: "right" | "top";
 }) {
   const x = Number(props.x ?? 0);
@@ -82,19 +131,45 @@ export function BarText(props: {
     fontWeight: 600,
     style: { whiteSpace: "pre" as const },
   };
+  const { full } = props;
+  const sub = {
+    ...common,
+    fontSize: props.fullSize ?? FULL_FONT,
+    fontWeight: 500,
+    fillOpacity: 0.75,
+  };
   return props.side === "right" ? (
-    <text x={x + w + 6} y={y + h / 2} dy={4} fontSize={11.5} {...common}>
-      {props.text}
-    </text>
+    <g>
+      <text
+        x={x + w + 6}
+        y={y + h / 2}
+        dy={full ? -2 : 4}
+        fontSize={11.5}
+        {...common}>
+        {props.text}
+      </text>
+      {full && (
+        <text x={x + w + 6} y={y + h / 2} dy={10} {...sub}>
+          {full}
+        </text>
+      )}
+    </g>
   ) : (
-    <text
-      x={x + w / 2}
-      y={y - 6}
-      textAnchor="middle"
-      fontSize={10.5}
-      {...common}>
-      {props.text}
-    </text>
+    <g>
+      <text
+        x={x + w / 2}
+        y={full ? y - 18 : y - 6}
+        textAnchor="middle"
+        fontSize={10.5}
+        {...common}>
+        {props.text}
+      </text>
+      {full && (
+        <text x={x + w / 2} y={y - 6} textAnchor="middle" {...sub}>
+          {full}
+        </text>
+      )}
+    </g>
   );
 }
 
@@ -121,7 +196,12 @@ export function HBarChart({
   maxHeight?: number;
 }) {
   if (!rows.length) return <Empty />;
-  const height = Math.max(160, rows.length * 30 + 20);
+  const label = (v: number) => metricLabel(v, metric);
+  const fullW = fullLabelWidth(
+    rows.map((r) => r.value),
+    label,
+  );
+  const height = Math.max(160, rows.length * (fullW ? 36 : 30) + 20);
   return (
     <div className="overflow-y-auto pr-1" style={{ maxHeight }}>
       <div style={{ height }}>
@@ -129,7 +209,12 @@ export function HBarChart({
           <BarChart
             data={rows}
             layout="vertical"
-            margin={{ top: 4, right: 92, left: 4, bottom: 4 }}>
+            margin={{
+              top: 4,
+              right: Math.max(92, fullW + 14),
+              left: 4,
+              bottom: 4,
+            }}>
             <XAxis type="number" hide />
             <YAxis
               type="category"
@@ -162,7 +247,7 @@ export function HBarChart({
               {...TOOLTIP_STYLE}
               cursor={{ fill: "rgba(0,183,204,0.06)" }}
               formatter={(v) => [
-                metricLabel(Number(v), metric),
+                <Money key="v" v={Number(v)} fmt={label} />,
                 metricTitle(metric),
               ]}
             />
@@ -176,7 +261,8 @@ export function HBarChart({
                 content={(p) => (
                   <BarText
                     {...p}
-                    text={metricLabel(Number(p.value), metric)}
+                    text={label(Number(p.value))}
+                    full={fullMoney(Number(p.value), label(Number(p.value)))}
                     side="right"
                   />
                 )}
@@ -198,13 +284,20 @@ export function ColumnChart({
   metric: AnalyticsMetric;
   color: string;
 }) {
+  const [width, setWidth] = useState(0);
   if (!rows.length) return <Empty />;
+  const label = (v: number) => metricLabel(v, metric);
+  const full = columnFullLabel(
+    rows.map((r) => r.value),
+    label,
+    width,
+  );
   return (
     <div className="h-[280px]">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" onResize={setWidth}>
         <BarChart
           data={rows}
-          margin={{ top: 22, right: 8, left: 0, bottom: 0 }}>
+          margin={{ top: full.show ? 34 : 22, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}
@@ -228,7 +321,7 @@ export function ColumnChart({
             {...TOOLTIP_STYLE}
             cursor={{ fill: "rgba(0,183,204,0.06)" }}
             formatter={(v) => [
-              metricLabel(Number(v), metric),
+              <Money key="v" v={Number(v)} fmt={label} />,
               metricTitle(metric),
             ]}
           />
@@ -243,7 +336,9 @@ export function ColumnChart({
                 content={(p) => (
                   <BarText
                     {...p}
-                    text={metricLabel(Number(p.value), metric)}
+                    text={label(Number(p.value))}
+                    full={full.text(Number(p.value))}
+                    fullSize={full.size}
                     side="top"
                   />
                 )}
@@ -265,9 +360,10 @@ export function DonutChart({
 }) {
   const data = rows.filter((r) => r.value > 0);
   if (!data.length) return <Empty />;
+  const label = (v: number) => metricLabel(v, metric);
   const total = data.reduce((s, r) => s + r.value, 0);
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-3">
       <div className="h-[200px] w-[200px] shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -287,12 +383,15 @@ export function DonutChart({
             </Pie>
             <Tooltip
               {...TOOLTIP_STYLE}
-              formatter={(v, n) => [metricLabel(Number(v), metric), String(n)]}
+              formatter={(v, n) => [
+                <Money key="v" v={Number(v)} fmt={label} />,
+                String(n),
+              ]}
             />
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <ul className="flex-1 min-w-0 w-full space-y-1.5">
+      <ul className="flex-1 basis-[280px] min-w-0 space-y-1.5">
         {data.map((r, i) => (
           <li key={r.name} className="flex items-center gap-2 text-[12.5px]">
             <span
@@ -302,8 +401,8 @@ export function DonutChart({
               }}
             />
             <span className="flex-1 min-w-0 truncate">{r.name}</span>
-            <span className="dt-mono font-semibold">
-              {metricLabel(r.value, metric)}
+            <span className="dt-mono font-semibold text-right">
+              <Money v={r.value} fmt={label} />
             </span>
             <span
               className="dt-mono w-12 text-right"

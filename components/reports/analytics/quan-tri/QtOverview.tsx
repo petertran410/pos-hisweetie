@@ -12,6 +12,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import type { AnalyticsAxis } from "@/lib/api/analytics-reports";
 import type {
   QtCard,
@@ -79,15 +80,21 @@ export function QtKpi({
   compareLabel: string | null | undefined;
   icon: ReactNode;
   tone: [string, string, string];
-  note?: string;
+  note?: ReactNode;
 }) {
   const v = value === undefined ? card.current : value;
   const g = growthDelta(card.growth);
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1 [&>.dt-kpi]:flex-1">
       <KpiCard
         name={name}
-        value={v === null || !Number.isFinite(v) ? "—" : fmt(v)}
+        value={
+          v === null || !Number.isFinite(v) ? (
+            "—"
+          ) : (
+            <Money card v={v} fmt={fmt} />
+          )
+        }
         delta={g.delta}
         deltaDir={g.dir}
         vs={compareLabel ? `so với ${compareLabel}` : undefined}

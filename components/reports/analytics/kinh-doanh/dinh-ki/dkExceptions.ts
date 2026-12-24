@@ -47,6 +47,8 @@ export type DkTarget = { section: string } | { href: string };
 export interface DkException {
   level: "warn" | "amber";
   text: string;
+  /** Các số tiền viết tắt trong text, để hiện thêm dòng số đầy đủ. */
+  amounts?: number[];
   target: DkTarget;
 }
 
@@ -69,6 +71,7 @@ export function buildExceptions(
     out.push({
       level: lvl(total),
       text: `Doanh số đạt ${pct(total)} kế hoạch tới hôm nay (${tyTrieu(s.current)} / ${tyTrieu(s.planToDate ?? 0)})`,
+      amounts: [s.current, s.planToDate ?? 0],
       target: { section: "dk-team" },
     });
 
@@ -153,6 +156,7 @@ export function buildExceptions(
       out.push({
         level: g >= T.receivableRise * 2 ? "warn" : "amber",
         text: `Nợ phải thu cuối kỳ tăng ${pct(g)} so với cuối kỳ trước (${tyTrieu(receivables.current.closing)})`,
+        amounts: [receivables.current.closing],
         target: { section: "dk-ar" },
       });
   }
@@ -163,6 +167,7 @@ export function buildExceptions(
       out.push({
         level: "warn",
         text: `Lãi thuần ước tính âm: ${tyTrieu(np.netProfit)} (chưa gồm lương, tiền thuê)`,
+        amounts: [np.netProfit],
         target: { section: "dk-pl" },
       });
     const prev = netProfit?.previous;
@@ -191,6 +196,7 @@ export function buildExceptions(
       out.push({
         level: g >= T.lossRise * 2 ? "warn" : "amber",
         text: `Hao hụt kho tăng ${pct(g)} so với kỳ trước (${tyTrieu(ls.current.loss)}: kiểm kho thiếu + hàng huỷ)`,
+        amounts: [ls.current.loss],
         target: { section: "dk-loss" },
       });
   }
@@ -212,6 +218,7 @@ export function buildExceptions(
         out.push({
           level: "amber",
           text: `Hàng chậm bán chiếm ${pct(v / slow.stockValue)} giá trị tồn (${tyTrieu(v)})`,
+          amounts: [v],
           target: { section: "dk-stock" },
         });
     }
@@ -233,6 +240,7 @@ export function buildExceptions(
     out.push({
       level: "warn",
       text: `${debt.byDebtStatus.OVERDUE} khách nợ quá hạn, tổng ${tyTrieu(debt.overdueAmount)}`,
+      amounts: [debt.overdueAmount],
       target: { href: "/khach-hang/theo-doi-cong-no" },
     });
 

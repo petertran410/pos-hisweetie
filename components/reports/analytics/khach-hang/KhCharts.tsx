@@ -21,6 +21,7 @@ import type {
   AnalyticsMetric,
 } from "@/lib/api/analytics-reports";
 import { CATEGORY_PALETTE, DT_COLORS } from "@/lib/dashboard/format";
+import { FullMoney, Money } from "@/components/reports/Money";
 import {
   BLANK_LABEL,
   TOOLTIP_STYLE,
@@ -153,7 +154,11 @@ export function TrendLineChart({
           <Tooltip
             {...TOOLTIP_STYLE}
             formatter={(v, n) => [
-              metricLabel(Number(v), metric),
+              <Money
+                key="v"
+                v={Number(v)}
+                fmt={(x) => metricLabel(x, metric)}
+              />,
               n === "cur" ? `Năm Nay (${year})` : `Năm Trước (${year - 1})`,
             ]}
           />
@@ -253,7 +258,14 @@ export function StackedPercentChart({
               );
               const share = total ? (Number(v) / total) * 100 : 0;
               return [
-                `${metricLabel(Number(v), metric)} (${formatNumber(share, "en-US", { max: 1 })}%)`,
+                <span key="v">
+                  {metricLabel(Number(v), metric)} (
+                  {formatNumber(share, "en-US", { max: 1 })}%)
+                  <FullMoney
+                    of={Number(v)}
+                    fmt={(x) => metricLabel(x, metric)}
+                  />
+                </span>,
                 String(n),
               ];
             }}

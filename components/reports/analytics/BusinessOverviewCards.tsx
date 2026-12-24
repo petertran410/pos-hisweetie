@@ -9,6 +9,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import type { BusinessOverview, CardValue } from "@/lib/api/analytics-reports";
 import { growthDelta, money, intText } from "./analyticsFormat";
 
@@ -31,7 +32,9 @@ export function BusinessOverviewCards({ data }: { data: BusinessOverview }) {
     return (
       <KpiCard
         name={name}
-        value={v.current === null ? "—" : fmt(v.current)}
+        value={
+          v.current === null ? "—" : <Money card v={v.current} fmt={fmt} />
+        }
         delta={g.delta}
         deltaDir={g.dir}
         vs={label ? `so với ${label}` : undefined}

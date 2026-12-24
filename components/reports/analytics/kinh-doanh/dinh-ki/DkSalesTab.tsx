@@ -6,6 +6,7 @@ import type {
   DkRow,
   DkSales,
 } from "@/lib/api/analytics-kinh-doanh";
+import { Money } from "@/components/reports/Money";
 import { CurPrevLineChart } from "../KdCharts";
 import { BarCell, Block, MiniTable } from "../KdUi";
 import { C, full, int, pct, tyTrieu } from "../kdFormat";
@@ -50,7 +51,7 @@ export function DkSalesTab({
       <CardGrid>
         <DkCard
           label="Doanh số"
-          value={tyTrieu(c.sales.current)}
+          value={<Money card v={c.sales.current} fmt={tyTrieu} />}
           {...g(c.sales)}
           plan={{
             toDate: rateOf(c.sales.current, c.sales.planToDate),
@@ -59,13 +60,13 @@ export function DkSalesTab({
         />
         <DkCard
           label="Doanh thu thuần"
-          value={tyTrieu(c.netRevenue.current)}
+          value={<Money card v={c.netRevenue.current} fmt={tyTrieu} />}
           {...g(c.netRevenue)}
         />
         {profit && (
           <DkCard
             label="Lợi nhuận gộp"
-            value={tyTrieu(profit.current.grossProfit)}
+            value={<Money card v={profit.current.grossProfit} fmt={tyTrieu} />}
             previous={growthOf(
               profit.current.grossProfit,
               profit.previous.grossProfit,
@@ -80,7 +81,7 @@ export function DkSalesTab({
         <DkCard label="Số đơn" value={int(c.orders.current)} {...g(c.orders)} />
         <DkCard
           label="Giá trị đơn trung bình"
-          value={tyTrieu(c.aov.current)}
+          value={<Money card v={c.aov.current} fmt={tyTrieu} />}
           {...g(c.aov)}
         />
         <DkCard

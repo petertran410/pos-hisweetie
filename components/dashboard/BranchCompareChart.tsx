@@ -11,7 +11,8 @@ import {
   Tooltip,
 } from "recharts";
 import type { BranchComparison } from "@/lib/api/dashboard";
-import { money, moneyAxis, BRANCH_PALETTE } from "@/lib/dashboard/format";
+import { moneyAxis, BRANCH_PALETTE } from "@/lib/dashboard/format";
+import { DashMoney } from "./DashMoney";
 
 interface Props {
   data: BranchComparison;
@@ -81,7 +82,10 @@ export function BranchCompareChart({ data }: Props) {
                 fontSize: 12,
               }}
               labelStyle={{ color: "#A8D8E0" }}
-              formatter={(value: number, name: string) => [money(value), name]}
+              formatter={(value: number, name: string) => [
+                <DashMoney key="v" v={value} />,
+                name,
+              ]}
             />
             {data.branches.map((b, i) =>
               hidden.has(b.id) ? null : (
@@ -129,7 +133,7 @@ export function BranchCompareChart({ data }: Props) {
                   color: "var(--dt-text-muted)",
                   textDecoration: off ? "line-through" : "none",
                 }}>
-                {money(b.total)}
+                <DashMoney v={b.total} />
               </span>
             </button>
           );

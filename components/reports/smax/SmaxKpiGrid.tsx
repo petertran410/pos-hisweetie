@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import type { DeltaDir } from "@/components/dashboard/KpiCard";
 import { deltaPct, money, pct, vi } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import type { SmaxKpi, SmaxKpis } from "@/lib/dashboard/smax/smaxDashboard.types";
 
 type Better = "up" | "down" | "none";
@@ -54,7 +55,7 @@ function SmaxKpiCard({
   warn = false,
 }: {
   name: string;
-  value: string;
+  value: ReactNode;
   valueSuffix?: string;
   valueTitle?: string;
   kpi: SmaxKpi;
@@ -190,7 +191,7 @@ export function SmaxKpiGrid({
       />
       <SmaxKpiCard
         name="Doanh thu khách được chat"
-        value={money(chatRevenue.value)}
+        value={<Money card v={chatRevenue.value} fmt={money} locale="vi-VN" />}
         valueTitle={`${vi(chatRevenue.value)} ₫`}
         kpi={chatRevenue}
         better="up"

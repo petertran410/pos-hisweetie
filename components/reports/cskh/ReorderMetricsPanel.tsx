@@ -12,6 +12,7 @@ import {
   YAxis,
 } from "recharts";
 import { DT_COLORS, money, pct, vi } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import { useReorderMetrics } from "@/lib/hooks/useCustomerReorder";
 import type { GroupStat } from "@/lib/api/customerReorder";
 
@@ -171,9 +172,19 @@ export function ReorderMetricsPanel({ salePicId }: { salePicId: number | undefin
                         <td className="py-2 px-3 text-right">{vi(s?.episodes ?? 0)}</td>
                         <td className="py-2 px-3 text-right">{rate(s?.reorderRate ?? null)}</td>
                         <td className="py-2 px-3 text-right">
-                          {s?.revenuePerCustomer == null ? "—" : money(s.revenuePerCustomer)}
+                          {s?.revenuePerCustomer == null ? (
+                            "—"
+                          ) : (
+                            <Money v={s.revenuePerCustomer} fmt={money} locale="vi-VN" />
+                          )}
                         </td>
-                        <td className="py-2 px-3 text-right">{s?.revenueMedian == null ? "—" : money(s.revenueMedian)}</td>
+                        <td className="py-2 px-3 text-right">
+                          {s?.revenueMedian == null ? (
+                            "—"
+                          ) : (
+                            <Money v={s.revenueMedian} fmt={money} locale="vi-VN" />
+                          )}
+                        </td>
                         <td className="py-2 pl-3 text-right text-gray-500">{vi(s?.pending ?? 0)}</td>
                       </tr>
                     ))}

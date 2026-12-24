@@ -9,6 +9,7 @@ import type {
   DkStockAlerts,
   DkStockItem,
 } from "@/lib/api/analytics-kinh-doanh";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { MultiLineChart, SimpleColumns } from "../KdCharts";
 import { BarCell, MiniTable } from "../KdUi";
 import { formatNumber } from "@/lib/utils";
@@ -26,8 +27,6 @@ import {
 const formatQty = (v: number) => formatNumber(v, "en-US", { max: 1 });
 const days = (v: number | null | undefined) =>
   v === null || v === undefined || !Number.isFinite(v) ? "—" : `${int(v)} ngày`;
-const money = (v: number | null | undefined) =>
-  v === null || v === undefined ? "—" : tyTrieu(v);
 const grow = (a: number | null | undefined, b: number | null | undefined) =>
   a === null || a === undefined || b === null || b === undefined
     ? null
@@ -63,7 +62,7 @@ export function DkStockTab({
   );
 }
 
-function Sub({ title, children }: { title: string; children: ReactNode }) {
+function Sub({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <div
@@ -108,10 +107,25 @@ function StockSection({ data }: { data: DkStock }) {
         <CardGrid>
           <DkCard
             label="Giá trị tồn kho cuối kỳ"
-            value={money(c.closing)}
+            value={
+              c.closing === null ? (
+                "—"
+              ) : (
+                <Money card v={c.closing} fmt={tyTrieu} />
+              )
+            }
             previous={grow(c.closing, data.previous.closing)}
             lastYear={grow(c.closing, data.lastYear.closing)}
-            sub={`Đầu kỳ ${money(c.opening)}`}
+            sub={
+              c.opening === null ? (
+                "Đầu kỳ —"
+              ) : (
+                <>
+                  Đầu kỳ {tyTrieu(c.opening)}
+                  <FullMoney of={c.opening} fmt={tyTrieu} />
+                </>
+              )
+            }
           />
           <DkCard
             label="Số ngày tồn kho"
@@ -120,14 +134,14 @@ function StockSection({ data }: { data: DkStock }) {
           />
           <DkCard
             label="Giá vốn hàng xuất bán"
-            value={tyTrieu(c.cogs)}
+            value={<Money card v={c.cogs} fmt={tyTrieu} />}
             previous={growthOf(c.cogs, data.previous.cogs)}
             lastYear={growthOf(c.cogs, data.lastYear.cogs)}
           />
           {slow && (
             <DkCard
               label="Hàng chậm bán"
-              value={tyTrieu(slowValue ?? 0)}
+              value={<Money card v={slowValue ?? 0} fmt={tyTrieu} />}
               sub={`${pct(slow.stockValue ? (slowValue ?? 0) / slow.stockValue : null)} giá trị tồn · ${int(slow.dead.count)} mã không bán ${data.rules.deadDays} ngày · ${int(slow.overstock.count)} mã tồn > ${data.rules.overstockDays} ngày`}
             />
           )}
@@ -226,7 +240,13 @@ function StockSection({ data }: { data: DkStock }) {
         {slow && (
           <div className="grid gap-3 lg:grid-cols-2">
             <Sub
-              title={`Tồn đọng — không bán ${data.rules.deadDays} ngày (${int(slow.dead.count)} mã, ${tyTrieu(slow.dead.value)})`}>
+              title={
+                <>
+                  Tồn đọng — không bán {data.rules.deadDays} ngày (
+                  {int(slow.dead.count)} mã, {tyTrieu(slow.dead.value)})
+                  <FullMoney of={slow.dead.value} fmt={tyTrieu} />
+                </>
+              }>
               <MiniTable
                 head={[
                   { label: "Mã" },
@@ -238,7 +258,14 @@ function StockSection({ data }: { data: DkStock }) {
               />
             </Sub>
             <Sub
-              title={`Tồn nhiều — đủ bán > ${data.rules.overstockDays} ngày (${int(slow.overstock.count)} mã, ${tyTrieu(slow.overstock.value)})`}>
+              title={
+                <>
+                  Tồn nhiều — đủ bán &gt; {data.rules.overstockDays} ngày (
+                  {int(slow.overstock.count)} mã,{" "}
+                  {tyTrieu(slow.overstock.value)})
+                  <FullMoney of={slow.overstock.value} fmt={tyTrieu} />
+                </>
+              }>
               <MiniTable
                 head={[
                   { label: "Mã" },
@@ -266,19 +293,24 @@ function LossSection({ data }: { data: DkLosses }) {
         <CardGrid>
           <DkCard
             label="Hao hụt (kiểm kho thiếu + huỷ)"
-            value={tyTrieu(c.loss)}
+            value={<Money card v={c.loss} fmt={tyTrieu} />}
             previous={growthOf(c.loss, data.previous.loss)}
             lastYear={growthOf(c.loss, data.lastYear.loss)}
           />
           <DkCard
             label="Kiểm kho thiếu"
-            value={tyTrieu(c.shortage)}
+            value={<Money card v={c.shortage} fmt={tyTrieu} />}
             previous={growthOf(c.shortage, data.previous.shortage)}
-            sub={`${int(c.audits)} phiếu kiểm · thừa ${tyTrieu(c.surplus)}`}
+            sub={
+              <>
+                {int(c.audits)} phiếu kiểm · thừa {tyTrieu(c.surplus)}
+                <FullMoney of={c.surplus} fmt={tyTrieu} />
+              </>
+            }
           />
           <DkCard
             label="Hàng huỷ"
-            value={tyTrieu(c.destroyed)}
+            value={<Money card v={c.destroyed} fmt={tyTrieu} />}
             previous={growthOf(c.destroyed, data.previous.destroyed)}
             sub={`${int(c.destructions)} phiếu huỷ`}
           />
@@ -349,8 +381,14 @@ function AlertSection({ data }: { data: DkStockAlerts }) {
           />
           <DkCard
             label="Hàng loại B (hiện tại)"
-            value={tyTrieu(data.damaged.value)}
-            sub={`${int(data.damaged.sku)} mã · mới trong kỳ ${tyTrieu(data.newDamaged.current.value)}`}
+            value={<Money card v={data.damaged.value} fmt={tyTrieu} />}
+            sub={
+              <>
+                {int(data.damaged.sku)} mã · mới trong kỳ{" "}
+                {tyTrieu(data.newDamaged.current.value)}
+                <FullMoney of={data.newDamaged.current.value} fmt={tyTrieu} />
+              </>
+            }
             previous={growthOf(
               data.newDamaged.current.value,
               data.newDamaged.previous.value,
@@ -358,12 +396,18 @@ function AlertSection({ data }: { data: DkStockAlerts }) {
           />
           <DkCard
             label="Hàng cận date (hiện tại)"
-            value={tyTrieu(data.nearExpiry.value)}
-            sub={`${int(data.nearExpiry.sku)} mã · khuyến mãi ${tyTrieu(data.promo.value)}`}
+            value={<Money card v={data.nearExpiry.value} fmt={tyTrieu} />}
+            sub={
+              <>
+                {int(data.nearExpiry.sku)} mã · khuyến mãi{" "}
+                {tyTrieu(data.promo.value)}
+                <FullMoney of={data.promo.value} fmt={tyTrieu} />
+              </>
+            }
           />
           <DkCard
             label="Hàng đang chuyển kho"
-            value={tyTrieu(data.inTransit.value)}
+            value={<Money card v={data.inTransit.value} fmt={tyTrieu} />}
             sub={`${int(data.inTransit.count)} phiếu chưa nhận`}
           />
         </CardGrid>

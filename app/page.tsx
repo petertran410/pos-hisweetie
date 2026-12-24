@@ -20,8 +20,9 @@ import {
   PERIOD_LABEL,
   BRANCH_PERIODS,
 } from "@/lib/api/dashboard";
-import { money, vi, deltaPct } from "@/lib/dashboard/format";
+import { vi, deltaPct } from "@/lib/dashboard/format";
 import { KpiCard, type DeltaDir } from "@/components/dashboard/KpiCard";
+import { DashMoney } from "@/components/dashboard/DashMoney";
 import { RevenueTrendChart } from "@/components/dashboard/RevenueTrendChart";
 import { CategoryDonut } from "@/components/dashboard/CategoryDonut";
 import { BranchCompareChart } from "@/components/dashboard/BranchCompareChart";
@@ -394,7 +395,7 @@ function HomeContent() {
               iconColor="#00B7CC"
               accent="#00B7CC"
               name="Doanh thu thuần"
-              value={money(s?.currentRevenue ?? 0)}
+              value={<DashMoney card v={s?.currentRevenue ?? 0} />}
               delta={s && !allTime ? deltaPct(s.revenueChange) : undefined}
               deltaDir={dir(s?.revenueChange ?? 0)}
               vs={allTime ? "từ trước tới nay" : "so với kỳ trước"}
@@ -406,7 +407,7 @@ function HomeContent() {
                 iconColor="#9A7A2A"
                 accent="#C9A84C"
                 name="Lợi nhuận"
-                value={money(s?.profit ?? 0)}
+                value={<DashMoney card v={s?.profit ?? 0} />}
                 delta={
                   s
                     ? `biên ${Math.round((s.marginAvg ?? 0) * 100)}%`
@@ -433,7 +434,7 @@ function HomeContent() {
               iconColor="#1A5F6A"
               accent="#1A5F6A"
               name="Giá trị TB/đơn"
-              value={money(s?.aov ?? 0)}
+              value={<DashMoney card v={s?.aov ?? 0} />}
               delta={s && !allTime ? deltaPct(s.aovChange) : undefined}
               deltaDir={dir(s?.aovChange ?? 0)}
               vs={allTime ? "từ trước tới nay" : "so với kỳ trước"}
@@ -444,8 +445,14 @@ function HomeContent() {
               iconColor="#9A7A2A"
               accent="#C9A84C"
               name="Công nợ phải thu"
-              value={money(s?.totalCustomerDebt ?? 0)}
-              delta={s ? money(s.unpaidAmount) : undefined}
+              value={<DashMoney card v={s?.totalCustomerDebt ?? 0} />}
+              delta={
+                s ? (
+                  <span>
+                    <DashMoney v={s.unpaidAmount} />
+                  </span>
+                ) : undefined
+              }
               deltaDir="down"
               vs="chưa tất toán"
             />
@@ -465,7 +472,7 @@ function HomeContent() {
               iconColor="#00A5B5"
               accent="#00A5B5"
               name="COD đang luân chuyển"
-              value={money(s?.codAmount ?? 0)}
+              value={<DashMoney card v={s?.codAmount ?? 0} />}
               delta={s ? `${s.codCount} đơn` : undefined}
               deltaDir="up"
             />
@@ -522,7 +529,7 @@ function HomeContent() {
                     background: "rgba(0,183,204,.08)",
                     opacity: showRev ? 1 : 0.45,
                   }}>
-                  DT {money(s?.currentRevenue ?? 0)}
+                  DT <DashMoney v={s?.currentRevenue ?? 0} />
                 </button>
                 {canSeeProfit && (
                   <button
@@ -542,7 +549,7 @@ function HomeContent() {
                       background: "rgba(201,168,76,.13)",
                       opacity: showLn ? 1 : 0.45,
                     }}>
-                    LN {money(s?.profit ?? 0)}
+                    LN <DashMoney v={s?.profit ?? 0} />
                   </button>
                 )}
               </div>

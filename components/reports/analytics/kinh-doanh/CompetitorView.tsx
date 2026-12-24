@@ -10,6 +10,7 @@ import type {
   PlanCell,
   PivotDim,
 } from "@/lib/api/analytics-kinh-doanh";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { Panel } from "../shared/AnalyticsCharts";
 import { AnalyticsTable } from "../shared/AnalyticsTable";
 import { KdPivot } from "./KdPivot";
@@ -41,7 +42,7 @@ export function CompetitorView({
             Nợ Hiện Tại
           </div>
           <div className="text-[26px] font-bold mt-1">
-            {ty(data.debt.value)}
+            <Money card v={data.debt.value} fmt={ty} />
           </div>
           <div
             className="text-[12px] mt-1"
@@ -186,7 +187,7 @@ function BrandCompare({ data }: { data: CompetitorData["brandCompare"] }) {
         <div>
           <div style={{ color: C.muted }}>Doanh thu</div>
           <div className="text-[18px] font-semibold" style={{ color }}>
-            {ty(s.revenue)}
+            <Money card v={s.revenue} fmt={ty} />
           </div>
         </div>
         <div>
@@ -221,13 +222,15 @@ function BrandCompare({ data }: { data: CompetitorData["brandCompare"] }) {
           <span key="n" className="line-clamp-1" title={r.name ?? ""}>
             {r.name ?? "(Trống)"}
           </span>,
-          <BarCell
-            key="b"
-            width={(r.amount / max) * 100}
-            text={tr(r.amount)}
-            color={color}
-            minText={60}
-          />,
+          <div key="b" className="text-right">
+            <BarCell
+              width={(r.amount / max) * 100}
+              text={tr(r.amount)}
+              color={color}
+              minText={60}
+            />
+            <FullMoney of={r.amount} fmt={tr} />
+          </div>,
           int(r.quantity),
         ])}
       />

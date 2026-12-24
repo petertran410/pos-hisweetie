@@ -18,6 +18,7 @@ import {
 } from "recharts";
 import { Loader2 } from "lucide-react";
 import { useSaleChart } from "@/lib/hooks/useReports";
+import { Money } from "@/components/reports/Money";
 import {
   SaleReportFilters,
   SaleChartRow,
@@ -187,7 +188,7 @@ function SaleChart({
   rows: SaleChartRow[];
   viewType: SaleViewType;
 }) {
-  const tooltipFmt = (v: number | string) => money(Number(v));
+  const tooltipFmt = (v: number | string) => <Money v={Number(v)} fmt={money} locale="vi-VN" />;
   const gridStroke = "#e5e7eb";
   const axisTick = { fontSize: 11, fill: "#6b7280" };
 

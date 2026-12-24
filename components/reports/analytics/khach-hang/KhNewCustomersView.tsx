@@ -2,6 +2,7 @@
 
 import { Sparkles, UserPlus } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import type { KhNewCustomers } from "@/lib/api/analytics-khach-hang";
 import { DT_COLORS } from "@/lib/dashboard/format";
 import {
@@ -53,7 +54,13 @@ export function KhNewCustomersView({ data }: { data: KhNewCustomers }) {
         />
         <KpiCard
           name="DS Khách Mới"
-          value={metricLabel(c.revenueNew.current ?? 0, "amount")}
+          value={
+            <Money
+              card
+              v={c.revenueNew.current ?? 0}
+              fmt={(v) => metricLabel(v, "amount")}
+            />
+          }
           delta={g2.delta}
           deltaDir={g2.dir}
           vs={vs}

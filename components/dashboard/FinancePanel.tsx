@@ -4,6 +4,7 @@ import type { CustomDates, FinanceData, PeriodKey } from "@/lib/api/dashboard";
 import { PERIOD_LABEL, FINANCE_PERIODS } from "@/lib/api/dashboard";
 import { DashSelect, customLabel } from "./DashSelect";
 import { money, vi } from "@/lib/dashboard/format";
+import { DashFullMoney, DashMoney } from "./DashMoney";
 import { Wallet, FileText, Truck } from "lucide-react";
 
 interface Props {
@@ -57,12 +58,20 @@ export function FinancePanel({
   const total = agingSum || 1;
   const overduePct = agingSum ? (overdue / agingSum) * 100 : 0;
 
+  const unpaidCount = data?.unpaidCount ?? 0;
+  const avgDebt = unpaidCount > 0 ? debt / unpaidCount : null;
+
   const cells = [
     {
       icon: <Wallet className="w-[14px] h-[14px]" />,
       label: "Tổng phải thu",
-      value: money(debt),
-      meta: `Quá hạn ${money(overdue)} · ${overduePct.toFixed(0)}%`,
+      value: <DashMoney card v={debt} />,
+      meta: (
+        <>
+          Quá hạn {money(overdue)} · {overduePct.toFixed(0)}%
+          <DashFullMoney of={overdue} />
+        </>
+      ),
       pct: overduePct,
       gradient: "linear-gradient(90deg,#C9A84C,#9A7A2A)",
     },
@@ -71,16 +80,21 @@ export function FinancePanel({
       label: "HĐ còn phải thu",
       value: `${vi(data?.unpaidCount ?? 0)} HĐ`,
       meta:
-        (data?.unpaidCount ?? 0) > 0
-          ? `TB ${money(debt / (data!.unpaidCount || 1))}/HĐ`
-          : "—",
+        avgDebt === null ? (
+          "—"
+        ) : (
+          <>
+            TB {money(avgDebt)}/HĐ
+            <DashFullMoney of={avgDebt} />
+          </>
+        ),
       pct: Math.min(100, ((data?.unpaidCount ?? 0) / 100) * 100),
       gradient: "linear-gradient(90deg,#2E8B8F,#0D3B42)",
     },
     {
       icon: <Truck className="w-[14px] h-[14px]" />,
       label: "COD luân chuyển",
-      value: money(data?.codAmount ?? 0),
+      value: <DashMoney card v={data?.codAmount ?? 0} />,
       meta: `${data?.codCount ?? 0} đơn đang luân chuyển`,
       pct: 68,
       gradient: "linear-gradient(90deg,#00B7CC,#1A5F6A)",
@@ -183,8 +197,8 @@ export function FinancePanel({
                 }}
               />
             </span>
-            <span className="dt-mono font-semibold min-w-[74px] text-right text-[12.5px]">
-              {money(r.val)}
+            <span className="dt-mono font-semibold min-w-[108px] text-right text-[12.5px]">
+              <DashMoney v={r.val} />
             </span>
           </div>
         ))}
