@@ -108,6 +108,19 @@ const misaColumn = (
   ...extra,
 });
 
+/** Tổng các cột Tồn Misa đang hiện; để trống khi không có gì để so. */
+const MISA_TOTAL_COLUMN: Column = {
+  key: "misaTotal",
+  label: "Tổng tồn Misa",
+  align: "right",
+  value: ({ misa }) => {
+    const cells = Object.values(misa?.cells ?? {});
+    return cells.length ? cells.reduce((sum, c) => sum + c.qty, 0) : undefined;
+  },
+  format: misaQty,
+  sortable: true,
+};
+
 /** Vì sao số so với Misa của dòng này cần đọc khác đi. */
 const MISA_NOTE_COLUMN: Column = {
   ...text("misaNote", "Ghi chú Misa", ({ code, misa }) => {
@@ -203,7 +216,7 @@ export function TonKhoTheoNgayView() {
           : []),
       ]),
       stockColumn("total", "Tổng tồn", (r) => r.total),
-      ...(compared.length ? [MISA_NOTE_COLUMN] : []),
+      ...(compared.length ? [MISA_TOTAL_COLUMN, MISA_NOTE_COLUMN] : []),
       ...PRICE_COLUMNS,
     ];
   }, [branches, misa]);
