@@ -136,7 +136,7 @@ export function MappingMisaView() {
             subtitle={`${formatNumber(data.rows.length)} mặt hàng có tồn ở Kho Hà Nội / Kho Sài Gòn`}
             right={
               <ExportButton
-                disabled={!data.rows.length}
+                disabled={!data.rows.length || isFetching}
                 onExport={() =>
                   exportSheets("Mapping-Misa", [
                     {

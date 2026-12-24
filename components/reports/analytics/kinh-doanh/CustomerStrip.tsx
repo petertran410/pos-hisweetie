@@ -2,44 +2,70 @@
 
 import { useMemo, useState } from "react";
 import { ChevronDown, ChevronUp, Search } from "lucide-react";
-import { TablePagination, paginate } from "@/components/shared/TablePagination";
-import {
-  DEBT_STATUS_OPTIONS,
-  type DebtStatusFilter,
-} from "@/lib/api/analytics-reports";
+import { toast } from "sonner";
+import type { DebtStatusFilter } from "@/lib/api/analytics-reports";
 import type {
   DkUnit,
   KdDebtRow,
   KdFilters,
 } from "@/lib/api/analytics-kinh-doanh";
-import { describeDebtRule, type DebtRuleType } from "@/lib/api/debt-tracking";
 import {
   useKdDebtRows,
   useKdDebtSummary,
   useKdKeyCustomers,
+  useKdOptions,
+  useKdSelectedCustomers,
 } from "@/lib/hooks/useAnalyticsKinhDoanh";
+import { usePageSize } from "@/lib/hooks/usePageSize";
 import { useReportAccess } from "@/lib/permissions/reportPermissions";
+import { ExportButton, PagedTable } from "../ke-toan/KeToanShared";
+import { writeDlclExcel, type DlclSheet } from "../khach-hang-dlcl/dlclExcel";
 import { Panel } from "../shared/AnalyticsCharts";
-import { AnalyticsTable, type AnalyticsColumn } from "../shared/AnalyticsTable";
+import type { AnalyticsColumn } from "../shared/AnalyticsTable";
 import { ErrorBox, Skeleton, StatCard } from "./KdUi";
 import { C, fmtDate, full, int, signedPct, tyTrieu } from "./kdFormat";
 import { FullMoney, Money } from "@/components/reports/Money";
+import {
+  debtDetailSheet,
+  debtInfoSheet,
+  debtRuleText,
+  debtStatusLabel,
+  debtSummarySheet,
+  vnDay,
+} from "./debtExcel";
 import { DEBT_PERM } from "./SalesScopeRow";
 
-const ROWS_PER_PAGE = 20;
 const STATUS_COLOR: Record<DebtStatusFilter, string> = {
   OVERDUE: C.warn,
   DUE: C.amber,
   NORMAL: C.ok,
   NO_TERM: C.muted,
 };
-const statusLabel = (s: DebtStatusFilter | null) =>
-  DEBT_STATUS_OPTIONS.find((o) => o.value === s)?.label ?? "";
+
+/** Ghi file Excel công nợ: sheet số liệu + sheet "Bộ lọc" theo bộ lọc đang chọn. */
+function useDebtExport(filters: KdFilters) {
+  const { data: options } = useKdOptions();
+  const customers = useKdSelectedCustomers(filters.customerIds);
+  return async (
+    fileBase: string,
+    title: string,
+    sheet: DlclSheet,
+    updatedAt: string,
+    search?: string,
+  ) => {
+    await writeDlclExcel(fileBase, [
+      sheet,
+      debtInfoSheet({ title, updatedAt, filters, options, customers, search }),
+    ]);
+    toast.success("Xuất file thành công");
+  };
+}
 
 /**
  * Dải "Công nợ khách hàng" + "Số khách key" dưới thanh lọc của mọi trang Kinh Doanh, chạy theo bộ
  * lọc của trang; bấm "Chi tiết công nợ" để mở bảng theo từng khách. Phần công nợ cần quyền báo cáo
- * Công nợ khách hàng. dk: BC Định Kì (kỳ = tuần / tháng / quý / năm chứa ngày mốc).
+ * Công nợ khách hàng; xuất Excel cần thêm quyền xuất của nhóm báo cáo Khách hàng.
+ * dk: BC Định Kì (kỳ = tuần / tháng / quý / năm chứa ngày mốc).
  */
 export function CustomerStrip({
   filters,
@@ -49,7 +75,10 @@ export function CustomerStrip({
   dk?: { unit: DkUnit; refDate?: string };
 }) {
   const [open, setOpen] = useState(false);
-  const canDebt = useReportAccess().has(DEBT_PERM);
+  const access = useReportAccess();
+  const canDebt = access.has(DEBT_PERM);
+  const canExport = access.canExport("khach-hang");
+  const exportDebt = useDebtExport(filters);
   const debt = useKdDebtSummary(filters, canDebt);
   const key = useKdKeyCustomers(filters, dk);
   const d = debt.data;
@@ -63,6 +92,21 @@ export function CustomerStrip({
             label={
               <div className="flex items-center gap-2">
                 <span className="flex-1">Công nợ khách hàng (hiện tại)</span>
+                {canExport && (
+                  <ExportButton
+                    link
+                    disabled={!d || !!debt.error || debt.isFetching}
+                    onExport={async () => {
+                      if (d)
+                        await exportDebt(
+                          "cong-no-khach-hang",
+                          "Công nợ khách hàng",
+                          debtSummarySheet(d),
+                          d.updatedAt,
+                        );
+                    }}
+                  />
+                )}
                 <button
                   type="button"
                   onClick={() => setOpen((v) => !v)}
@@ -136,32 +180,37 @@ export function CustomerStrip({
           }
         />
       </div>
-      {canDebt && open && <DebtDetailPanel filters={filters} />}
+      {canDebt && open && (
+        <DebtDetailPanel filters={filters} canExport={canExport} />
+      )}
     </>
   );
 }
 
 /** Bảng Chi tiết công nợ: 1 dòng / khách (gộp tài khoản chính + phụ), nợ nhiều đứng trước. */
-function DebtDetailPanel({ filters }: { filters: KdFilters }) {
-  const { data, error } = useKdDebtRows(filters);
+function DebtDetailPanel({
+  filters,
+  canExport,
+}: {
+  filters: KdFilters;
+  canExport: boolean;
+}) {
+  const { data, error, isFetching } = useKdDebtRows(filters);
   const [search, setSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const [limit, setLimit] = usePageSize("kdChiTietCongNoPageSize");
+  const exportDebt = useDebtExport(filters);
+  const list = data?.rows;
+  // Luôn trả mảng mới: đổi ô tìm (kể cả xóa trắng) thì PagedTable về trang 1.
   const rows = useMemo(() => {
     const s = search.trim().toLowerCase();
-    const all = data?.rows ?? [];
-    return s
-      ? all.filter((r) =>
-          [r.base, r.name, r.groups, r.salePic].some((v) =>
-            v?.toLowerCase().includes(s),
-          ),
-        )
-      : all;
-  }, [data, search]);
-  const {
-    pageItems,
-    total,
-    page: current,
-  } = paginate(rows, page, ROWS_PER_PAGE);
+    return (list ?? []).filter(
+      (r) =>
+        !s ||
+        [r.base, r.name, r.groups, r.salePic].some((v) =>
+          v?.toLowerCase().includes(s),
+        ),
+    );
+  }, [list, search]);
   const sum = (f: (r: KdDebtRow) => number) =>
     rows.reduce((n, r) => n + f(r), 0);
   const totals: KdDebtRow = {
@@ -226,27 +275,16 @@ function DebtDetailPanel({ filters }: { filters: KdFilters }) {
     {
       key: "status",
       label: "Tình trạng",
-      format: (v) => statusLabel(v as DebtStatusFilter | null),
+      format: (v) => debtStatusLabel(v as DebtStatusFilter | null),
       color: (v) => (v ? STATUS_COLOR[v as DebtStatusFilter] : undefined),
     },
     {
       key: "policy",
       label: "Hạn nợ",
-      format: (_, r) => {
-        if (!r.policy) return "";
-        const rule = describeDebtRule({
-          debtRuleType: r.policy.ruleType as DebtRuleType,
-          creditLimit: r.policy.creditLimit,
-          termDays: r.policy.termDays,
-          paymentScheduleDays: r.policy.scheduleDays,
-        });
-        return (
-          <div className="min-w-[180px]">
-            {rule.label}
-            {rule.detail && ` (${rule.detail})`}
-          </div>
-        );
-      },
+      format: (_, r) =>
+        r.policy && (
+          <div className="min-w-[180px]">{debtRuleText(r.policy)}</div>
+        ),
     },
     { key: "salePic", label: "Sale phụ trách" },
     {
@@ -265,17 +303,31 @@ function DebtDetailPanel({ filters }: { filters: KdFilters }) {
       title="Chi tiết công nợ"
       subtitle="Công nợ hiện tại, không theo kỳ và không theo bộ lọc hàng. Mỗi dòng gộp tài khoản chính và phụ (KH005032, KH005032.1); số âm là khách trả trước. Tình trạng Quá hạn gồm cả khách vượt hạn mức nợ. Lọc theo người bán lấy khách từng mua của người bán đó."
       right={
-        <div className="relative w-72 max-w-full shrink-0">
-          <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            className="w-full border rounded-lg pl-8 pr-2.5 py-1.5 text-[13px] outline-none focus:border-[var(--dt-primary)]"
-            placeholder="Tìm mã / tên khách / nhóm / sale"
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
+        <div className="flex flex-wrap items-center justify-end gap-2 md:shrink-0">
+          <div className="relative w-72 max-w-full">
+            <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              className="w-full border rounded-lg pl-8 pr-2.5 py-1.5 text-[13px] outline-none focus:border-[var(--dt-primary)]"
+              placeholder="Tìm mã / tên khách / nhóm / sale"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+          {canExport && (
+            <ExportButton
+              disabled={!data || !!error || isFetching || !rows.length}
+              onExport={async () => {
+                if (data)
+                  await exportDebt(
+                    "chi-tiet-cong-no",
+                    "Chi tiết công nợ",
+                    debtDetailSheet(rows, totals),
+                    data.updatedAt,
+                    search.trim(),
+                  );
+              }}
+            />
+          )}
         </div>
       }>
       {error ? (
@@ -283,29 +335,17 @@ function DebtDetailPanel({ filters }: { filters: KdFilters }) {
       ) : !data ? (
         <Skeleton blocks={1} />
       ) : (
-        <>
-          <AnalyticsTable
-            columns={columns}
-            rows={pageItems}
-            totals={rows.length ? totals : null}
-            rowKey={(r) => r.base}
-            maxHeight={620}
-            empty="Không có khách nào khớp bộ lọc"
-          />
-          <TablePagination
-            page={current}
-            total={total}
-            limit={ROWS_PER_PAGE}
-            unit="khách"
-            size="sm"
-            onPageChange={setPage}
-          />
-        </>
+        <PagedTable
+          columns={columns}
+          rows={rows}
+          totals={rows.length ? totals : null}
+          rowKey={(r) => r.base}
+          pageSize={limit}
+          onPageSizeChange={setLimit}
+          unit="khách"
+          empty="Không có khách nào khớp bộ lọc"
+        />
       )}
     </Panel>
   );
 }
-
-/** Ngày Việt Nam (yyyy-MM-dd) của mốc giờ ISO. */
-const vnDay = (iso: string) =>
-  new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 10);

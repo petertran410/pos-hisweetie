@@ -279,10 +279,13 @@ export function ColumnChart({
   rows,
   metric,
   color,
+  title = metricTitle(metric),
 }: {
   rows: { name: string; value: number }[];
   metric: AnalyticsMetric;
   color: string;
+  /** Tên số khi rê chuột (mặc định theo metric) — vd "Lợi nhuận gộp" với metric "amount". */
+  title?: string;
 }) {
   const [width, setWidth] = useState(0);
   if (!rows.length) return <Empty />;
@@ -322,7 +325,7 @@ export function ColumnChart({
             cursor={{ fill: "rgba(0,183,204,0.06)" }}
             formatter={(v) => [
               <Money key="v" v={Number(v)} fmt={label} />,
-              metricTitle(metric),
+              title,
             ]}
           />
           <Bar

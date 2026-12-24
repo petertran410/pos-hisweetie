@@ -152,18 +152,33 @@ export interface KhRepeat {
 }
 
 // ── New Customer ────────────────────────────────────────────────────────────
+/** Doanh thu thuần / giá vốn / lợi nhuận gộp (bỏ trống khi máy chủ chưa cập nhật bản có lợi nhuận). */
+export interface KhProfit {
+  netRevenue?: number;
+  cost?: number;
+  profit?: number;
+  /** Lợi nhuận gộp / doanh thu thuần. */
+  margin?: number | null;
+}
+
 export interface KhNewCustomers {
   period: KhPeriod | null;
   compareLabel?: string;
   compareRange?: { from: string; to: string; months?: number[] };
   updatedAt: string;
-  cards: { newCustomers: CardValue; revenueNew: CardValue } | null;
-  byMonth: {
+  cards: {
+    newCustomers: CardValue;
+    revenueNew: CardValue;
+    netRevenue?: CardValue;
+    profit?: CardValue;
+    margin?: CardValue;
+  } | null;
+  byMonth: ({
     m: number;
     newCustomers: number;
     revenueNew: number;
     activeCustomers: number;
-  }[];
+  } & KhProfit)[];
   /** Khách cha mua trong tháng: mới / quay lại (có mua tháng trước) / tái kích hoạt. */
   byMonthStatus?: {
     m: number;
@@ -171,14 +186,14 @@ export interface KhNewCustomers {
     repeat: number;
     reacquired: number;
   }[];
-  list: {
+  list: ({
     parentName: string | null;
     firstDate: string | null;
     customerType: string | null;
     region: string | null;
     orders: number;
     amount: number;
-  }[];
+  } & KhProfit)[];
 }
 
 // ── Churn Customer ──────────────────────────────────────────────────────────

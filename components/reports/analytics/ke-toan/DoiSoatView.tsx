@@ -216,6 +216,7 @@ export function DoiSoatView() {
             )}
             {data && (
               <ExportButton
+                disabled={isFetching}
                 onExport={() =>
                   exportSheets("Doi-Soat-COD", [
                     {

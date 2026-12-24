@@ -268,6 +268,7 @@ function CustomerPage() {
           onGroupChange={setAccountGroup}
           data={data}
           error={q.error}
+          isFetching={q.isFetching}
           withProfit={canProfit}
         />
       ) : q.error ? (
