@@ -1,3 +1,4 @@
+import type { MisaCompanyId } from "@/lib/utils/misa-company";
 import { apiClient } from "@/lib/config/api";
 import type { InvoiceCustomer, InvoiceListWarnings, InvoicePaymentNote } from "@/lib/types/invoice";
 import type { ColdCargoWarning } from "@/lib/types/cold-cargo-warning";
@@ -93,6 +94,8 @@ export interface InvoiceVat extends Invoice {
     totalAfterTax: number;
   };
   missingMisaCode?: boolean;
+  /** Misa sẽ / đã nhận hóa đơn (1 | 2); null = lẫn hàng 2 Misa. */
+  misaTarget?: MisaCompanyId | null;
   misaSyncStatus?: "PENDING" | "SYNCED" | "FAILED" | "SKIP";
   misaSyncRetries?: number;
   misaSyncedAt?: string | null;

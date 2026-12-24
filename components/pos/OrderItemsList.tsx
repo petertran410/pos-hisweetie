@@ -48,6 +48,7 @@ import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import { ProductInventoryMobileSheet } from "./ProductInventoryMobileSheet";
 import { UnitPicker } from "./UnitPicker";
 import { ColdCargoBadge, ColdCargoSummary } from "../shared/ColdCargoBadge";
+import { MisaMixedWarning } from "../shared/MisaMixedWarning";
 import {
   LINE_PRICE_REDUCTION_PERCENT,
   LINE_VAT_OPTIONS,
@@ -527,7 +528,13 @@ export function OrderItemsList({
     <div className={className ?? "w-[60%] bg-white flex flex-col"}>
       <div className="flex-1 p-3 overflow-y-auto">
         {documentType !== "consignment" && (
-          <ColdCargoSummary items={cartItems} className="mb-3" />
+          <>
+            <ColdCargoSummary items={cartItems} className="mb-3" />
+            <MisaMixedWarning
+              lines={cartItems.map((item) => item.product)}
+              className="mb-3"
+            />
+          </>
         )}
         {/* disabled → mọi input/button trong dòng hàng bị khóa một lượt */}
         <fieldset disabled={itemsLocked} className="min-w-0 space-y-2">

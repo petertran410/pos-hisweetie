@@ -24,6 +24,8 @@ import { productsApi, type Product } from "@/lib/api/products";
 import { toast } from "sonner";
 import { formatCurrency, formatNumber, parseNumberInput } from "@/lib/utils";
 import { useCan } from "@/lib/hooks/useCan";
+import { useMisaMixedCheck } from "@/lib/hooks/useMisa";
+import { MisaMixedWarning } from "@/components/shared/MisaMixedWarning";
 import { NumericInput } from "@/components/ui/NumericInput";
 import { NearExpiryLotSelect } from "@/components/pos/ItemConditionSelector";
 import {
@@ -526,6 +528,12 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
     };
   }, [fromBranchId, toBranchId]);
 
+  const { warnIfMixed } = useMisaMixedCheck();
+  // Dòng SL chuyển = 0 không đưa vào chứng từ Misa nên không tính.
+  const misaLines = products
+    .filter((p) => p.sendQuantity > 0)
+    .map((p) => ({ id: p.productId, code: p.productCode }));
+
   const handleAddProduct = async (product: Product) => {
     if (products.some((p) => p.productId === product.id)) {
       toast.error("Sản phẩm đã có trong danh sách");
@@ -579,6 +587,7 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
     };
 
     setProducts((prev) => [newProduct, ...prev]);
+    warnIfMixed(misaLines, [product], "Phiếu chuyển");
     setSearchQuery("");
     setShowSearchResults(false);
   };
@@ -942,6 +951,8 @@ export function TransferForm({ transfer, copyMode, onClose }: TransferFormProps)
                 )}
               </div>
             </div>
+
+            <MisaMixedWarning lines={misaLines} />
 
             {/* ── Bảng sản phẩm ── */}
             {products.length > 0 && (

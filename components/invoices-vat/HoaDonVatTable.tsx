@@ -12,6 +12,7 @@ import {
   useRetryVouchers,
   useDeleteVoucher,
   useCreateVouchersBulk,
+  useMisaCompanies,
   type MisaBulkPushSummary,
 } from "@/lib/hooks/useMisa";
 import {
@@ -38,6 +39,8 @@ import { HoaDonVatDetailRow } from "@/components/invoices-vat/HoaDonVatDetailRow
 import { InvoiceAlertIcons } from "@/components/invoices/InvoiceAlertIcons";
 import type { InvoiceBuyerInfoValue } from "@/components/invoices-vat/InvoiceBuyerTaxInfo";
 import type { MisaBuyerOverride } from "@/lib/api/misa";
+import type { MisaCompanyId } from "@/lib/utils/misa-company";
+import { MisaCompanyBadge } from "@/components/invoices-vat/MisaCompanyBadge";
 import { formatCurrency, formatNumber } from "@/lib/utils";
 import { PermissionGate } from "@/components/permissions/PermissionGate";
 import { useCan } from "@/lib/hooks/useCan";
@@ -113,6 +116,7 @@ const EXPORT_VAT_DETAIL_COLUMNS = [
   { key: "soldByName", label: "Người bán" },
   { key: "creatorName", label: "Người tạo" },
   { key: "description", label: "Ghi chú" },
+  { key: "misaCompanyName", label: "Misa" },
   { key: "misaStatusValue", label: "Trạng thái Misa" },
   { key: "misaOrgRefId", label: "Mã chứng từ Misa" },
   { key: "misaSyncedAt", label: "Thời gian đồng bộ" },
@@ -265,6 +269,13 @@ const DEFAULT_COLUMNS: ColumnConfig<InvoiceVat>[] = [
     render: (inv) => formatCurrency(Number(inv.grandTotal)),
   },
   {
+    key: "misaCompany",
+    label: "Misa",
+    visible: true,
+    width: "120px",
+    render: (inv) => <MisaCompanyBadge invoice={inv} />,
+  },
+  {
     key: "misaStatus",
     label: "Trạng thái Misa",
     visible: true,
@@ -336,6 +347,12 @@ export function HoaDonVatTable({
   const [limit, setLimit] = usePageSize("hoaDonVatPageSize");
   const [activeStatusTab, setActiveStatusTab] = useState("all");
   const [misaStatusFilter, setMisaStatusFilter] = useState<MisaStatus[]>([]);
+  // Chỉ có 1 Misa thì cột, bộ lọc và cột xuất "Misa" đều ẩn.
+  const { data: misaCompanies = [] } = useMisaCompanies();
+  const hasTwoMisa = misaCompanies.length > 1;
+  const [misaCompanyFilter, setMisaCompanyFilter] =
+    useState<MisaCompanyId | null>(null);
+  const misaFilterCount = misaStatusFilter.length + (misaCompanyFilter ? 1 : 0);
   const [showMisaFilter, setShowMisaFilter] = useState(false);
   const misaFilterRef = useRef<HTMLDivElement>(null);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
@@ -468,8 +485,14 @@ export function HoaDonVatTable({
   } = useExportInvoicesVat();
   const [showExportDropdown, setShowExportDropdown] = useState(false);
   const [showExportDetailModal, setShowExportDetailModal] = useState(false);
-  const [exportDetailCols, setExportDetailCols] = useState<string[]>(
+  const exportColumns = EXPORT_VAT_DETAIL_COLUMNS.filter(
+    (c) => hasTwoMisa || c.key !== "misaCompanyName"
+  );
+  const [pickedExportCols, setExportDetailCols] = useState<string[]>(
     EXPORT_VAT_DETAIL_COLUMNS.map((c) => c.key)
+  );
+  const exportDetailCols = pickedExportCols.filter((key) =>
+    exportColumns.some((c) => c.key === key)
   );
   const exportRef = useRef<HTMLDivElement>(null);
 
@@ -564,7 +587,14 @@ export function HoaDonVatTable({
   // Reset page khi filter/search/tab đổi
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, filters, activeStatusTab, advancedSearch, misaStatusFilter]);
+  }, [
+    debouncedSearch,
+    filters,
+    activeStatusTab,
+    advancedSearch,
+    misaStatusFilter,
+    misaCompanyFilter,
+  ]);
 
   const effectiveFilters = useMemo(() => {
     const f = { ...(isCodeLink ? {} : filters) };
@@ -573,8 +603,15 @@ export function HoaDonVatTable({
     if (activeStatusTab !== "all" && (!f.statusIds || f.statusIds.length <= 1))
       f.statusIds = [Number(activeStatusTab)];
     if (misaStatusFilter.length > 0) f.misaSyncStatus = misaStatusFilter;
+    if (misaCompanyFilter) f.misaCompany = misaCompanyFilter;
     return f;
-  }, [filters, isCodeLink, activeStatusTab, misaStatusFilter]);
+  }, [
+    filters,
+    isCodeLink,
+    activeStatusTab,
+    misaStatusFilter,
+    misaCompanyFilter,
+  ]);
 
   useEffect(() => {
     // Đang mở bằng link mã thì không theo tab trạng thái của sidebar.
@@ -587,10 +624,15 @@ export function HoaDonVatTable({
     }
   }, [filters.statusIds, isCodeLink]);
 
-  const { columns, visibleColumns, toggleColumn } = useColumnVisibility(
-    "hoaDonVatTableColumns",
-    DEFAULT_COLUMNS
-  );
+  const {
+    columns: allColumns,
+    visibleColumns: allVisibleColumns,
+    toggleColumn,
+  } = useColumnVisibility("hoaDonVatTableColumns", DEFAULT_COLUMNS);
+  const isUsableColumn = (c: { key: string }) =>
+    hasTwoMisa || c.key !== "misaCompany";
+  const columns = allColumns.filter(isUsableColumn);
+  const visibleColumns = allVisibleColumns.filter(isUsableColumn);
 
   const queryParams = useMemo(
     () => ({
@@ -709,6 +751,7 @@ export function HoaDonVatTable({
     filters,
     activeStatusTab,
     misaStatusFilter,
+    misaCompanyFilter,
     advancedSearch,
     page,
     sortBy,
@@ -992,9 +1035,9 @@ export function HoaDonVatTable({
 
   const toggleAllExportCols = () =>
     setExportDetailCols(
-      exportDetailCols.length === EXPORT_VAT_DETAIL_COLUMNS.length
+      exportDetailCols.length === exportColumns.length
         ? []
-        : EXPORT_VAT_DETAIL_COLUMNS.map((c) => c.key)
+        : exportColumns.map((c) => c.key)
     );
 
   // checkbox + cột icon cảnh báo + cột thao tác
@@ -1181,14 +1224,14 @@ export function HoaDonVatTable({
               <button
                 onClick={() => setShowMisaFilter((p) => !p)}
                 className={`px-3 py-1.5 border rounded-lg text-sm flex items-center gap-1.5 transition-colors ${
-                  misaStatusFilter.length > 0
+                  misaFilterCount > 0
                     ? "border-brand bg-brand-soft text-brand"
                     : "border-gray-300 text-gray-600 hover:bg-gray-50"
                 }`}>
-                Trạng thái Misa
-                {misaStatusFilter.length > 0 && (
+                {hasTwoMisa ? "Lọc Misa" : "Trạng thái Misa"}
+                {misaFilterCount > 0 && (
                   <span className="bg-brand text-white text-[10px] font-bold rounded-full w-4 h-4 flex items-center justify-center">
-                    {misaStatusFilter.length}
+                    {misaFilterCount}
                   </span>
                 )}
                 <ChevronDown
@@ -1197,6 +1240,35 @@ export function HoaDonVatTable({
               </button>
               {showMisaFilter && (
                 <div className="absolute left-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-20 w-48 p-2">
+                  {hasTwoMisa && (
+                    <>
+                      <p className="px-2 pt-1 text-xs font-medium text-gray-500">
+                        Misa
+                      </p>
+                      {misaCompanies.map((company) => (
+                        <label
+                          key={company.id}
+                          className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={misaCompanyFilter === company.id}
+                            onChange={() =>
+                              setMisaCompanyFilter((prev) =>
+                                prev === company.id ? null : company.id
+                              )
+                            }
+                            className="accent-brand"
+                          />
+                          <span className="text-sm text-gray-700">
+                            {company.name}
+                          </span>
+                        </label>
+                      ))}
+                      <p className="px-2 pt-2 mt-1 border-t border-gray-100 text-xs font-medium text-gray-500">
+                        Trạng thái
+                      </p>
+                    </>
+                  )}
                   {MISA_STATUS_OPTIONS.map((opt) => (
                     <label
                       key={opt.value}
@@ -1210,9 +1282,12 @@ export function HoaDonVatTable({
                       <span className="text-sm text-gray-700">{opt.label}</span>
                     </label>
                   ))}
-                  {misaStatusFilter.length > 0 && (
+                  {misaFilterCount > 0 && (
                     <button
-                      onClick={() => setMisaStatusFilter([])}
+                      onClick={() => {
+                        setMisaStatusFilter([]);
+                        setMisaCompanyFilter(null);
+                      }}
                       className="w-full mt-1 text-xs text-brand hover:text-brand-dark py-1">
                       Bỏ chọn tất cả
                     </button>
@@ -1588,18 +1663,17 @@ export function HoaDonVatTable({
               <button
                 onClick={toggleAllExportCols}
                 className="text-sm text-brand hover:text-brand-dark font-medium">
-                {exportDetailCols.length === EXPORT_VAT_DETAIL_COLUMNS.length
+                {exportDetailCols.length === exportColumns.length
                   ? "Bỏ chọn tất cả"
                   : "Chọn tất cả"}
               </button>
               <span className="text-xs text-gray-500">
-                ({exportDetailCols.length}/{EXPORT_VAT_DETAIL_COLUMNS.length}{" "}
-                cột)
+                ({exportDetailCols.length}/{exportColumns.length} cột)
               </span>
             </div>
 
             <div className="flex-1 overflow-auto px-5 py-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {EXPORT_VAT_DETAIL_COLUMNS.map((col) => (
+              {exportColumns.map((col) => (
                 <label
                   key={col.key}
                   className="flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-gray-50 cursor-pointer">

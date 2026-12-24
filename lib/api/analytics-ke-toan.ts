@@ -21,6 +21,8 @@ export interface MisaRow {
   category: string | null;
   origin: string | null;
   misaCode: string;
+  /** Sản phẩm thuộc Misa nào (1 | 2). */
+  misaCompany: number;
   misaName: string;
   misaUnit: string;
   onhandHn: number | null;

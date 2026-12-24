@@ -48,6 +48,7 @@ export const useCreateProduct = () => {
     mutationFn: productsApi.createProduct,
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["products"] });
+      queryClient.invalidateQueries({ queryKey: ["misa-product-companies"] });
       toast.success("Tạo sản phẩm thành công");
     },
     onError: () => {
@@ -66,6 +67,7 @@ export const useUpdateProduct = () => {
       queryClient.setQueryData(["product", updatedProduct.id], updatedProduct);
       queryClient.invalidateQueries({ queryKey: ["products"] });
       queryClient.invalidateQueries({ queryKey: ["product"] });
+      queryClient.invalidateQueries({ queryKey: ["misa-product-companies"] });
       toast.success("Cập nhật sản phẩm thành công");
     },
     onError: () => {

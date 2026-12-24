@@ -1,4 +1,8 @@
 import { apiClient } from "@/lib/config/api";
+import type {
+  MisaCompanyId,
+  MisaProductCompanies,
+} from "@/lib/utils/misa-company";
 
 export interface MisaVoucherResult {
   success: boolean;
@@ -20,7 +24,21 @@ export interface MisaDictionarySyncResult {
     stocks: number;
     accountObjects: number;
     organizationUnits: number;
+    /** Kết quả từng công ty Misa; error khác null = công ty đó đồng bộ lỗi. */
+    companies?: {
+      id: MisaCompanyId;
+      name: string;
+      error: string | null;
+      inventoryItems: number;
+      stocks: number;
+      accountObjects: number;
+    }[];
   };
+}
+
+export interface MisaCompany {
+  id: MisaCompanyId;
+  name: string;
 }
 
 export interface MisaStockSyncResult {
@@ -73,14 +91,24 @@ export const misaApi = {
   getEmployees: (): Promise<MisaEmployee[]> => {
     return apiClient.get(`/misa/employees`);
   },
-  /** Tìm kiếm vật tư hàng hóa Misa để liên kết với sản phẩm */
+  /** Các công ty Misa đã cấu hình */
+  getCompanies: (): Promise<MisaCompany[]> => {
+    return apiClient.get(`/misa/companies`);
+  },
+  /** Id sản phẩm thuộc Misa 2, dùng để cảnh báo chọn lẫn hàng */
+  getProductCompanies: (): Promise<MisaProductCompanies> => {
+    return apiClient.get(`/misa/product-companies`);
+  },
+  /** Tìm kiếm vật tư hàng hóa của 1 Misa để liên kết với sản phẩm */
   searchInventoryItems: (
     search?: string,
-    limit = 50
+    limit = 50,
+    company: MisaCompanyId = 1
   ): Promise<MisaInventoryItem[]> => {
     const params = new URLSearchParams();
     if (search) params.set("search", search);
     params.set("limit", String(limit));
+    params.set("company", String(company));
     return apiClient.get(`/misa/inventory-items?${params.toString()}`);
   },
   /** Đồng bộ toàn bộ danh mục Misa về database */

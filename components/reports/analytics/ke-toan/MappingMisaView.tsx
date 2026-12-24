@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Loader2, RotateCcw } from "lucide-react";
 import { FilterMultiSelect } from "@/components/ui/filters";
 import { Panel } from "@/components/reports/analytics/shared/AnalyticsCharts";
@@ -11,6 +11,7 @@ import {
   type MisaRow,
 } from "@/lib/api/analytics-ke-toan";
 import { useMappingMisa } from "@/lib/hooks/useAnalyticsKeToan";
+import { useMisaCompanies } from "@/lib/hooks/useMisa";
 import {
   ExportButton,
   exportSheets,
@@ -51,6 +52,19 @@ const COLUMNS: KeToanColumn<MisaRow>[] = [
 export function MappingMisaView() {
   const [filters, setFilters] = useState<MisaFilters>({});
   const { data, isLoading, isFetching, error } = useMappingMisa(filters);
+  const { data: companies = [] } = useMisaCompanies();
+  // Có 2 Misa thì thêm cột Misa ngay trước Mã Misa.
+  const columns = useMemo(() => {
+    if (companies.length < 2) return COLUMNS;
+    const at = COLUMNS.findIndex((c) => c.key === "misaCode");
+    const misaColumn: KeToanColumn<MisaRow> = {
+      key: "misaCompany",
+      label: "Misa",
+      sortable: true,
+      value: (r) => companies.find((c) => c.id === r.misaCompany)?.name ?? "",
+    };
+    return [...COLUMNS.slice(0, at), misaColumn, ...COLUMNS.slice(at)];
+  }, [companies]);
 
   const typeOptions = (data?.options.productTypes ?? []).map((t) => ({
     value: t,
@@ -72,6 +86,7 @@ export function MappingMisaView() {
         category: null,
         origin: null,
         misaCode: "",
+        misaCompany: 0,
         misaName: "",
         misaUnit: "",
       } as MisaRow)
@@ -141,7 +156,7 @@ export function MappingMisaView() {
                   exportSheets("Mapping-Misa", [
                     {
                       name: "Mapping Mã Misa",
-                      columns: COLUMNS,
+                      columns,
                       rows: data.rows,
                       totals,
                     },
@@ -150,7 +165,7 @@ export function MappingMisaView() {
               />
             }>
             <PagedTable
-              columns={COLUMNS}
+              columns={columns}
               rows={data.rows}
               totals={totals}
               rowKey={(r) => r.code}

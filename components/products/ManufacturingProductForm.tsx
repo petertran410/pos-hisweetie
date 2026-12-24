@@ -40,8 +40,12 @@ import "./product-form.css";
 import { CategoryDropdown } from "./CategoryDropdown";
 import { toast } from "sonner";
 import { TrademarkDropdown } from "./TrademarkDropdown";
-import { MisaItemDropdown } from "./MisaItemDropdown";
-import { MisaInventoryItem } from "@/lib/api/misa";
+import { MisaMappingField } from "./MisaMappingField";
+import {
+  misaMappingPayload,
+  toMisaMapping,
+  type MisaMapping,
+} from "@/lib/utils/misa-company";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { useFormattedNumber } from "@/lib/hooks/useFormattedNumber";
 import { API_URL } from "@/lib/config/api";
@@ -353,23 +357,13 @@ export function ManufacturingProductForm({
   >("info");
   const pub = usePublication(product);
 
-  // Liên kết với vật tư hàng hóa Misa (lưu mã + tên + đơn vị).
-  const [misaMapping, setMisaMapping] = useState<{
-    code: string;
-    name: string;
-    unit: string;
-  }>({
-    code: product?.misa_code || "",
-    name: product?.misa_name || "",
-    unit: product?.misa_unit || "",
-  });
+  // Liên kết với vật tư hàng hóa Misa (thuộc Misa nào + mã, tên, đơn vị).
+  const [misaMapping, setMisaMapping] = useState<MisaMapping>(() =>
+    toMisaMapping(product)
+  );
 
   useEffect(() => {
-    setMisaMapping({
-      code: product?.misa_code || "",
-      name: product?.misa_name || "",
-      unit: product?.misa_unit || "",
-    });
+    setMisaMapping(toMisaMapping(product));
   }, [product]);
 
   const hasCostChanged = (): boolean => {
@@ -830,11 +824,7 @@ export function ManufacturingProductForm({
         childName: data.childName || undefined,
         tradeMarkId: data.tradeMarkId ? Number(data.tradeMarkId) : undefined,
         ...(canLinkMisa
-          ? {
-              misa_code: misaMapping.code,
-              misa_name: misaMapping.name,
-              misa_unit: misaMapping.unit,
-            }
+          ? misaMappingPayload(misaMapping)
           : {}),
         isDirectSale: data.isDirectSale || false,
         isActive: data.isActive ?? true,
@@ -1767,28 +1757,10 @@ export function ManufacturingProductForm({
                 </div>
 
                 {canLinkMisa && (
-                  <div>
-                    <MisaItemDropdown
-                      label="Liên kết Misa"
-                      placeholder="Chọn vật tư hàng hóa Misa"
-                      value={misaMapping.code || undefined}
-                      valueName={misaMapping.name || undefined}
-                      onChange={(item: MisaInventoryItem | null) =>
-                        setMisaMapping({
-                          code: item?.code || "",
-                          name: item?.name || "",
-                          unit: item?.unitName || "",
-                        })
-                      }
-                    />
-                    {misaMapping.code ? (
-                      <p className="mt-1 text-xs text-gray-500">
-                        Đã liên kết: {misaMapping.code}
-                        {misaMapping.name ? ` - ${misaMapping.name}` : ""}
-                        {misaMapping.unit ? ` (${misaMapping.unit})` : ""}
-                      </p>
-                    ) : null}
-                  </div>
+                  <MisaMappingField
+                    value={misaMapping}
+                    onChange={setMisaMapping}
+                  />
                 )}
               </div>
             </FormSection>

@@ -6,7 +6,8 @@ import { useBranches } from "@/lib/hooks/useBranches";
 import { useUsersForFilter } from "@/lib/hooks/useUsers";
 import { useSearchCustomers } from "@/lib/hooks/useCustomers";
 import { useBankAccountsForPayment } from "@/lib/hooks/useBankAccounts";
-import { useMisaEmployees } from "@/lib/hooks/useMisa";
+import { useMisaCompanies, useMisaEmployees } from "@/lib/hooks/useMisa";
+import { MisaCompanyBadge } from "@/components/invoices-vat/MisaCompanyBadge";
 import { formatCurrency, formatDate, getDateRangeFromPreset } from "@/lib/utils";
 import type { InvoiceVat } from "@/lib/api/invoices";
 import {
@@ -143,6 +144,7 @@ const countActiveFilters = (f: any): number => {
   if (Array.isArray(f.statusIds) && f.statusIds.length > 0) n++;
   if (Array.isArray(f.misaSyncStatus) && f.misaSyncStatus.length > 0) n++;
   if (Array.isArray(f.misaEmployeeCodes) && f.misaEmployeeCodes.length > 0) n++;
+  if (f.misaCompany) n++;
   if (f.taxCodeStatus) n++;
   if (Array.isArray(f.branchIds) && f.branchIds.length > 0) n++;
   if (Array.isArray(f.customerIds) && f.customerIds.length > 0) n++;
@@ -179,6 +181,7 @@ function InvoiceVatMobileCard({
   const preTax = Number(invoice.vat?.totalPreTax || 0);
   const vat = Number(invoice.vat?.totalVat || 0);
   const afterTax = Number(invoice.vat?.totalAfterTax || 0);
+  const { data: misaCompanies = [] } = useMisaCompanies();
 
   return (
     <div
@@ -189,7 +192,10 @@ function InvoiceVatMobileCard({
         <span className="text-brand font-bold text-[15px]">
           {invoice.code}
         </span>
-        <MisaStatusBadge status={invoice.misaSyncStatus} />
+        <div className="flex items-center gap-1.5">
+          {misaCompanies.length > 1 && <MisaCompanyBadge invoice={invoice} />}
+          <MisaStatusBadge status={invoice.misaSyncStatus} />
+        </div>
       </div>
 
       {/* Row 2: customer name */}
@@ -256,6 +262,7 @@ function HoaDonVatMobileFilterSheet({
   const { data: users } = useUsersForFilter();
   const { data: bankAccounts } = useBankAccountsForPayment();
   const { data: misaEmployees } = useMisaEmployees(true);
+  const { data: misaCompanies = [] } = useMisaCompanies();
 
   // ── Local state ──
   const [statusIds, setStatusIds] = useState<string[]>(
@@ -266,6 +273,9 @@ function HoaDonVatMobileFilterSheet({
   );
   const [misaEmployeeCodes, setMisaEmployeeCodes] = useState<string[]>(
     filters.misaEmployeeCodes ?? []
+  );
+  const [misaCompany, setMisaCompany] = useState<string>(
+    filters.misaCompany ? String(filters.misaCompany) : ""
   );
   const [taxCodeStatus, setTaxCodeStatus] = useState<string>(
     filters.taxCodeStatus || ""
@@ -369,6 +379,7 @@ function HoaDonVatMobileFilterSheet({
     if (statusIds.length > 0) f.statusIds = statusIds.map(Number);
     if (misaSyncStatus.length > 0) f.misaSyncStatus = misaSyncStatus;
     if (misaEmployeeCodes.length > 0) f.misaEmployeeCodes = misaEmployeeCodes;
+    if (misaCompany) f.misaCompany = Number(misaCompany);
     if (taxCodeStatus) f.taxCodeStatus = taxCodeStatus;
     if (branchIds.length > 0) f.branchIds = branchIds.map(Number);
     if (createdByIds.length > 0) f.createdByIds = createdByIds.map(Number);
@@ -468,6 +479,7 @@ function HoaDonVatMobileFilterSheet({
   const handleReset = () => {
     setStatusIds([]);
     setMisaSyncStatus([]);
+    setMisaCompany("");
     setMisaEmployeeCodes([]);
     setTaxCodeStatus("");
     setBranchIds([]);
@@ -541,6 +553,7 @@ function HoaDonVatMobileFilterSheet({
     statusIds.length > 0,
     misaSyncStatus.length > 0,
     misaEmployeeCodes.length > 0,
+    !!misaCompany,
     !!taxCodeStatus,
     branchIds.length > 0,
     customerIds.length > 0,
@@ -581,6 +594,26 @@ function HoaDonVatMobileFilterSheet({
           onChange={setMisaSyncStatus}
         />
       </FilterSection>
+
+      {/* Misa 1 / Misa 2 */}
+      {misaCompanies.length > 1 && (
+        <FilterSection
+          label="Misa"
+          defaultOpen
+          summary={
+            misaCompanies.find((c) => String(c.id) === misaCompany)?.name
+          }>
+          <ChipGroup
+            options={misaCompanies.map((c) => ({
+              value: String(c.id),
+              label: c.name,
+            }))}
+            values={misaCompany ? [misaCompany] : []}
+            multiple={false}
+            onChange={(v) => setMisaCompany(v[0] ?? "")}
+          />
+        </FilterSection>
+      )}
 
       {/* Thời gian mua hàng */}
       <FilterSection

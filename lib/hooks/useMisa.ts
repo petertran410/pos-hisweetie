@@ -1,6 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { misaApi, MisaBuyerOverride, MisaBulkVoucherResult } from "../api/misa";
 import { toast } from "sonner";
+import {
+  findMixedMisa,
+  type MisaCheckLine,
+  type MisaCompanyId,
+} from "../utils/misa-company";
 import { runChunkedMisaPush, type ChunkedPushSummary } from "./misaBulkPush";
 
 export type MisaBulkPushSummary = ChunkedPushSummary<
@@ -15,6 +20,47 @@ export function useMisaEmployees(enabled: boolean = true) {
     staleTime: 5 * 60 * 1000,
     enabled,
   });
+}
+
+/** Các công ty Misa đã cấu hình (1 hoặc 2). Chỉ có 1 thì các ô chọn Misa tự ẩn. */
+export function useMisaCompanies() {
+  return useQuery({
+    queryKey: ["misa-companies"],
+    queryFn: () => misaApi.getCompanies(),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
+/** Kiểm tra danh sách sản phẩm có lẫn hàng Misa 1 và Misa 2 không. */
+export function useMisaMixedCheck() {
+  const { data: companies } = useMisaCompanies();
+  const { data: productCompanies } = useQuery({
+    queryKey: ["misa-product-companies"],
+    queryFn: () => misaApi.getProductCompanies(),
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const companyName = (id: MisaCompanyId) =>
+    companies?.find((c) => c.id === id)?.name ?? `Misa ${id}`;
+  const findMixed = (lines: MisaCheckLine[]) =>
+    findMixedMisa(lines, productCompanies);
+
+  return {
+    companyName,
+    findMixed,
+    /** Báo ngay lúc thêm hàng làm chứng từ bị lẫn (đã lẫn từ trước thì thôi). */
+    warnIfMixed: (
+      current: MisaCheckLine[],
+      added: MisaCheckLine[],
+      documentLabel: string
+    ) => {
+      if (findMixed(current) || !findMixed([...current, ...added])) return;
+      toast.warning(
+        `${documentLabel} đang lẫn hàng của ${companyName(1)} và ${companyName(2)}, sẽ không đẩy Misa được`,
+        { duration: 6000 }
+      );
+    },
+  };
 }
 
 /** Invalidate cả list + totals của trang hóa đơn VAT sau mỗi thao tác Misa */
@@ -190,9 +236,21 @@ export function useSyncMisaDictionary() {
     onSuccess: (res) => {
       if (res.success) {
         const d = res.data;
-        const detail = d
-          ? ` (Hàng hóa: ${d.inventoryItems}, Kho: ${d.stocks}, Đối tượng: ${d.accountObjects}, Đơn vị: ${d.organizationUnits})`
-          : "";
+        // 2 công ty Misa → ghi riêng từng công ty.
+        const perCompany =
+          d?.companies && d.companies.length > 1
+            ? d.companies
+                .map(
+                  (c) =>
+                    `${c.name}: ${c.inventoryItems} hàng hóa, ${c.stocks} kho, ${c.accountObjects} đối tượng`
+                )
+                .join(" · ")
+            : null;
+        const detail = perCompany
+          ? ` (${perCompany})`
+          : d
+            ? ` (Hàng hóa: ${d.inventoryItems}, Kho: ${d.stocks}, Đối tượng: ${d.accountObjects}, Đơn vị: ${d.organizationUnits})`
+            : "";
         toast.success(`${res.message || "Đồng bộ danh mục Misa thành công"}${detail}`);
       } else {
         toast.error(res.message || "Đồng bộ danh mục Misa thất bại");

@@ -86,6 +86,7 @@ import { getPriceWarning, type PriceWarning } from "@/lib/utils/price-warning";
 import { formatCurrency } from "@/lib/utils";
 import { LoadingButton } from "@/components/ui/LoadingButton";
 import Swal from "sweetalert2";
+import { useMisaMixedCheck } from "@/lib/hooks/useMisa";
 import { escapeHtml } from "@/lib/utils/html-safety";
 import {
   deliveryChoiceFromDoc,
@@ -781,6 +782,7 @@ export default function BanHangPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const activeTab = tabs.find((tab) => tab.id === activeTabId) || tabs[0];
+  const { warnIfMixed } = useMisaMixedCheck();
   // Chỉ đơn Phiếu tạm mới được thêm/sửa/xóa dòng hàng trong tab "Sửa ĐH".
   const itemsLocked =
     activeTab?.type === "order" &&
@@ -3895,6 +3897,16 @@ export default function BanHangPage() {
     });
   };
 
+  // Đơn / hóa đơn vừa thêm hàng mà thành lẫn 2 Misa → báo ngay (vẫn cho lưu).
+  const warnIfCartMisaMixed = (added: { id: number; code: string }[]) => {
+    if (activeTab.type === "consignment") return;
+    warnIfMixed(
+      activeTab.cartItems.map((item) => item.product),
+      added,
+      activeTab.type === "order" ? "Đơn hàng" : "Hóa đơn"
+    );
+  };
+
   const addToCart = async (
     product: any,
     conditionType: string = "normal",
@@ -3954,6 +3966,8 @@ export default function BanHangPage() {
       )
     );
 
+    warnIfCartMisaMixed([product]);
+
     // Auto-switch to "items" tab on mobile after adding product
     setMobilePosView("items");
   };
@@ -3985,6 +3999,7 @@ export default function BanHangPage() {
     );
     setMobilePosView("items");
     toast.success(`Đã thêm ${lines.length} sản phẩm từ file`);
+    warnIfCartMisaMixed(lines.map((line) => line.product));
   };
 
   const openImportModal = () => {

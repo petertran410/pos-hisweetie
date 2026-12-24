@@ -124,6 +124,8 @@ export interface Product {
   parentName?: string;
   middleName?: string;
   childName?: string;
+  /** Sản phẩm thuộc Misa nào (1 | 2); misa_code là mã bên Misa đó. */
+  misa_company?: number;
   misa_code?: string;
   misa_name?: string;
   misa_unit?: string;

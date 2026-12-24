@@ -46,6 +46,7 @@ import { useIsMobile } from "@/lib/hooks/useIsMobile";
 import { ProductInventoryMobileSheet } from "./ProductInventoryMobileSheet";
 import { CodeLink } from "../shared/CodeLink";
 import { ColdCargoBadge, ColdCargoSummary } from "../shared/ColdCargoBadge";
+import { MisaMixedWarning } from "../shared/MisaMixedWarning";
 import { CartPromotionSummary } from "../promotions/CartPromotionSummary";
 import { UnitPicker } from "./UnitPicker";
 import {
@@ -522,6 +523,10 @@ export function InvoiceItemsList({
     <div className={className ?? "w-[60%] bg-white flex flex-col"}>
       <div className="flex-1 p-3 overflow-y-auto">
         <ColdCargoSummary items={cartItems} className="mb-3" />
+        <MisaMixedWarning
+          lines={cartItems.map((item) => item.product)}
+          className="mb-3"
+        />
         <div className="space-y-2">
           {productLineGroups.map((group, groupIndex) => {
             const hasStockWarning = group.some((line) => getStockWarning(line));

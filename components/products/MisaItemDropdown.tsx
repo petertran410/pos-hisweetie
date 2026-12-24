@@ -3,6 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { misaApi, MisaInventoryItem } from "@/lib/api/misa";
+import type { MisaCompanyId } from "@/lib/utils/misa-company";
 
 interface MisaItemDropdownProps {
   /** Bỏ trống khi form tự vẽ nhãn bên ngoài. */
@@ -13,6 +14,8 @@ interface MisaItemDropdownProps {
   /** Tên Misa hiện đang liên kết (misa_name) — dùng để hiển thị khi chưa search */
   valueName?: string;
   onChange: (item: MisaInventoryItem | null) => void;
+  /** Tìm trong danh mục của Misa nào (mặc định Misa 1). */
+  company?: MisaCompanyId;
   /**
    * Nguồn tìm vật tư (mặc định API Misa, cần quyền products:link_misa).
    * Trang khác có endpoint riêng thì truyền vào đây.
@@ -26,6 +29,7 @@ export function MisaItemDropdown({
   value,
   valueName,
   onChange,
+  company = 1,
   fetchItems,
 }: MisaItemDropdownProps) {
   const [isOpen, setIsOpen] = useState(false);
@@ -40,11 +44,11 @@ export function MisaItemDropdown({
   }, [searchQuery]);
 
   const { data: items, isLoading } = useQuery({
-    queryKey: ["misa-inventory-items", debouncedQuery, !!fetchItems],
+    queryKey: ["misa-inventory-items", debouncedQuery, !!fetchItems, company],
     queryFn: () =>
       fetchItems
         ? fetchItems(debouncedQuery || undefined)
-        : misaApi.searchInventoryItems(debouncedQuery || undefined, 50),
+        : misaApi.searchInventoryItems(debouncedQuery || undefined, 50, company),
     enabled: isOpen,
     staleTime: 60_000,
   });

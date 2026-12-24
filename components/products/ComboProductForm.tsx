@@ -16,8 +16,12 @@ import { FormSection } from "./FormSection";
 import { ProductFormHeader } from "./ProductFormHeader";
 import "./product-form.css";
 import { CategoryDropdown } from "./CategoryDropdown";
-import { MisaItemDropdown } from "./MisaItemDropdown";
-import { MisaInventoryItem } from "@/lib/api/misa";
+import { MisaMappingField } from "./MisaMappingField";
+import {
+  misaMappingPayload,
+  toMisaMapping,
+  type MisaMapping,
+} from "@/lib/utils/misa-company";
 import { usePermission } from "@/lib/hooks/usePermissions";
 import { API_URL } from "@/lib/config/api";
 import { NumericInput } from "@/components/ui/NumericInput";
@@ -87,23 +91,13 @@ export function ComboProductForm({
   >("info");
   const pub = usePublication(product);
 
-  // Liên kết với vật tư hàng hóa Misa (lưu mã + tên + đơn vị).
-  const [misaMapping, setMisaMapping] = useState<{
-    code: string;
-    name: string;
-    unit: string;
-  }>({
-    code: product?.misa_code || "",
-    name: product?.misa_name || "",
-    unit: product?.misa_unit || "",
-  });
+  // Liên kết với vật tư hàng hóa Misa (thuộc Misa nào + mã, tên, đơn vị).
+  const [misaMapping, setMisaMapping] = useState<MisaMapping>(() =>
+    toMisaMapping(product)
+  );
 
   useEffect(() => {
-    setMisaMapping({
-      code: product?.misa_code || "",
-      name: product?.misa_name || "",
-      unit: product?.misa_unit || "",
-    });
+    setMisaMapping(toMisaMapping(product));
   }, [product]);
 
   const { register, handleSubmit, watch, setValue, control } = useForm({
@@ -293,11 +287,7 @@ export function ComboProductForm({
         categoryId: data.categoryId ? Number(data.categoryId) : undefined,
         tradeMarkId: data.tradeMarkId ? Number(data.tradeMarkId) : undefined,
         ...(canLinkMisa
-          ? {
-              misa_code: misaMapping.code,
-              misa_name: misaMapping.name,
-              misa_unit: misaMapping.unit,
-            }
+          ? misaMappingPayload(misaMapping)
           : {}),
         isDirectSale: data.isDirectSale || false,
         isActive: data.isActive ?? true,
@@ -834,28 +824,10 @@ export function ComboProductForm({
               </div>
               {canLinkMisa && (
                 <div className="grid grid-cols-2 gap-4 mt-4">
-                  <div>
-                    <MisaItemDropdown
-                      label="Liên kết Misa"
-                      placeholder="Chọn vật tư hàng hóa Misa"
-                      value={misaMapping.code || undefined}
-                      valueName={misaMapping.name || undefined}
-                      onChange={(item: MisaInventoryItem | null) =>
-                        setMisaMapping({
-                          code: item?.code || "",
-                          name: item?.name || "",
-                          unit: item?.unitName || "",
-                        })
-                      }
-                    />
-                    {misaMapping.code ? (
-                      <p className="mt-1 text-xs text-gray-500">
-                        Đã liên kết: {misaMapping.code}
-                        {misaMapping.name ? ` - ${misaMapping.name}` : ""}
-                        {misaMapping.unit ? ` (${misaMapping.unit})` : ""}
-                      </p>
-                    ) : null}
-                  </div>
+                  <MisaMappingField
+                    value={misaMapping}
+                    onChange={setMisaMapping}
+                  />
                 </div>
               )}
             </FormSection>
