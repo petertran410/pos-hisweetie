@@ -23,6 +23,7 @@ import { BLANK_LABEL, TOOLTIP_STYLE } from "../analyticsFormat";
 import { BarText, Empty, Panel, axisTick } from "../shared/AnalyticsCharts";
 import { fmtDate } from "./KhCharts";
 import { formatNumber } from "@/lib/utils";
+import { FullMoney } from "@/components/reports/Money";
 
 // Màu của các thẻ HTML Content "RC …" trong Power BI.
 const NAVY = "#133E87";
@@ -133,6 +134,7 @@ export function KhRepeatView({ data }: { data: KhRepeat }) {
           <br />
           <span className="font-extrabold" style={{ color: NAVY }}>
             {tyTrieu(c.careRevenue)} doanh số tháng trước
+            <FullMoney of={c.careRevenue} fmt={tyTrieu} />
           </span>
         </RcCard>
       </div>

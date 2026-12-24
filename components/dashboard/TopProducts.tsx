@@ -3,6 +3,7 @@
 import type { TopProduct, TopMetric } from "@/lib/api/dashboard";
 import { money, moneyAxis, vi } from "@/lib/dashboard/format";
 import { HBarChart } from "./HBarChart";
+import { DashFullMoney } from "./DashMoney";
 
 interface Props {
   items: TopProduct[];
@@ -42,9 +43,10 @@ export function TopProducts({ items, metric, loading }: Props) {
         id: p.productId,
         label: p.name,
         value: valOf(p),
-        title: `${p.name} (${p.code}) — ${metric === "qty" ? vi(valOf(p)) : money(valOf(p))}`,
+        title: `${p.name} (${p.code}) — ${metric === "qty" ? vi(valOf(p)) : `${money(valOf(p))}\n${vi(valOf(p))} đ`}`,
       }))}
       formatValue={fmt}
+      subValue={metric === "qty" ? undefined : (v) => <DashFullMoney of={v} />}
       formatAxis={metric === "qty" ? qtyAxis : moneyAxis}
       integer={metric === "qty"}
       barColor={METRIC_COLOR[metric]}

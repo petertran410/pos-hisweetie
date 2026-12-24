@@ -1,7 +1,8 @@
 "use client";
 
 import type { RecentActivity } from "@/lib/api/dashboard";
-import { money, timeAgo } from "@/lib/dashboard/format";
+import { timeAgo } from "@/lib/dashboard/format";
+import { DashMoney } from "./DashMoney";
 import { ShoppingCart } from "lucide-react";
 
 interface Props {
@@ -49,7 +50,9 @@ export function ActivityFeed({ items }: Props) {
                 {a.code}
               </span>{" "}
               trị giá{" "}
-              <span className="font-semibold">{money(a.grandTotal)}</span>
+              <span className="font-semibold">
+                <DashMoney v={a.grandTotal} />
+              </span>
             </div>
             <div className="flex items-center gap-[7px] mt-[3px] text-[12px]" style={{ color: "var(--dt-text-muted)" }}>
               <time className="dt-mono">{timeAgo(a.createdAt)}</time>

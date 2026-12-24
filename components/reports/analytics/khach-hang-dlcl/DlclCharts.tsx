@@ -19,6 +19,7 @@ import {
 } from "recharts";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import { DT_COLORS } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import { Empty, axisTick, BarText } from "../shared/AnalyticsCharts";
 import {
   TOOLTIP_STYLE,
@@ -74,7 +75,11 @@ export function TrendLineChart({
           <Tooltip
             {...TOOLTIP_STYLE}
             formatter={(v, n) => [
-              metricLabel(Number(v), metric),
+              <Money
+                key="v"
+                v={Number(v)}
+                fmt={(x) => metricLabel(x, metric)}
+              />,
               n === "cur" ? currentLabel : previousLabel,
             ]}
           />

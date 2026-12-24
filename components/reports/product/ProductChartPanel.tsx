@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { Loader2 } from "lucide-react";
 import { useProductChart } from "@/lib/hooks/useReports";
+import { FullMoney } from "@/components/reports/Money";
 import {
   ProductReportFilters,
   ProductChartRow,
@@ -171,6 +172,7 @@ function ChartTooltip({ active, payload }: ChartTooltipProps) {
       <p className="text-sm font-bold text-brand-dark mt-1">
         {money(value)}
         <span className="text-xs font-semibold text-gray-500 ml-1">đ</span>
+        <FullMoney of={value} fmt={money} locale="vi-VN" />
       </p>
     </div>
   );

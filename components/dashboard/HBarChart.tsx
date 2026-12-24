@@ -1,5 +1,7 @@
 "use client";
 
+import type { ReactNode } from "react";
+
 export interface HBarItem {
   id: number | string;
   label: string;
@@ -11,6 +13,8 @@ export interface HBarItem {
 interface Props {
   items: HBarItem[];
   formatValue: (v: number) => string;
+  /** Dòng nhỏ dưới giá trị ở cuối thanh (vd số tiền đầy đủ). */
+  subValue?: (v: number) => ReactNode;
   formatAxis: (v: number) => string;
   /** Trục chỉ có vạch số nguyên (vd số lượng). */
   integer?: boolean;
@@ -43,6 +47,7 @@ function niceAxis(max: number, integer: boolean) {
 export function HBarChart({
   items,
   formatValue,
+  subValue,
   formatAxis,
   integer = false,
   barColor = "var(--dt-primary)",
@@ -105,13 +110,15 @@ export function HBarChart({
                 style={{ color: "var(--dt-text-secondary)" }}>
                 {it.label}
               </div>
-              <div className="flex items-center h-[24px]">
+              <div
+                className={`flex items-center ${subValue ? "h-[30px]" : "h-[24px]"}`}>
                 <span
-                  className="block h-full dt-bar-fill shrink-0"
+                  className="block h-[24px] dt-bar-fill shrink-0"
                   style={{ width: pos(it.value), background: barColor }}
                 />
-                <span className="dt-mono text-[12.5px] font-semibold pl-2 whitespace-nowrap">
+                <span className="dt-mono text-[12.5px] leading-[15px] font-semibold pl-2 whitespace-nowrap">
                   {formatValue(it.value)}
+                  {subValue?.(it.value)}
                 </span>
               </div>
             </div>

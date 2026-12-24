@@ -2,6 +2,7 @@
 
 import { Flag, Percent, Target, TrendingUp } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import { Panel } from "@/components/reports/analytics/shared/AnalyticsCharts";
 import type { KpiSaleIncome } from "@/lib/api/analytics-kpi-sale";
 import { KpiMatrix, type MatrixMeasure, type MatrixRow } from "./KpiMatrix";
@@ -74,7 +75,7 @@ export function TpkdView({ data }: { data: KpiSaleIncome }) {
       <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(208px,1fr))]">
         <KpiCard
           name={`Kế hoạch ${periodLabel(data.period)} (cả phòng)`}
-          value={ty(t.kpi)}
+          value={<Money card v={t.kpi} fmt={ty} />}
           icon={<Target className="w-[18px] h-[18px]" />}
           iconBg="#E3EEF0"
           iconColor="#1A5F6A"
@@ -82,7 +83,7 @@ export function TpkdView({ data }: { data: KpiSaleIncome }) {
         />
         <KpiCard
           name="Thực tế"
-          value={ty(t.revenue)}
+          value={<Money card v={t.revenue} fmt={ty} />}
           icon={<TrendingUp className="w-[18px] h-[18px]" />}
           iconBg="#E0F6F9"
           iconColor="#00A5B5"
@@ -98,7 +99,7 @@ export function TpkdView({ data }: { data: KpiSaleIncome }) {
         />
         <KpiCard
           name="Còn Lại"
-          value={ty(t.remain)}
+          value={<Money card v={t.remain} fmt={ty} />}
           icon={<Flag className="w-[18px] h-[18px]" />}
           iconBg="#FBF3DF"
           iconColor="#9A7A2A"

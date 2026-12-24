@@ -2,6 +2,7 @@
 
 import { platformLabel } from "@/lib/chat/platforms";
 import { money, vi } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import type {
   SmaxChannelRow,
   SmaxStaffRow,
@@ -46,7 +47,7 @@ export function SmaxStaffTable({ rows }: { rows: SmaxStaffRow[] }) {
       sortValue: (r) => r.revenue,
       render: (r) => (
         <span className="dt-mono" title={`${vi(r.revenue)} ₫`}>
-          {money(r.revenue)}
+          <Money v={r.revenue} fmt={money} locale="vi-VN" />
         </span>
       ),
     },

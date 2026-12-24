@@ -2,6 +2,7 @@
 
 import { CalendarRange, Flag, Target, TrendingUp } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import { Panel } from "@/components/reports/analytics/shared/AnalyticsCharts";
 import {
   AnalyticsTable,
@@ -24,7 +25,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
       <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(208px,1fr))]">
         <KpiCard
           name={`KPI ${periodLabel(data.period)}`}
-          value={ty(data.cards.kpi)}
+          value={<Money card v={data.cards.kpi} fmt={ty} />}
           icon={<Target className="w-[18px] h-[18px]" />}
           iconBg="#E3EEF0"
           iconColor="#1A5F6A"
@@ -32,7 +33,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
         />
         <KpiCard
           name={`Doanh Thu ${periodLabel(data.period)}`}
-          value={ty(data.cards.revenue)}
+          value={<Money card v={data.cards.revenue} fmt={ty} />}
           icon={<TrendingUp className="w-[18px] h-[18px]" />}
           iconBg="#E0F6F9"
           iconColor="#00A5B5"
@@ -40,7 +41,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
         />
         <KpiCard
           name="Doanh Thu Tuần Này"
-          value={ty(data.cards.weekRevenue)}
+          value={<Money card v={data.cards.weekRevenue} fmt={ty} />}
           vs={`Tuần ${w.week}: ${fmtDate(w.from).slice(0, 5)} – ${fmtDate(w.to).slice(0, 5)}`}
           icon={<CalendarRange className="w-[18px] h-[18px]" />}
           iconBg="#E6F2F2"
@@ -49,7 +50,7 @@ export function SaleIncomeView({ data }: { data: KpiSaleIncome }) {
         />
         <KpiCard
           name="Còn Lại"
-          value={ty(data.cards.remain)}
+          value={<Money card v={data.cards.remain} fmt={ty} />}
           icon={<Flag className="w-[18px] h-[18px]" />}
           iconBg="#FBF3DF"
           iconColor="#9A7A2A"

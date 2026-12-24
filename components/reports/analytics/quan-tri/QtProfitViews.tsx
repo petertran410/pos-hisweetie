@@ -13,6 +13,7 @@ import type {
   QtProfitTeam,
 } from "@/lib/api/analytics-quan-tri";
 import { DT_COLORS } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import { Empty, Panel } from "../shared/AnalyticsCharts";
 import { QtDonut, QtHBar, QtScatter, QtStacked100 } from "./QtCharts";
 import {
@@ -414,6 +415,10 @@ export function ProfitProductView({ data }: { data: QtProfitProduct }) {
             xMode === "revenue" ? qtAxis(v, "amount") : qtAxis(v, "quantity")
           }
           yFmt={(v) => qtAxis(v, "profit")}
+          xTip={(v) =>
+            xMode === "revenue" ? <Money v={v} fmt={moneyLabel} /> : num(v)
+          }
+          yTip={(v) => <Money v={v} fmt={moneyLabel} />}
         />
       </Panel>
     </div>
@@ -445,7 +450,11 @@ export function ProfitTreeView({ data }: { data: QtProfitProduct }) {
       key: "v",
       label: mode === "value" ? "Lợi nhuận" : "% đóng góp",
       render: (v) =>
-        mode === "value" ? moneyLabel(v) : pct2(all ? v / all : null),
+        mode === "value" ? (
+          <Money v={v} fmt={moneyLabel} />
+        ) : (
+          pct2(all ? v / all : null)
+        ),
       color: (v) => (v < 0 ? "#EB5757" : undefined),
     },
     {

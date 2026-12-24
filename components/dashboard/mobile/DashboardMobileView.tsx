@@ -16,7 +16,8 @@ import {
   type CustomDates,
 } from "@/lib/api/dashboard";
 import { CustomRangeBody, customLabel } from "../DashSelect";
-import { money, vi, deltaPct, BRANCH_PALETTE } from "@/lib/dashboard/format";
+import { vi, deltaPct, BRANCH_PALETTE } from "@/lib/dashboard/format";
+import { DashMoney } from "../DashMoney";
 import { INVOICE_STATUS, INVOICE_STATUS_LABELS } from "@/lib/types/invoice";
 import { MobileSheet } from "./MobileSheet";
 import { MobileSparkline, MobileTrendChart } from "./MobileCharts";
@@ -206,7 +207,11 @@ function rightValue(r: TaskRow, type: TaskType) {
       </>
     );
   }
-  return <div className="amt">{money(r.value)}</div>;
+  return (
+    <div className="amt">
+      <DashMoney v={r.value} />
+    </div>
+  );
 }
 
 function timeSub(r: TaskRow, type: TaskType): string {
@@ -235,9 +240,9 @@ interface KpiDef {
   cls: string;
   icon: React.ReactNode;
   name: string;
-  value: string;
+  value: React.ReactNode;
   suffix?: string;
-  delta?: string;
+  delta?: React.ReactNode;
   dir?: "up" | "down" | "flat";
 }
 
@@ -359,7 +364,7 @@ export function DashboardMobileView() {
         cls: "dt-ic-de",
         icon: <AlignJustify className="w-[18px] h-[18px]" />,
         name: "TB/đơn",
-        value: money(s?.aov ?? 0),
+        value: <DashMoney card v={s?.aov ?? 0} />,
         delta: s && range !== "all" ? deltaPct(s.aovChange) : undefined,
         dir: (s?.aovChange ?? 0) >= 0 ? "up" : "down",
       },
@@ -368,8 +373,8 @@ export function DashboardMobileView() {
         cls: "dt-ic-go",
         icon: <CreditCard className="w-[18px] h-[18px]" />,
         name: "Công nợ phải thu",
-        value: money(s?.totalCustomerDebt ?? 0),
-        delta: s ? `${money(s.unpaidAmount)}` : undefined,
+        value: <DashMoney card v={s?.totalCustomerDebt ?? 0} />,
+        delta: s ? <DashMoney v={s.unpaidAmount} /> : undefined,
         dir: "down",
       },
       {
@@ -385,7 +390,7 @@ export function DashboardMobileView() {
         cls: "dt-ic-cy",
         icon: <Truck className="w-[18px] h-[18px]" />,
         name: "COD luân chuyển",
-        value: money(s?.codAmount ?? 0),
+        value: <DashMoney card v={s?.codAmount ?? 0} />,
         delta: s ? `${s.codCount} đơn` : undefined,
         dir: "up",
       },
@@ -466,7 +471,9 @@ export function DashboardMobileView() {
           <div className="lab">
             <i /> Doanh thu thuần {rangeWord}
           </div>
-          <div className="big">{money(s?.currentRevenue ?? 0)}</div>
+          <div className="big">
+            <DashMoney card v={s?.currentRevenue ?? 0} />
+          </div>
           <span className="delta">
             {(s?.revenueChange ?? 0) >= 0 ? (
               <TrendingUp className="w-[13px] h-[13px]" />
@@ -487,7 +494,9 @@ export function DashboardMobileView() {
               <span className="pm">
                 biên {Math.round((s?.marginAvg ?? 0) * 100)}%
               </span>
-              <span className="pv">{money(s?.profit ?? 0)}</span>
+              <span className="pv text-right">
+                <DashMoney v={s?.profit ?? 0} />
+              </span>
             </div>
           )}
         </div>
@@ -599,7 +608,9 @@ export function DashboardMobileView() {
                   <div className="t">
                     <em style={{ background: b.color }} />
                     {b.name.split("—")[0].trim()}
-                    <span className="bv">{money(b.total)}</span>
+                    <span className="bv text-right">
+                      <DashMoney v={b.total} />
+                    </span>
                   </div>
                   <div className="bar">
                     <i
@@ -720,8 +731,12 @@ export function DashboardMobileView() {
                           {p.code}
                         </div>
                       </div>
-                      <span className="bv shrink-0">
-                        {topProductMetric === "qty" ? vi(val) : money(val)}
+                      <span className="bv shrink-0 text-right">
+                        {topProductMetric === "qty" ? (
+                          vi(val)
+                        ) : (
+                          <DashMoney v={val} />
+                        )}
                       </span>
                     </div>
                     <div className="bar">
@@ -792,13 +807,13 @@ export function DashboardMobileView() {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="bv">
-                        {money(Number(c.totalPurchased))}
+                        <DashMoney v={Number(c.totalPurchased)} />
                       </div>
                       {Number(c.totalDebt) > 0 && (
                         <div
                           className="text-[11px] font-medium"
                           style={{ color: "var(--dt-error)" }}>
-                          Nợ: {money(Number(c.totalDebt))}
+                          Nợ: <DashMoney v={Number(c.totalDebt)} />
                         </div>
                       )}
                     </div>
@@ -889,7 +904,9 @@ export function DashboardMobileView() {
                     <div className="txt">
                       <b style={{ fontWeight: 600 }}>{a.customerName}</b> đặt
                       hàng <span className="tg">{a.code}</span> ·{" "}
-                      <b style={{ fontWeight: 600 }}>{money(a.grandTotal)}</b>
+                      <b style={{ fontWeight: 600 }}>
+                        <DashMoney v={a.grandTotal} />
+                      </b>
                     </div>
                     <div className="meta">
                       {new Date(a.createdAt).toLocaleString("vi-VN", {
@@ -1041,9 +1058,11 @@ export function DashboardMobileView() {
                       ? "var(--dt-error)"
                       : "inherit",
                 }}>
-                {detail.type === "stock"
-                  ? `${vi(detail.row.value)} ${detail.row.unit ?? ""}`
-                  : money(detail.row.value)}
+                {detail.type === "stock" ? (
+                  `${vi(detail.row.value)} ${detail.row.unit ?? ""}`
+                ) : (
+                  <DashMoney v={detail.row.value} />
+                )}
               </dd>
             </div>
             {detail.type === "stock" && detail.row.minQuality != null && (

@@ -24,7 +24,14 @@ import type {
 } from "@/lib/api/analytics-dinh-ki";
 import { useHangTuan } from "@/lib/hooks/useAnalyticsDinhKi";
 import { TOOLTIP_STYLE, metricAxis, metricLabel } from "../analyticsFormat";
-import { BarText, Empty, Panel, axisTick } from "../shared/AnalyticsCharts";
+import { FullMoney, Money } from "@/components/reports/Money";
+import {
+  BarText,
+  Empty,
+  Panel,
+  axisTick,
+  columnFullLabel,
+} from "../shared/AnalyticsCharts";
 import { fmtDate, fmtNum, fmtPct, vnNow } from "../dinh-ki/dkFormat";
 import { AnalyticsSelect } from "@/components/reports/analytics/shared/AnalyticsSelect";
 import { formatDate, formatNumber } from "@/lib/utils";
@@ -50,6 +57,9 @@ const ty = (v: number) =>
     min: 1,
     max: 1,
   });
+/** Như ty, kèm đơn vị — cho dòng số đầy đủ. */
+const tyText = (v: number) => `${ty(v)} tỷ`;
+const amountLabel = (v: number) => metricLabel(v, "amount");
 
 /**
  * Hằng Tuần › Kết Quả Hàng Tuần (report của dataset_sale - version 2):
@@ -231,10 +241,13 @@ function Card({
 function Big({
   value,
   unit,
+  full,
   color = C.navy,
 }: {
   value: string;
   unit?: string;
+  /** Số tiền gốc của value → thêm dòng số đầy đủ. */
+  full?: number;
   color?: string;
 }) {
   return (
@@ -249,6 +262,7 @@ function Big({
           {unit}
         </span>
       )}
+      {full !== undefined && <FullMoney card of={full} fmt={tyText} />}
     </div>
   );
 }
@@ -264,15 +278,9 @@ function Split({
   dept: number;
   deptLeft: number;
 }) {
-  const half = (
-    label: string,
-    v: number,
-    left: number,
-    color: string,
-    border: boolean,
-  ) => (
+  const half = (label: string, v: number, left: number, color: string) => (
     <div
-      className={`flex-1 min-w-0 ${border ? "border-l pl-3" : ""}`}
+      className="flex-1 basis-[118px] border-l pl-3"
       style={{ borderColor: C.line }}>
       <div
         className="text-[9.5px] uppercase tracking-wide mb-1"
@@ -286,16 +294,21 @@ function Split({
         <span className="text-[12px] font-medium" style={{ color: C.blue }}>
           tỷ
         </span>
+        <FullMoney card of={v} fmt={tyText} />
       </div>
       <div className="text-[10.5px] mt-1" style={{ color: C.orange }}>
         Còn {ty(left)} tỷ
+        <FullMoney of={left} fmt={tyText} />
       </div>
     </div>
   );
   return (
-    <div className="flex gap-3">
-      {half("Cá nhân", self, selfLeft, C.navy, false)}
-      {half("Cả phòng KD", dept, deptLeft, C.blue, true)}
+    // Thẻ hẹp thì hai nửa xếp chồng; -ml-[13px] giấu vạch trái của nửa đầu dòng.
+    <div className="overflow-hidden">
+      <div className="flex flex-wrap gap-y-2 -ml-[13px]">
+        {half("Cá nhân", self, selfLeft, C.navy)}
+        {half("Cả phòng KD", dept, deptLeft, C.blue)}
+      </div>
     </div>
   );
 }
@@ -327,18 +340,20 @@ function Cards({ c }: { c: HangTuanCards }) {
         />
       </Card>
       <Card accent={C.navy} title="Doanh số MTD (tháng này)">
-        <Big value={ty(c.revenueMtd)} unit="tỷ" />
+        <Big value={ty(c.revenueMtd)} unit="tỷ" full={c.revenueMtd} />
         <div
           className="text-[11.5px] mt-2"
           style={{ color: momUp ? C.green : C.red }}>
           Cùng kỳ tháng trước {ty(c.previousMtd)} tỷ · {momUp ? "▲" : "▼"}{" "}
           {fmtPct(mom)} MoM
+          <FullMoney of={c.previousMtd} fmt={tyText} />
         </div>
       </Card>
       <Card accent={C.blue} title="Chỉ tiêu tháng (KPI)">
-        <Big value={ty(c.kpi)} unit="tỷ" />
+        <Big value={ty(c.kpi)} unit="tỷ" full={c.kpi} />
         <div className="text-[11.5px] mt-2" style={{ color: C.blue }}>
           Còn cần đạt {ty(c.remaining)} tỷ
+          <FullMoney of={c.remaining} fmt={tyText} />
         </div>
       </Card>
       <Card accent={arColor} title="% Hoàn thành tháng (AR)">
@@ -356,13 +371,18 @@ function Cards({ c }: { c: HangTuanCards }) {
         </div>
       </Card>
       <Card accent={C.orange} title="Doanh số còn cần đạt">
-        <Big value={ty(c.remaining)} unit="tỷ" color={C.orange} />
+        <Big
+          value={ty(c.remaining)}
+          unit="tỷ"
+          full={c.remaining}
+          color={C.orange}
+        />
         <div className="text-[11.5px] mt-2" style={{ color: C.blue }}>
           để hoàn thành KPI tháng
         </div>
       </Card>
       <Card accent={C.blue} title="DS khách hàng mới">
-        <Big value={fmtNum(c.revenueNew / 1e6)} unit="tr" />
+        <Big value={fmtNum(c.revenueNew / 1e6)} unit="tr" full={c.revenueNew} />
         <div className="text-[11.5px] mt-2" style={{ color: C.blue }}>
           KH phát sinh lần đầu
         </div>
@@ -373,13 +393,19 @@ function Cards({ c }: { c: HangTuanCards }) {
 
 // ── Biểu đồ ──────────────────────────────────────────────────────────────────
 function MonthChart({ rows }: { rows: { key: string; revenue: number }[] }) {
+  const [width, setWidth] = useState(0);
   if (!rows.length) return <Empty />;
+  const full = columnFullLabel(
+    rows.map((r) => r.revenue),
+    amountLabel,
+    width,
+  );
   return (
     <div className="h-[280px]">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" onResize={setWidth}>
         <BarChart
           data={rows}
-          margin={{ top: 22, right: 8, left: 0, bottom: 0 }}>
+          margin={{ top: full.show ? 34 : 22, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}
@@ -401,7 +427,10 @@ function MonthChart({ rows }: { rows: { key: string; revenue: number }[] }) {
           <Tooltip
             {...TOOLTIP_STYLE}
             cursor={{ fill: "rgba(96,139,193,0.08)" }}
-            formatter={(v) => [metricLabel(Number(v), "amount"), "Doanh Số"]}
+            formatter={(v) => [
+              <Money key="v" v={Number(v)} fmt={amountLabel} />,
+              "Doanh Số",
+            ]}
           />
           <Bar
             dataKey="revenue"
@@ -414,7 +443,9 @@ function MonthChart({ rows }: { rows: { key: string; revenue: number }[] }) {
               content={(p) => (
                 <BarText
                   {...p}
-                  text={metricLabel(Number(p.value), "amount")}
+                  text={amountLabel(Number(p.value))}
+                  full={full.text(Number(p.value))}
+                  fullSize={full.size}
                   side="top"
                 />
               )}
@@ -465,7 +496,10 @@ function CumulativeChart({
           />
           <Tooltip
             {...TOOLTIP_STYLE}
-            formatter={(v, n) => [metricLabel(Number(v), "amount"), String(n)]}
+            formatter={(v, n) => [
+              <Money key="v" v={Number(v)} fmt={amountLabel} />,
+              String(n),
+            ]}
           />
           <Legend wrapperStyle={{ fontSize: 12 }} />
           <Area

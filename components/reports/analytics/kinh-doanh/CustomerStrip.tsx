@@ -23,6 +23,7 @@ import { Panel } from "../shared/AnalyticsCharts";
 import { AnalyticsTable, type AnalyticsColumn } from "../shared/AnalyticsTable";
 import { ErrorBox, Skeleton, StatCard } from "./KdUi";
 import { C, fmtDate, full, int, signedPct, tyTrieu } from "./kdFormat";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { DEBT_PERM } from "./SalesScopeRow";
 
 const ROWS_PER_PAGE = 20;
@@ -77,7 +78,15 @@ export function CustomerStrip({
                 </button>
               </div>
             }
-            value={debt.error ? "—" : d ? tyTrieu(d.total) : "…"}
+            value={
+              debt.error ? (
+                "—"
+              ) : d ? (
+                <Money card v={d.total} fmt={tyTrieu} />
+              ) : (
+                "…"
+              )
+            }
             sub={
               debt.error ? (
                 <span style={{ color: C.warn }}>Không tải được công nợ</span>
@@ -90,6 +99,7 @@ export function CustomerStrip({
                     {int(d.overdueCustomers)} khách quá hạn
                   </span>{" "}
                   · {int(d.dueCustomers)} khách đến hạn
+                  <FullMoney of={d.required} fmt={tyTrieu} />
                 </>
               ) : (
                 "Đang tải…"

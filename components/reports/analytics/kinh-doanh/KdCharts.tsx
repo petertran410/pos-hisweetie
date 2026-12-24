@@ -19,6 +19,7 @@ import {
 } from "recharts";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import { CATEGORY_PALETTE, DT_COLORS } from "@/lib/dashboard/format";
+import { Money } from "@/components/reports/Money";
 import { TOOLTIP_STYLE, metricAxis, metricLabel } from "../analyticsFormat";
 import { Empty, axisTick } from "../shared/AnalyticsCharts";
 import { pct } from "./kdFormat";
@@ -82,7 +83,14 @@ export function MultiLineChart({
           />
           <Tooltip
             {...TOOLTIP_STYLE}
-            formatter={(v, n) => [metricLabel(Number(v), metric), String(n)]}
+            formatter={(v, n) => [
+              <Money
+                key="v"
+                v={Number(v)}
+                fmt={(x) => metricLabel(x, metric)}
+              />,
+              String(n),
+            ]}
           />
           <Legend wrapperStyle={{ fontSize: 11.5 }} />
           {series.map((s, i) => (
@@ -148,7 +156,11 @@ export function CurPrevLineChart({
           <Tooltip
             {...TOOLTIP_STYLE}
             formatter={(v, n) => [
-              metricLabel(Number(v), metric),
+              <Money
+                key="v"
+                v={Number(v)}
+                fmt={(x) => metricLabel(x, metric)}
+              />,
               n === "cur" ? curLabel : prevLabel,
             ]}
           />
@@ -367,7 +379,10 @@ export function SimpleColumns({
           />
           <Tooltip
             {...TOOLTIP_STYLE}
-            formatter={(v) => [format(Number(v)), ""]}
+            formatter={(v) => [
+              <Money key="v" v={Number(v)} fmt={format} />,
+              "",
+            ]}
           />
           <Bar
             dataKey="value"

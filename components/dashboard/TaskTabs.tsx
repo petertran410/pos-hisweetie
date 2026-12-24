@@ -5,6 +5,7 @@ import Link from "next/link";
 import type { TaskRow } from "@/lib/api/dashboard";
 import { INVOICE_STATUS, INVOICE_STATUS_LABELS } from "@/lib/types/invoice";
 import { money, vi, DT_COLORS } from "@/lib/dashboard/format";
+import { DashFullMoney, DashMoney } from "./DashMoney";
 import {
   ChevronRight,
   ArrowUpDown,
@@ -181,9 +182,12 @@ const COUNT_LABEL: Record<TaskType, string> = {
   stock: "mục cảnh báo",
 };
 
+const sumValue = (rows: TaskRow[]) =>
+  rows.reduce((s, r) => s + (r.value ?? 0), 0);
+
 /** Dòng tổng quan (bold) phía trên bảng, tính trên tập đã lọc theo search. */
 function summaryText(rows: TaskRow[], type: TaskType): string {
-  const total = rows.reduce((s, r) => s + (r.value ?? 0), 0);
+  const total = sumValue(rows);
   if (type === "debt") {
     const maxAge = rows.reduce((m, r) => Math.max(m, r.ageDays ?? 0), 0);
     return `Tổng công nợ: ${money(total)} · Khách hàng: ${vi(
@@ -344,6 +348,7 @@ export function TaskTabs({
           className="text-[12.5px] font-bold ml-auto"
           style={{ color: "var(--dt-text-secondary)" }}>
           {summaryText(filteredRows, active)}
+          {active !== "stock" && <DashFullMoney of={sumValue(filteredRows)} />}
         </div>
       </div>
 
@@ -436,7 +441,11 @@ export function TaskTabs({
                           ? DT_COLORS.error
                           : "inherit",
                     }}>
-                    {active === "stock" ? vi(r.value) : money(r.value)}
+                    {active === "stock" ? (
+                      vi(r.value)
+                    ) : (
+                      <DashMoney v={r.value} />
+                    )}
                   </td>
                   <td className="px-5 py-[13px] text-[13.5px]">
                     {active === "stock" ? r.unit : timeText(r, active)}

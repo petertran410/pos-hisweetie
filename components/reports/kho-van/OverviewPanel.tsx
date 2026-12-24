@@ -3,6 +3,7 @@
 import { ChevronRight } from "lucide-react";
 import type { IssueType, KhoVanOverview } from "@/lib/api/khoVan";
 import type { KhoVanView } from "@/lib/hooks/useKhoVan";
+import { Money } from "@/components/reports/Money";
 import {
   Card,
   Grid,
@@ -317,10 +318,12 @@ export function OverviewPanel({
           />
         </Card>
         <Card title="Chi phí & tiền thu trên phiếu giao" sub={`${fmtInt(costs.slips)} phiếu giao · ${fmtPct(costs.withImages, costs.slips)} có ảnh`}>
-          <HBars rows={fees.map((f) => ({ label: f.label, n: f.v, value: fmtMoney(f.v) }))} />
+          <HBars rows={fees.map((f) => ({ label: f.label, n: f.v, value: <Money v={f.v} fmt={fmtMoney} locale="vi-VN" /> }))} />
           <div className="mt-3 flex justify-between border-t border-gray-100 pt-3 text-sm">
             <span className="text-gray-700">Tiền mặt thu khi giao ({fmtInt(costs.cashSlips)} phiếu)</span>
-            <span className="font-semibold tabular-nums text-brand-dark">{fmtMoney(costs.cash)}</span>
+            <span className="text-right font-semibold tabular-nums text-brand-dark">
+              <Money v={costs.cash} fmt={fmtMoney} locale="vi-VN" />
+            </span>
           </div>
         </Card>
       </Grid>

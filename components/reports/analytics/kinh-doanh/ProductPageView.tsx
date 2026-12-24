@@ -12,6 +12,7 @@ import { QtKpi, TONES } from "../quan-tri/QtOverview";
 import { QtHBar } from "../quan-tri/QtCharts";
 import { pct2 } from "../quan-tri/qtFormat";
 import { money } from "../analyticsFormat";
+import { FullMoney, Money } from "@/components/reports/Money";
 import { useKdInventory } from "@/lib/hooks/useAnalyticsKinhDoanh";
 import { metricLabel, metricTitle } from "../analyticsFormat";
 import { Panel } from "../shared/AnalyticsCharts";
@@ -83,9 +84,18 @@ export function ProductPageView({
               icon={<Target className="w-[18px] h-[18px]" />}
               tone={TONES.revenue}
               note={
-                data.target?.plan
-                  ? `${money(data.target.revenue)} / ${money(data.target.plan)} chỉ tiêu KPI Sale`
-                  : "Chưa có chỉ tiêu cho kỳ này"
+                data.target?.plan ? (
+                  <>
+                    {money(data.target.revenue)} / {money(data.target.plan)} chỉ
+                    tiêu KPI Sale
+                    <FullMoney
+                      of={[data.target.revenue, data.target.plan]}
+                      fmt={money}
+                    />
+                  </>
+                ) : (
+                  "Chưa có chỉ tiêu cho kỳ này"
+                )
               }
             />
             {profit?.cards && (
@@ -115,7 +125,11 @@ export function ProductPageView({
             <div className="dt-panel p-4 flex flex-col justify-center">
               <div className="text-[13px] font-semibold">Tổng giá trị</div>
               <div className="text-[26px] font-bold mt-1">
-                {metricLabel(data.lermaoPhTotal, metric)}
+                <Money
+                  card
+                  v={data.lermaoPhTotal}
+                  fmt={(v) => metricLabel(v, metric)}
+                />
               </div>
               <div
                 className="text-[12px]"

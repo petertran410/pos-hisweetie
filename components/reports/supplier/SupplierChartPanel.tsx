@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { Loader2 } from "lucide-react";
 import { useSupplierChart } from "@/lib/hooks/useReports";
+import { Money } from "@/components/reports/Money";
 import {
   SupplierReportFilters,
   SupplierChartRow,
@@ -138,7 +139,7 @@ function SupplierChart({
             stroke={gridStroke}
           />
           <Tooltip
-            formatter={(v: number | string) => money(Number(v))}
+            formatter={(v: number | string) => <Money v={Number(v)} fmt={money} locale="vi-VN" />}
             cursor={{ fill: "#f3f4f6" }}
           />
           <Legend />
@@ -179,7 +180,7 @@ function SupplierChart({
           stroke={gridStroke}
         />
         <Tooltip
-          formatter={(v: number | string) => money(Number(v))}
+          formatter={(v: number | string) => <Money v={Number(v)} fmt={money} locale="vi-VN" />}
           cursor={{ fill: "#f3f4f6" }}
         />
         <Bar

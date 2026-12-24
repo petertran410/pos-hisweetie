@@ -11,7 +11,8 @@ import {
   Tooltip,
 } from "recharts";
 import type { TrendPoint } from "@/lib/api/dashboard";
-import { money, moneyAxis, DT_COLORS } from "@/lib/dashboard/format";
+import { moneyAxis, DT_COLORS } from "@/lib/dashboard/format";
+import { DashMoney } from "./DashMoney";
 
 interface Props {
   data: TrendPoint[];
@@ -86,7 +87,10 @@ export function RevenueTrendChart({
               fontSize: 12,
             }}
             labelStyle={{ color: "#A8D8E0" }}
-            formatter={(value: number, name: string) => [money(value), name]}
+            formatter={(value: number, name: string) => [
+              <DashMoney key="v" v={value} />,
+              name,
+            ]}
           />
           {showRevenue && (
             <Area

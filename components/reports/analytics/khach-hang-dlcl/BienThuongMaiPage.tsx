@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Banknote, Percent, Tag, TrendingUp, UsersRound } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import { Panel } from "../shared/AnalyticsCharts";
 import type {
   BienThuongMaiReport,
@@ -58,7 +59,7 @@ export function BienThuongMaiPage() {
               <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(200px,1fr))]">
                 <KpiCard
                   name="DS giá buôn"
-                  value={money(d.cards.amount)}
+                  value={<Money card v={d.cards.amount} fmt={money} />}
                   icon={<Banknote className="w-[18px] h-[18px]" />}
                   iconBg="#E0F6F9"
                   iconColor="#00A5B5"
@@ -66,7 +67,7 @@ export function BienThuongMaiPage() {
                 />
                 <KpiCard
                   name="DS giá lẻ"
-                  value={money(d.cards.general)}
+                  value={<Money card v={d.cards.general} fmt={money} />}
                   icon={<Tag className="w-[18px] h-[18px]" />}
                   iconBg="#E6F2F2"
                   iconColor="#2E8B8F"
@@ -74,7 +75,7 @@ export function BienThuongMaiPage() {
                 />
                 <KpiCard
                   name="Lợi nhuận Đại lý"
-                  value={money(d.cards.diff)}
+                  value={<Money card v={d.cards.diff} fmt={money} />}
                   icon={<TrendingUp className="w-[18px] h-[18px]" />}
                   iconBg="#FBF3DF"
                   iconColor="#9A7A2A"

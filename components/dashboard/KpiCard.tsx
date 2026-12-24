@@ -10,9 +10,9 @@ interface KpiCardProps {
   iconBg: string;
   iconColor: string;
   name: string;
-  value: string;
+  value: ReactNode;
   valueSuffix?: string;
-  delta?: string;
+  delta?: ReactNode;
   deltaDir?: DeltaDir;
   /** Ghi đè màu delta khi "giảm" mới là tốt (vd thời gian xử lý). Mặc định theo deltaDir. */
   deltaTone?: "good" | "bad" | "neutral";
@@ -47,7 +47,7 @@ export function KpiCard({
         : "#5A8A92";
 
   return (
-    <div className="dt-kpi relative overflow-hidden p-[18px]">
+    <div className="dt-kpi relative overflow-hidden p-[18px] flex flex-col">
       <div className="flex items-center gap-[9px] mb-[13px]">
         <span
           className="w-[34px] h-[34px] rounded-[9px] grid place-items-center flex-none"
@@ -72,7 +72,7 @@ export function KpiCard({
           </small>
         )}
       </div>
-      <div className="flex items-center gap-2 mt-[9px] text-[12.5px]">
+      <div className="flex items-center gap-2 mt-auto pt-[9px] text-[12.5px]">
         {delta && (
           <span
             className="inline-flex items-center gap-[3px] font-semibold dt-mono"

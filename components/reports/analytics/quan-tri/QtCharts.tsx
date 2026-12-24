@@ -3,6 +3,7 @@
 // Biểu đồ của báo cáo Quản Trị: như shared/AnalyticsCharts nhưng nhận hàm định
 // dạng số (để hiện được Lợi Nhuận "x.xx Tỷ" và % Lợi Nhuận "x.xx%").
 
+import { useState, type ReactNode } from "react";
 import {
   Bar,
   BarChart,
@@ -23,8 +24,15 @@ import {
   ZAxis,
 } from "recharts";
 import { CATEGORY_PALETTE, DT_COLORS } from "@/lib/dashboard/format";
+import { FullMoney, Money, fullMoney } from "@/components/reports/Money";
 import { NO_PREV_LABEL, TOOLTIP_STYLE } from "../analyticsFormat";
-import { BarText, Empty, axisTick } from "../shared/AnalyticsCharts";
+import {
+  BarText,
+  Empty,
+  axisTick,
+  columnFullLabel,
+  fullLabelWidth,
+} from "../shared/AnalyticsCharts";
 import { formatNumber } from "@/lib/utils";
 
 export type Fmt = (v: number) => string;
@@ -63,7 +71,11 @@ export function QtHBar({
   valueName?: string;
 }) {
   if (!rows.length) return <Empty />;
-  const height = Math.max(160, rows.length * 28 + 20);
+  const fullW = fullLabelWidth(
+    rows.map((r) => r.value),
+    fmt,
+  );
+  const height = Math.max(160, rows.length * (fullW ? 36 : 28) + 20);
   return (
     <div className="overflow-y-auto pr-1" style={{ maxHeight }}>
       <div style={{ height }}>
@@ -71,7 +83,12 @@ export function QtHBar({
           <BarChart
             data={rows}
             layout="vertical"
-            margin={{ top: 4, right: 96, left: 4, bottom: 4 }}>
+            margin={{
+              top: 4,
+              right: Math.max(96, fullW + 14),
+              left: 4,
+              bottom: 4,
+            }}>
             <XAxis type="number" hide />
             <YAxis
               type="category"
@@ -104,7 +121,10 @@ export function QtHBar({
             <Tooltip
               {...TOOLTIP_STYLE}
               cursor={{ fill: "rgba(0,183,204,0.06)" }}
-              formatter={(v) => [fmt(Number(v)), valueName]}
+              formatter={(v) => [
+                <Money key="v" v={Number(v)} fmt={fmt} />,
+                valueName,
+              ]}
             />
             <Bar dataKey="value" radius={[0, 4, 4, 0]} barSize={17}>
               {rows.map((r, i) => (
@@ -113,7 +133,12 @@ export function QtHBar({
               <LabelList
                 dataKey="value"
                 content={(p) => (
-                  <BarText {...p} text={fmt(Number(p.value))} side="right" />
+                  <BarText
+                    {...p}
+                    text={fmt(Number(p.value))}
+                    full={fullMoney(Number(p.value), fmt(Number(p.value)))}
+                    side="right"
+                  />
                 )}
               />
             </Bar>
@@ -140,13 +165,19 @@ export function QtColumn({
   height?: number;
   valueName?: string;
 }) {
+  const [width, setWidth] = useState(0);
   if (!rows.length) return <Empty />;
+  const full = columnFullLabel(
+    rows.map((r) => r.value),
+    fmt,
+    width,
+  );
   return (
     <div style={{ height }}>
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" onResize={setWidth}>
         <BarChart
           data={rows}
-          margin={{ top: 22, right: 8, left: 0, bottom: 0 }}>
+          margin={{ top: full.show ? 34 : 22, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid
             strokeDasharray="3 3"
             vertical={false}
@@ -169,7 +200,10 @@ export function QtColumn({
           <Tooltip
             {...TOOLTIP_STYLE}
             cursor={{ fill: "rgba(0,183,204,0.06)" }}
-            formatter={(v) => [fmt(Number(v)), valueName]}
+            formatter={(v) => [
+              <Money key="v" v={Number(v)} fmt={fmt} />,
+              valueName,
+            ]}
           />
           <Bar dataKey="value" radius={[4, 4, 0, 0]} maxBarSize={48}>
             {rows.map((r, i) => (
@@ -179,7 +213,13 @@ export function QtColumn({
               <LabelList
                 dataKey="value"
                 content={(p) => (
-                  <BarText {...p} text={fmt(Number(p.value))} side="top" />
+                  <BarText
+                    {...p}
+                    text={fmt(Number(p.value))}
+                    full={full.text(Number(p.value))}
+                    fullSize={full.size}
+                    side="top"
+                  />
                 )}
               />
             )}
@@ -196,7 +236,7 @@ export function QtDonut({ rows, fmt }: { rows: BarRow[]; fmt: Fmt }) {
   if (!data.length) return <Empty />;
   const total = data.reduce((s, r) => s + r.value, 0);
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-3">
+    <div className="flex flex-wrap items-center justify-center gap-3">
       <div className="h-[190px] w-[190px] shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
@@ -213,12 +253,15 @@ export function QtDonut({ rows, fmt }: { rows: BarRow[]; fmt: Fmt }) {
             </Pie>
             <Tooltip
               {...TOOLTIP_STYLE}
-              formatter={(v, n) => [fmt(Number(v)), String(n)]}
+              formatter={(v, n) => [
+                <Money key="v" v={Number(v)} fmt={fmt} />,
+                String(n),
+              ]}
             />
           </PieChart>
         </ResponsiveContainer>
       </div>
-      <ul className="flex-1 min-w-0 w-full space-y-1.5">
+      <ul className="flex-1 basis-[280px] min-w-0 space-y-1.5">
         {data.map((r, i) => (
           <li key={r.name} className="flex items-center gap-2 text-[12.5px]">
             <span
@@ -228,7 +271,9 @@ export function QtDonut({ rows, fmt }: { rows: BarRow[]; fmt: Fmt }) {
             <span className="flex-1 min-w-0 truncate" title={r.name}>
               {r.name}
             </span>
-            <span className="dt-mono font-semibold">{fmt(r.value)}</span>
+            <span className="dt-mono font-semibold text-right">
+              <Money v={r.value} fmt={fmt} />
+            </span>
             <span
               className="dt-mono w-12 text-right"
               style={{ color: "var(--dt-text-muted)" }}>
@@ -297,11 +342,13 @@ export function QtLine({
             // Giữ dòng giá trị null để ghi "Chưa có dữ liệu" (mặc định Recharts bỏ đi).
             filterNull={!hasPrev}
             formatter={(v, n, item) => [
-              v != null
-                ? fmt(Number(v))
-                : n === "prev" && item?.payload?.prevNoData
-                  ? NO_PREV_LABEL
-                  : "—",
+              v != null ? (
+                <Money key="v" v={Number(v)} fmt={fmt} />
+              ) : n === "prev" && item?.payload?.prevNoData ? (
+                NO_PREV_LABEL
+              ) : (
+                "—"
+              ),
               n === "cur" ? curName : (prevName ?? ""),
             ]}
           />
@@ -417,9 +464,11 @@ export function QtStacked100({
                 `__raw_${String(n)}`
               ];
               return [
-                `${fmt(raw ?? 0)} (${formatNumber(Number(v) * 100, "en-US", {
-                  max: 1,
-                })}%)`,
+                <span key="v">
+                  {fmt(raw ?? 0)} (
+                  {formatNumber(Number(v) * 100, "en-US", { max: 1 })}%)
+                  <FullMoney of={raw ?? 0} fmt={fmt} />
+                </span>,
                 String(n),
               ];
             }}
@@ -445,6 +494,8 @@ export function QtScatter({
   points,
   xFmt,
   yFmt,
+  xTip = xFmt,
+  yTip = yFmt,
   xName,
   yName,
   height = 380,
@@ -452,6 +503,9 @@ export function QtScatter({
   points: { name: string; group: string; x: number; y: number }[];
   xFmt: Fmt;
   yFmt: Fmt;
+  /** Số trong khung chú thích (mặc định như trục). */
+  xTip?: (v: number) => ReactNode;
+  yTip?: (v: number) => ReactNode;
   xName: string;
   yName: string;
   height?: number;
@@ -492,10 +546,10 @@ export function QtScatter({
                   style={{ background: "#0D3B42", color: "#fff" }}>
                   <div className="font-semibold mb-0.5">{p.name}</div>
                   <div>
-                    {xName}: {xFmt(p.x)}
+                    {xName}: {xTip(p.x)}
                   </div>
                   <div>
-                    {yName}: {yFmt(p.y)}
+                    {yName}: {yTip(p.y)}
                   </div>
                 </div>
               );

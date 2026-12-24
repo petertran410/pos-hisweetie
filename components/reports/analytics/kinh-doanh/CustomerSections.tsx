@@ -14,6 +14,7 @@ import {
   Crown,
 } from "lucide-react";
 import { KpiCard } from "@/components/dashboard/KpiCard";
+import { Money } from "@/components/reports/Money";
 import type { AnalyticsMetric } from "@/lib/api/analytics-reports";
 import type {
   CustomerSectionData,
@@ -85,7 +86,11 @@ export function OverviewSection({
       <KpiCard
         name={name}
         value={
-          v?.current === null || v?.current === undefined ? "—" : fmt(v.current)
+          v?.current === null || v?.current === undefined ? (
+            "—"
+          ) : (
+            <Money card v={v.current} fmt={fmt} />
+          )
         }
         delta={g.delta}
         deltaDir={g.dir}
