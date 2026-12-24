@@ -17,6 +17,7 @@ import {
 } from "@/lib/hooks/useAnalyticsTonKho";
 import { usePageSize } from "@/lib/hooks/usePageSize";
 import { formatDate, formatNumber } from "@/lib/utils";
+import { MISA_UNIT_CONVERSIONS } from "@/lib/utils/vat";
 import { PagedTable, type KeToanColumn } from "../ke-toan/KeToanShared";
 import {
   ErrorBox,
@@ -47,10 +48,21 @@ const text = (
 
 const PRODUCT_COLUMNS: Column[] = [
   text("code", "Mã POS", (r) => r.code),
-  text("misaCode", "Mã Misa", (r) => r.misaCode),
+  // Hai cột chữ dài để hẹp cho đỡ phải cuộn ngang, chữ tự xuống dòng (đuôi tên - AA / - BB cần thấy đủ).
+  {
+    ...text("misaCode", "Mã Misa", (r) => r.misaCode),
+    format: (v) =>
+      v ? (
+        <span className="block min-w-[90px] [overflow-wrap:anywhere]">
+          {String(v)}
+        </span>
+      ) : (
+        ""
+      ),
+  },
   {
     ...text("name", "Tên hàng", (r) => r.name),
-    format: (v) => <span className="block min-w-[260px]">{String(v)}</span>,
+    format: (v) => <span className="block min-w-[180px]">{String(v)}</span>,
   },
   text("unit", "ĐVT", (r) => r.unit),
   text("productType", "Loại hàng", (r) => r.productType),
@@ -98,15 +110,19 @@ const misaColumn = (
 
 /** Vì sao số so với Misa của dòng này cần đọc khác đi. */
 const MISA_NOTE_COLUMN: Column = {
-  ...text("misaNote", "Ghi chú Misa", ({ misa }) =>
-    [
-      misa?.unit && `Tính theo ${misa.unit}`,
+  ...text("misaNote", "Ghi chú Misa", ({ code, misa }) => {
+    // Sản phẩm đổi đơn vị (BSA1): backend đã nhân sẵn tồn POS, giá bán thì không đổi.
+    const conversion = MISA_UNIT_CONVERSIONS[code];
+    return [
+      conversion
+        ? `Tồn POS đã nhân ${conversion.factor} để tính theo ${conversion.unitName}, giá bán giữ nguyên`
+        : misa?.unit && `Tính theo ${misa.unit}`,
       misa?.sharedWith.length &&
         `Chung Mã Misa với ${misa.sharedWith.join(", ")}`,
     ]
       .filter(Boolean)
-      .join(" · "),
-  ),
+      .join(" · ");
+  }),
   // Chỉ nới rộng khi có chữ, để bảng không rộng thêm vì cột trống.
   format: (v) =>
     v ? <span className="block min-w-[240px]">{String(v)}</span> : "",
