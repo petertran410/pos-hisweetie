@@ -156,7 +156,7 @@ export function ChuyenHangView() {
             subtitle={`Tính đến hết ${fmtDate(w?.d5.to)} (bỏ Chủ Nhật, theo ngày báo đơn của hoá đơn Kho Sài Gòn) · Bán 5N: ${win(w?.d5)} · 30N: ${win(w?.d30)} · 90N: ${win(w?.d90)}`}
             right={
               <ExportButton
-                disabled={!data.rows.length}
+                disabled={!data.rows.length || isFetching}
                 onExport={() =>
                   exportSheets("Chuyen-Hang-HN-SG", [
                     {

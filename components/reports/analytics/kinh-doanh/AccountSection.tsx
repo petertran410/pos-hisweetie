@@ -65,6 +65,7 @@ export function AccountSection({
   onGroupChange,
   data,
   error,
+  isFetching,
   withProfit,
 }: {
   /** Bộ lọc chung của trang (kỳ, phạm vi loại hàng, bộ lọc hàng). */
@@ -76,6 +77,8 @@ export function AccountSection({
   onGroupChange: (key: string) => void;
   data?: CustomerSectionData;
   error?: unknown;
+  /** Đang tải theo bộ lọc mới: số trên màn hình còn là của bộ lọc cũ → khóa nút xuất. */
+  isFetching?: boolean;
   withProfit: boolean;
 }) {
   const groupId = group?.id;
@@ -309,7 +312,7 @@ export function AccountSection({
           <button
             type="button"
             onClick={exportExcel}
-            disabled={!ready || !rows.length}
+            disabled={!ready || !rows.length || isFetching}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[12.5px] font-medium hover:bg-gray-50 disabled:opacity-40"
             style={{
               borderColor: "var(--dt-border)",

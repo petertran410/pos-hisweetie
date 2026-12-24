@@ -131,7 +131,7 @@ export function TienMatKhoView() {
             }`}
             right={
               <ExportButton
-                disabled={!rows.length}
+                disabled={!rows.length || isFetching}
                 onExport={() =>
                   exportSheets("Tien-Mat-Kho", [
                     { name: "Tiền Mặt - Kho", columns, rows, totals },

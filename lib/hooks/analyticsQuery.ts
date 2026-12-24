@@ -46,7 +46,7 @@ export function useAnalyticsQuery<TData>(
   // Chỉ bật khi key đã chốt: enabled đổi ngay còn key chờ 400 ms → không gửi nhầm request
   // theo key cũ (vd. vừa có tham số bắt buộc thì enabled bật trước khi key mang tham số đó).
   const enabled = options.enabled;
-  return useQuery<TData, Error, TData, QueryKey>({
+  const query = useQuery<TData, Error, TData, QueryKey>({
     retry: false,
     ...options,
     enabled:
@@ -58,4 +58,7 @@ export function useAnalyticsQuery<TData>(
     queryKey,
     queryFn,
   });
+  // Bộ lọc vừa đổi mà còn chờ gom: số trên màn hình vẫn là của bộ lọc cũ → tính là đang tải,
+  // để vòng xoay hiện ngay và nút xuất file (khóa theo isFetching) không xuất nhầm số cũ.
+  return { ...query, isFetching: query.isFetching || !settled };
 }

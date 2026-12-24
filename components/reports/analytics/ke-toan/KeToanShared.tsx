@@ -243,9 +243,12 @@ export async function exportSheets(
 export function ExportButton({
   onExport,
   disabled,
+  link,
 }: {
   onExport: () => Promise<void>;
   disabled?: boolean;
+  /** Nút chữ không viền, đặt trên dòng tiêu đề của thẻ số liệu. */
+  link?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   return (
@@ -262,11 +265,19 @@ export function ExportButton({
           setBusy(false);
         }
       }}
-      className="inline-flex items-center gap-1.5 text-[12.5px] font-medium px-3 py-1.5 rounded-lg border hover:bg-gray-50 disabled:opacity-50"
-      style={{
-        borderColor: "var(--dt-border)",
-        color: "var(--dt-text-secondary)",
-      }}>
+      className={
+        link
+          ? "inline-flex items-center gap-1 font-medium px-2 py-0.5 rounded-md hover:bg-gray-50 disabled:opacity-50"
+          : "inline-flex items-center gap-1.5 text-[12.5px] font-medium px-3 py-1.5 rounded-lg border hover:bg-gray-50 disabled:opacity-50"
+      }
+      style={
+        link
+          ? { color: "var(--dt-primary)" }
+          : {
+              borderColor: "var(--dt-border)",
+              color: "var(--dt-text-secondary)",
+            }
+      }>
       {busy ? (
         <Loader2 className="w-3.5 h-3.5 animate-spin" />
       ) : (
