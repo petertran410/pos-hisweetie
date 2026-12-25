@@ -49,7 +49,7 @@ const CHECK_TEXT: Record<string, string> = {
 const ODO_CHECK_TITLE: Record<string, string> = {
   BACKWARD:
     "ODO lệch thứ tự ngày: cao hơn các lần đổ sau hoặc thấp hơn các lần đổ trước. Đối chiếu ảnh đồng hồ.",
-  JUMP: "Km tới lần đổ sau quá xa: ODO nhập sai hoặc thiếu phiếu xăng ở giữa.",
+  JUMP: "Km từ lần đổ trước quá xa: ODO nhập sai hoặc thiếu phiếu xăng ở giữa.",
 };
 
 const formatRate = (value: number, digits: number) =>
@@ -93,7 +93,9 @@ export function CheckBadges({ metrics }: { metrics?: FuelMetrics | null }) {
   if (!badges.some(([, check]) => check)) {
     return (
       <span className="text-xs text-gray-400">
-        {metrics?.nextOdo == null ? "Chờ lần đổ sau" : "Chưa đủ dữ liệu"}
+        {metrics && metrics.prevOdo == null
+          ? "Chưa có lần đổ trước"
+          : "Chưa đủ dữ liệu"}
       </span>
     );
   }
