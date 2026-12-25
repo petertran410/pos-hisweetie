@@ -57,6 +57,10 @@ export interface TonKhoRow {
   };
   /** null = sản phẩm chưa có Mã Misa, hoặc chưa có số Misa của ngày này. */
   misa: {
+    /** Tên hàng trên Misa. */
+    name?: string | null;
+    /** branchId → tồn POS của cả nhóm dùng chung Mã Misa, kể cả mã đang bị bộ lọc ẩn. */
+    stock?: Record<string, number>;
     /** Đơn vị trên Misa, chỉ có khi khác đơn vị POS. */
     unit: string | null;
     /** Các mã POS khác dùng chung Mã Misa (chênh lệch tính cho cả nhóm). */
