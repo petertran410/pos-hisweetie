@@ -35,7 +35,7 @@ export const DUMMY_DATA: Record<string, Record<string, any>> = {
     Con_Lai: "2,210,000",
     Tong_Can_Thanh_Toan_Bang_Chu: "Ba triệu hai trăm nghìn đồng chẵn",
     Ma_QR_Code: dummyPaymentQr(2210000, "HD049170"),
-    Ten_Ngan_Hang_QR: "Ngân hàng TMCP Quân đội",
+    Ten_Ngan_Hang_QR: "MB",
     So_Tai_Khoan_QR: "1234567890",
     Chu_Tai_Khoan_QR: "NGUYEN VAN A",
     items: [
@@ -102,7 +102,7 @@ export const DUMMY_DATA: Record<string, Record<string, any>> = {
     Con_Lai: "3,200,000",
     Tong_Can_Thanh_Toan_Bang_Chu: "Ba triệu hai trăm nghìn đồng chẵn",
     Ma_QR_Code: dummyPaymentQr(3200000, "DH049170"),
-    Ten_Ngan_Hang_QR: "Ngân hàng TMCP Quân đội",
+    Ten_Ngan_Hang_QR: "MB",
     So_Tai_Khoan_QR: "1234567890",
     Chu_Tai_Khoan_QR: "NGUYEN VAN A",
     items: [
