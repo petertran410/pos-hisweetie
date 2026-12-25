@@ -49,7 +49,7 @@ const misaCell = (v: Value, line: StockLine) => {
   return v ? num(v, line) : <Muted>0</Muted>;
 };
 
-/** Lệch: đỏ = POS ít hơn Misa, cam = POS nhiều hơn, 0 = khớp. */
+/** Lệch: đỏ = POS ít hơn Misa, xanh = POS nhiều hơn, 0 = khớp. */
 const diffCell = (v: Value, line: StockLine) => {
   if (typeof v !== "number") return noMisa(line);
   if (!v) return <Muted>0</Muted>;
@@ -58,7 +58,7 @@ const diffCell = (v: Value, line: StockLine) => {
       {num(v, line)}
     </span>
   ) : (
-    <span className="font-semibold text-amber-700">+{num(v, line)}</span>
+    <span className="font-semibold text-blue-700">+{num(v, line)}</span>
   );
 };
 
@@ -145,7 +145,7 @@ const PRICE_COLUMNS: StockColumn[] = [
 ];
 
 const DIFF_HINT =
-  "Tồn POS trừ tồn Misa. Đỏ: POS ít hơn Misa. Cam: POS nhiều hơn Misa.";
+  "Tồn POS trừ tồn Misa. Đỏ: POS ít hơn Misa. Xanh: POS nhiều hơn Misa.";
 
 function branchColumns(b: Branch, compared: boolean): StockColumn[] {
   const pos: StockColumn = {
