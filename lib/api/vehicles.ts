@@ -57,7 +57,7 @@ export interface VehicleFuelSummaryRow {
   isActive: boolean;
   /** Định mức đang cài cho xe (L/100km). */
   fuelNorm: number | null;
-  /** Tổng km đã đi trong kỳ (mỗi lần đổ: km từ lần đổ liền trước). */
+  /** Tổng km đã đi trong kỳ (mỗi lần đổ: km tới lần đổ kế tiếp). */
   km: number | null;
   /** Tổng lít của các lần đổ đã tính km. */
   liters: number | null;
