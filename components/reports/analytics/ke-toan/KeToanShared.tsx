@@ -67,7 +67,7 @@ function cellValue<T>(c: AnalyticsColumn<T>, row: T): unknown {
   return c.value ? c.value(row) : (row as Record<string, unknown>)[c.key];
 }
 
-function compare(a: unknown, b: unknown): number {
+export function compare(a: unknown, b: unknown): number {
   const an = a === null || a === undefined || a === "";
   const bn = b === null || b === undefined || b === "";
   if (an || bn) return an && bn ? 0 : an ? -1 : 1; // BLANK nhỏ nhất (như Power BI)
