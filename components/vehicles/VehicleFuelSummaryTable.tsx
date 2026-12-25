@@ -125,7 +125,7 @@ export function VehicleFuelSummaryTable({
     {
       key: "km",
       label: "Tổng km đã đi",
-      hint: "Mỗi lần đổ tính km từ lần đổ liền trước. Không tính lần đổ đầu tiên (chưa có lần trước), phiếu ODO sai và quãng trên 2.000 km.",
+      hint: "Mỗi lần đổ tính km tới lần đổ kế tiếp. Không tính lần đổ mới nhất (chưa có lần sau), phiếu ODO sai và quãng trên 2.000 km.",
       width: "120px",
       align: "right",
       render: (row) => numberCell(row.km, 2),
