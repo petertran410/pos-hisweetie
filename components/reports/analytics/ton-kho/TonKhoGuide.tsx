@@ -52,7 +52,7 @@ export function TonKhoGuide({
         <span style={{ color: "var(--dt-color-sale)" }}>
           Đỏ: POS ít hơn Misa
         </span>
-        <span className="text-amber-700">Cam: POS nhiều hơn Misa</span>
+        <span className="text-blue-700">Xanh: POS nhiều hơn Misa</span>
         <button
           type="button"
           aria-expanded={open}
