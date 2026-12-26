@@ -1148,7 +1148,9 @@ export function ChatComposer({
               debt={ctx?.debt ?? null}
               hasDraft={!!text.trim()}
               unread={unreadAtOpen}
-              onPick={(mode, style) => void runAi(mode, style)}
+              onPick={(mode, style, instruction) =>
+                void runAi(mode, style, undefined, instruction ? { instruction } : undefined)
+              }
             />
           )}
           <span className="ml-auto min-w-0 truncate px-1 text-xs text-gray-500" aria-hidden>

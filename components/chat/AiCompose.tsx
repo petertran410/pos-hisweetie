@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowUp,
   ChevronRight,
   Loader2,
   RotateCcw,
@@ -75,10 +76,11 @@ export function AiComposeMenu({
   /** Công nợ khách đang chat; null = không có quyền xem / chưa gắn khách. */
   debt: number | null;
   hasDraft: boolean;
-  onPick: (mode: ComposeMode, style?: RewriteStyle) => void;
+  onPick: (mode: ComposeMode, style?: RewriteStyle, instruction?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [rewrite, setRewrite] = useState(false);
+  const [instruction, setInstruction] = useState("");
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -98,10 +100,13 @@ export function AiComposeMenu({
             ? "Bạn không có quyền xem công nợ"
             : "Khách không còn công nợ"
         : null;
-  const pick = (mode: ComposeMode, style?: RewriteStyle) => {
+  const pick = (mode: ComposeMode, style?: RewriteStyle, instruction?: string) => {
     setOpen(false);
     setRewrite(false);
-    onPick(mode, style);
+    onPick(mode, style, instruction);
+  };
+  const submitInstruction = () => {
+    if (instruction.trim()) pick("rewrite", undefined, instruction.trim());
   };
   return (
     // Không "relative": menu neo theo khung ô soạn (cha relative) để không tràn khi khung chat hẹp
@@ -201,6 +206,32 @@ export function AiComposeMenu({
                   {REWRITE_LABEL[style]}
                 </button>
               ))}
+              <div className="mt-1 flex w-full items-end gap-1 rounded-md border border-brand-border p-1 focus-within:border-brand">
+                <textarea
+                  value={instruction}
+                  onChange={(e) => setInstruction(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+                    e.preventDefault();
+                    submitInstruction();
+                  }}
+                  rows={2}
+                  maxLength={500}
+                  aria-label="Yêu cầu viết lại riêng"
+                  placeholder="Yêu cầu riêng, vd: dịch sang tiếng Anh, thêm lời xin lỗi"
+                  className="min-w-0 flex-1 resize-none bg-transparent px-1 text-xs outline-none max-lg:text-base"
+                />
+                <button
+                  type="button"
+                  onClick={submitInstruction}
+                  disabled={!instruction.trim()}
+                  title="Viết lại theo yêu cầu (Enter)"
+                  aria-label="Viết lại theo yêu cầu"
+                  className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-brand text-white hover:bg-brand-bright disabled:opacity-40"
+                >
+                  <ArrowUp className="h-4 w-4" aria-hidden />
+                </button>
+              </div>
             </div>
           )}
         </div>
@@ -232,9 +263,10 @@ export function AiComposePanel({
   /** Chạy một kiểu soạn khác (vd từ ảnh hàng lỗi → trả lời khiếu nại). */
   onRun: (mode: ComposeMode) => void;
 }) {
+  const rewriteBy = state.extra?.instruction ?? (state.style && REWRITE_LABEL[state.style]);
   const title =
-    state.mode === "rewrite" && state.style
-      ? `Viết lại: ${REWRITE_LABEL[state.style]}`
+    state.mode === "rewrite" && rewriteBy
+      ? `Viết lại: ${rewriteBy}`
       : MODE_LABEL[state.mode];
   return (
     <div
@@ -243,7 +275,7 @@ export function AiComposePanel({
     >
       <div className="flex items-center gap-1.5 border-b border-brand-border px-2.5 py-1.5">
         <Sparkles className="h-3.5 w-3.5 text-brand" aria-hidden />
-        <span className="flex-1 text-xs font-semibold text-brand-dark">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold text-brand-dark" title={title}>
           {title}
         </span>
         {!state.loading && (

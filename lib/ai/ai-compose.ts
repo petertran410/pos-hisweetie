@@ -35,6 +35,8 @@ export type ComposeRequest = {
   customerId?: number;
   draft?: string;
   style?: RewriteStyle;
+  /** Viết lại theo yêu cầu tự gõ (thay cho style). */
+  instruction?: string;
   facts?: string;
   unreadCount?: number;
   tids?: string[];
