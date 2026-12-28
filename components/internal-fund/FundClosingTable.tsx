@@ -11,7 +11,7 @@ import {
   useInternalFundSummary,
 } from "@/lib/hooks/useInternalFund";
 import { entryHref } from "@/lib/internal-fund/entry-href";
-import { formatCurrency } from "@/lib/utils";
+import { formatDong, roundDong } from "@/lib/internal-fund/money";
 
 const dayLabel = (value: string) => {
   const [year, month, day] = value.slice(0, 10).split("-");
@@ -19,7 +19,7 @@ const dayLabel = (value: string) => {
 };
 
 const money = (value: number | string | null | undefined) =>
-  value === null || value === undefined ? "-" : formatCurrency(value);
+  value === null || value === undefined ? "-" : formatDong(value);
 
 // Ô nhập tiền: chỉ giữ chữ số (và dấu âm), hiện kèm dấu phân cách hàng nghìn.
 const formatInput = (value: string) => {
@@ -36,7 +36,7 @@ const parseInput = (value: string) => {
 const toInput = (value: number | string | null | undefined) =>
   value === null || value === undefined
     ? ""
-    : formatInput(String(Math.round(Number(value))));
+    : formatInput(String(roundDong(value)));
 
 const STATUS: Record<string, { label: string; className: string }> = {
   MATCHED: { label: "Khớp", className: "bg-green-100 text-green-700" },
@@ -55,14 +55,14 @@ const NOTE = "font-normal normal-case tracking-normal text-gray-400";
 const CHECKED_HINT =
   "Hệ thống + phiếu chi đủ 2 tick Quản lý kho & Kế toán kho chưa ghi quỹ, tính vào ngày chi của phiếu (như sau khi Approval duyệt)";
 
-/** Cuối kỳ kế toán nhập trừ cuối kỳ đem so; chưa nhập thì null. */
+/** Cuối kỳ kế toán nhập trừ cuối kỳ đem so (đã tròn đồng); chưa nhập thì null. */
 const diffOf = (
   row: InternalFundDailyClosing,
   closing: number | string | null | undefined,
 ) =>
   row.actualClosingBalance === null || closing === null || closing === undefined
     ? null
-    : Number(row.actualClosingBalance) - Number(closing);
+    : roundDong(row.actualClosingBalance) - roundDong(closing);
 
 /** Tiền chờ duyệt tính dồn tới hết ngày: phần cuối kỳ hệ thống còn thiếu. */
 const pendingTotalOf = (row: InternalFundDailyClosing) =>
@@ -162,7 +162,7 @@ export function FundClosingTable({
                   className={
                     diff ? "font-semibold text-red-600" : "text-gray-500"
                   }>
-                  {diff === null ? "-" : formatCurrency(diff)}
+                  {diff === null ? "-" : formatDong(diff)}
                 </span>
               </div>
               <div className="mt-2 rounded-lg bg-gray-50 p-2 text-xs">
@@ -186,7 +186,7 @@ export function FundClosingTable({
                         ? "font-semibold text-red-600"
                         : "text-gray-500"
                     }>
-                    {checkedDiff === null ? "-" : formatCurrency(checkedDiff)}
+                    {checkedDiff === null ? "-" : formatDong(checkedDiff)}
                   </span>
                 </div>
                 <div className="text-gray-500">
@@ -319,7 +319,7 @@ export function FundClosingTable({
                         className={`whitespace-nowrap border-l px-4 py-2.5 text-right tabular-nums ${
                           diff ? "font-semibold text-red-600" : "text-gray-500"
                         }`}>
-                        {diff === null ? "-" : formatCurrency(diff)}
+                        {diff === null ? "-" : formatDong(diff)}
                       </td>
                       <td className="px-4 py-2.5">
                         <span
@@ -330,13 +330,13 @@ export function FundClosingTable({
                       <td
                         title={
                           pendingTotal && pendingTotal !== pending
-                            ? `Tính dồn tới hết ngày: ${formatCurrency(pendingTotal)}`
+                            ? `Tính dồn tới hết ngày: ${formatDong(pendingTotal)}`
                             : undefined
                         }
                         className={`whitespace-nowrap border-l px-4 py-2.5 text-right tabular-nums ${
                           pending ? "text-gray-700" : "text-gray-400"
                         }`}>
-                        {pending ? formatCurrency(pending) : "-"}
+                        {pending ? formatDong(pending) : "-"}
                       </td>
                       <td className="whitespace-nowrap px-4 py-2.5 text-right font-semibold tabular-nums text-gray-900">
                         {money(row.checkedClosingBalance)}
@@ -349,7 +349,7 @@ export function FundClosingTable({
                         }`}>
                         {checkedDiff === null
                           ? "-"
-                          : formatCurrency(checkedDiff)}
+                          : formatDong(checkedDiff)}
                       </td>
                       <td className="px-4 py-2.5">
                         <span
@@ -455,11 +455,11 @@ function ClosingDialog({
   const complete = values.every((value) => value !== undefined);
   const closing = complete ? values[0]! + values[1]! - values[2]! : null;
   const diff =
-    closing === null || !system ? null : closing - Number(system.closing);
+    closing === null || !system ? null : closing - roundDong(system.closing);
   const checkedDiff =
     closing === null || system?.checkedClosing === undefined
       ? null
-      : closing - Number(system.checkedClosing);
+      : closing - roundDong(system.checkedClosing);
   // Phần đầu kỳ đồng kiểm đã trừ thêm: phiếu chờ duyệt của các ngày trước.
   const pendingBefore =
     system?.checkedOpening === undefined
@@ -590,7 +590,7 @@ function ClosingDialog({
             className={`${GRID} items-center border-t bg-gray-50 px-3 py-2 text-sm font-semibold`}>
             <span className="text-gray-700">Cuối kỳ</span>
             <span className="pr-2 text-right tabular-nums text-gray-900">
-              {closing === null ? "-" : formatCurrency(closing)}
+              {closing === null ? "-" : formatDong(closing)}
             </span>
             <span className="text-right tabular-nums text-gray-900">
               {money(system?.closing)}
@@ -605,11 +605,11 @@ function ClosingDialog({
           <span className="text-gray-500">
             Chênh lệch: Hệ thống{" "}
             <strong className={diff ? "text-red-600" : "text-green-700"}>
-              {diff === null ? "-" : formatCurrency(diff)}
+              {diff === null ? "-" : formatDong(diff)}
             </strong>
             {" · "}Đồng kiểm{" "}
             <strong className={checkedDiff ? "text-red-600" : "text-green-700"}>
-              {checkedDiff === null ? "-" : formatCurrency(checkedDiff)}
+              {checkedDiff === null ? "-" : formatDong(checkedDiff)}
             </strong>
           </span>
           {canEdit && (
@@ -649,7 +649,7 @@ function ClosingDialog({
                       {entry.description || "-"}
                     </span>
                     <span className="shrink-0 tabular-nums text-red-600">
-                      {formatCurrency(entry.amount)}
+                      {formatDong(entry.amount)}
                     </span>
                   </div>
                 ))}
@@ -657,7 +657,7 @@ function ClosingDialog({
             )}
             {pendingBefore > 0 && (
               <p className="border-t px-3 py-2 text-xs text-gray-500">
-                Đầu kỳ đồng kiểm đã trừ {formatCurrency(pendingBefore)} của
+                Đầu kỳ đồng kiểm đã trừ {formatDong(pendingBefore)} của
                 phiếu chờ duyệt các ngày trước.
               </p>
             )}
