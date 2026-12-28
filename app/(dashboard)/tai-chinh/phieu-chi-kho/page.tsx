@@ -53,9 +53,13 @@ import {
   useCheckWarehouseExpense,
   useExportWarehouseExpenses,
   useMarkWarehouseExpenseIssued,
+  useSetFuelAdvanceExcluded,
   useWarehouseExpenses,
 } from "@/lib/hooks/useInternalFinance";
-import { isExpenseOpenForEdit } from "@/lib/internal-finance/vehicle-constants";
+import {
+  canVehicle,
+  isExpenseOpenForEdit,
+} from "@/lib/internal-finance/vehicle-constants";
 import {
   isOfficeBranch,
   isOfficeManualOpen,
@@ -142,6 +146,7 @@ function WarehouseExpenseScreen() {
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [selectMode, setSelectMode] = useState(false);
   const cancel = useCancelWarehouseExpense();
+  const setFuelExcluded = useSetFuelAdvanceExcluded();
   const { exportFile, isExporting } = useExportWarehouseExpenses();
 
   // Link mới (đang ở trang mà bấm link khác): tìm theo mã mới ngay.
@@ -240,6 +245,31 @@ function WarehouseExpenseScreen() {
     cancel.mutate({ id: row.id, reason: String(result.value).trim() });
   };
 
+  // Phiếu xăng Kho HN: tách riêng phiếu này sang Approval tuần, hoặc trả về.
+  const handleMoveFuel = async (row: InternalFinanceEntry) => {
+    const excluded = !row.fuelAdvanceExcluded;
+    const result = await Swal.fire({
+      title: excluded ? "Đưa vào Approval tuần?" : "Trả về tiền ứng xăng?",
+      html: excluded
+        ? `<p class="text-sm text-gray-600">Phiếu <strong>${escapeHtml(row.code)}</strong> (${formatCurrency(row.amount)}) không trừ tiền ứng xăng nữa. Đủ 2 tick thì gom vào Approval tuần, duyệt xong trừ quỹ kho.</p>`
+        : `<p class="text-sm text-gray-600">Phiếu <strong>${escapeHtml(row.code)}</strong> (${formatCurrency(row.amount)}) trừ lại vào tiền ứng xăng, không vào Approval tuần.</p>`,
+      input: "textarea",
+      inputPlaceholder: "Lý do",
+      inputAttributes: { maxlength: "500" },
+      inputValidator: (value) => (value?.trim() ? undefined : "Cần nhập lý do"),
+      showCancelButton: true,
+      confirmButtonText: excluded ? "Đưa vào Approval tuần" : "Trả về tiền ứng",
+      cancelButtonText: "Không",
+      confirmButtonColor: "#0f766e",
+    });
+    if (!result.isConfirmed) return;
+    setFuelExcluded.mutate({
+      id: row.id,
+      excluded,
+      reason: String(result.value).trim(),
+    });
+  };
+
   const handleFiltersChange = (
     patch: Partial<WarehouseExpenseSidebarFilters>,
   ) => {
@@ -265,6 +295,13 @@ function WarehouseExpenseScreen() {
       isOfficeManualOpen(row));
   const canCancelRow = (row: InternalFinanceEntry) =>
     isExpenseCancellable(row) && canAction("cancel", row.branchId);
+  const canMoveFuelRow = (row: InternalFinanceEntry) =>
+    Boolean(row.fuelAdvance || row.fuelAdvanceExcluded) &&
+    !row.cashIssued &&
+    !row.cashFlow &&
+    !row.weeklyBatch &&
+    !["CANCELLED", "REJECTED"].includes(row.status) &&
+    canVehicle(access, "manage", row.branchId);
   // Tick hàng loạt: chọn phiếu còn tick được và user có quyền tick ở kho đó.
   const canCheckAny = (row: InternalFinanceEntry) =>
     isVpsgManualOpen(row)
@@ -536,6 +573,7 @@ function WarehouseExpenseScreen() {
             canMarkIssued={canMarkIssuedRow}
             canEdit={canEditRow}
             canCancel={canCancelRow}
+            canMoveFuel={canMoveFuelRow}
             busyId={markingId}
             highlightId={linkedRow?.id}
             onCheck={(row, role, checked) =>
@@ -545,6 +583,7 @@ function WarehouseExpenseScreen() {
             onEdit={setEditingExpense}
             onMarkIssued={handleMarkIssued}
             onCancel={handleCancel}
+            onMoveFuel={(row) => void handleMoveFuel(row)}
             onOpenNotes={setNotesRow}
             selection={
               showSelection
@@ -677,12 +716,14 @@ function WarehouseExpenseScreen() {
                   }
                   canEdit={canEditRow}
                   canCancel={canCancelRow}
+                  canMoveFuel={canMoveFuelRow}
                   busyId={markingId}
                   highlightId={linkedRow?.id}
                   onOpenAttachments={setAttachmentRow}
                   onEdit={setEditingExpense}
                   onMarkIssued={handleMarkIssued}
                   onCancel={handleCancel}
+                  onMoveFuel={(row) => void handleMoveFuel(row)}
                   onOpenNotes={setNotesRow}
                   shows={shows}
                   columns={columnDefs}

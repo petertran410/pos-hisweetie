@@ -5,6 +5,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  ArrowLeftRight,
   Ban,
   FileText,
   Loader2,
@@ -157,6 +158,7 @@ export function WarehouseExpenseTable({
   canMarkIssued,
   canEdit,
   canCancel,
+  canMoveFuel,
   busyId,
   highlightId,
   onCheck,
@@ -164,6 +166,7 @@ export function WarehouseExpenseTable({
   onEdit,
   onMarkIssued,
   onCancel,
+  onMoveFuel,
   onOpenNotes,
   shows,
   selection,
@@ -196,6 +199,8 @@ export function WarehouseExpenseTable({
   canMarkIssued: (row: InternalFinanceEntry) => boolean;
   canEdit: (row: InternalFinanceEntry) => boolean;
   canCancel: (row: InternalFinanceEntry) => boolean;
+  /** Phiếu xăng Kho HN đổi được giữa tiền ứng xăng và Approval tuần. */
+  canMoveFuel: (row: InternalFinanceEntry) => boolean;
   busyId: number | null;
   /** Dòng mở từ link (?Code=) được tô sáng. */
   highlightId?: number | null;
@@ -208,6 +213,7 @@ export function WarehouseExpenseTable({
   onEdit: (row: InternalFinanceEntry) => void;
   onMarkIssued: (row: InternalFinanceEntry) => void;
   onCancel: (row: InternalFinanceEntry) => void;
+  onMoveFuel: (row: InternalFinanceEntry) => void;
   onOpenNotes: (row: InternalFinanceEntry) => void;
   /** Cột nào đang hiện (theo nút "Cột hiển thị" ở trang). */
   shows: (key: string) => boolean;
@@ -707,6 +713,22 @@ export function WarehouseExpenseTable({
                           className="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50">
                           <FileText className="h-3.5 w-3.5" />
                           Sửa
+                        </button>
+                      )}
+                      {canMoveFuel(row) && (
+                        <button
+                          type="button"
+                          onClick={() => onMoveFuel(row)}
+                          title={
+                            row.fuelAdvanceExcluded
+                              ? "Trừ lại vào tiền ứng xăng, không vào Approval tuần"
+                              : "Không trừ tiền ứng xăng, đưa phiếu này vào Approval tuần"
+                          }
+                          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs text-gray-700 hover:bg-gray-50">
+                          <ArrowLeftRight className="h-3.5 w-3.5" />
+                          {row.fuelAdvanceExcluded
+                            ? "Trả về tiền ứng xăng"
+                            : "Đưa vào Approval tuần"}
                         </button>
                       )}
                       {canCancel(row) && (

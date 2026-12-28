@@ -61,6 +61,8 @@ export interface InternalFinanceEntry {
   cashIssuer?: { id: number; name: string } | null;
   /** Phiếu xăng Kho HN từ 14/11/2026: trừ vào tiền ứng xăng, không vào Approval tuần. */
   fuelAdvance?: boolean;
+  /** Phiếu xăng đã tách khỏi tiền ứng, vào Approval tuần. */
+  fuelAdvanceExcluded?: boolean;
   cancelReason?: string | null;
   cancelledAt?: string | null;
   canceller?: { id: number; name: string } | null;
@@ -784,6 +786,12 @@ export const internalFinanceApi = {
 
   createFuelAdvanceEntry: (payload: FuelAdvanceEntryInput) =>
     apiClient.post("/internal-finance/fuel-advance/entries", payload),
+
+  setFuelAdvanceExcluded: (id: number, excluded: boolean, reason: string) =>
+    apiClient.patch(`/internal-finance/fuel-advance/usages/${id}`, {
+      excluded,
+      reason,
+    }),
 
   cancelFuelAdvanceEntry: (id: number, reason: string) =>
     apiClient.put(`/internal-finance/fuel-advance/entries/${id}/cancel`, {
