@@ -1,6 +1,7 @@
 import { apiClient } from "@/lib/config/api";
 import type { MisaInventoryItem } from "@/lib/api/misa";
 import type {
+  NppApplyInput,
   NppApplyPreview,
   NppAttachment,
   NppConfig,
@@ -97,10 +98,12 @@ export const newProductPriceApi = {
       note,
       end,
     }),
-  applyPreview: (id: number) =>
-    apiClient.get<NppApplyPreview>(`${BASE}/${id}/apply-preview`),
-  apply: (id: number) =>
-    apiClient.post<NppTicketDetail>(`${BASE}/${id}/apply`, undefined, 120_000),
+  applyPreview: (id: number, productCode?: string) =>
+    apiClient.get<NppApplyPreview>(
+      `${BASE}/${id}/apply-preview${productCode ? `?productCode=${encodeURIComponent(productCode)}` : ""}`,
+    ),
+  apply: (id: number, body: NppApplyInput = {}) =>
+    apiClient.post<NppTicketDetail>(`${BASE}/${id}/apply`, body, 120_000),
   end: (id: number, reason: string) =>
     apiClient.post<NppTicketDetail>(`${BASE}/${id}/end`, { reason }),
   comment: (id: number, content: string) =>

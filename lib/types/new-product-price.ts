@@ -121,7 +121,9 @@ export interface NppTicket {
   ceoAt: string | null;
   ceoNote: string | null;
 
+  /** Chỉ có sau khi áp dụng. */
   productId: number | null;
+  /** Chưa áp dụng mà có mã = sản phẩm đã được tạo trước. */
   productCode: string | null;
   appliedAt: string | null;
   appliedByName: string | null;
@@ -283,9 +285,49 @@ export interface NppApplyIssue {
   severity: "error" | "warning";
 }
 
+export interface NppDuplicateProduct {
+  id: number;
+  code: string;
+  name: string;
+  unit: string | null;
+  reasons: ("MISA" | "NAME" | "SIMILAR")[];
+  /** Bắt buộc chọn cập nhật hay vẫn tạo mới. */
+  blocking: boolean;
+}
+
+/** Một mục của phiếu khác với sản phẩm đã có. */
+export interface NppLinkField {
+  key: string;
+  label: string;
+  group: "info" | "cost" | "price";
+  format: "text" | "money" | "number" | "yesno";
+  current: string | number | boolean | null;
+  next: string | number | boolean | null;
+  defaultOn: boolean;
+  warning?: string;
+}
+
+export interface NppApplyInput {
+  /** Mã sản phẩm đã có cần cập nhật. */
+  productCode?: string;
+  /** Mục được tick ghi đè. */
+  fields?: string[];
+  /** Xác nhận vẫn tạo mới dù nghi trùng. */
+  createNew?: boolean;
+  seenDuplicateIds?: number[];
+}
+
 export interface NppApplyPreview {
   ok: boolean;
   alreadyCreated: boolean;
+  duplicates: NppDuplicateProduct[];
+  /** Sản phẩm đã có sẽ được cập nhật; null = tạo mới. */
+  link: {
+    id: number;
+    code: string;
+    name: string;
+    fields: NppLinkField[];
+  } | null;
   issues: NppApplyIssue[];
   plan: {
     product: {

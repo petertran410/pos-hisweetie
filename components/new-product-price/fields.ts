@@ -19,6 +19,7 @@ export type NppFieldType =
   | "misa"
   | "customers"
   | "yesno"
+  | "existingProduct"
   | "computed";
 
 export interface NppFieldDef {
@@ -174,6 +175,20 @@ export const NPP_SECTIONS: NppSectionDef[] = [
         key: "oemCustomers",
         label: "Khách OEM",
         type: "customers",
+        wide: true,
+      },
+    ],
+  },
+  {
+    key: "data",
+    stage: "DATA",
+    title: "Phòng Dữ Liệu",
+    fields: [
+      {
+        // Sản phẩm đã được tạo trước → áp dụng sẽ cập nhật thay vì tạo mới
+        key: "productCode",
+        label: "Mã sản phẩm đã có",
+        type: "existingProduct",
         wide: true,
       },
     ],

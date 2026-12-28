@@ -18,6 +18,8 @@ import type {
 import type { NppFieldDef } from "./fields";
 import { toDateInput } from "./draft";
 import { NppFactoryInput } from "./NppFactoryInput";
+import { NppExistingProductInput } from "./NppExistingProductInput";
+import { CodeLink } from "@/components/shared/CodeLink";
 import { OemCustomersInput } from "./OemCustomersInput";
 import { MisaItemDropdown } from "@/components/products/MisaItemDropdown";
 import { newProductPriceApi } from "@/lib/api/new-product-price";
@@ -73,6 +75,12 @@ export function NppFieldValue({
           {t.factoryName ||
             (t.supplierFactory ? `${t.supplierFactory} (từ Lark)` : "—")}
         </>
+      );
+    case "existingProduct":
+      return t.productCode ? (
+        <CodeLink entity="product" code={t.productCode} />
+      ) : (
+        <>—</>
       );
     case "yesno":
       return <>{v === true ? "Có" : v === false ? "Không" : "—"}</>;
@@ -344,6 +352,13 @@ export function NppFieldInput({
           value={(v as string) || undefined}
           onChange={(item) => set(f.key, item?.code ?? null)}
           fetchItems={newProductPriceApi.misaItems}
+        />
+      );
+    case "existingProduct":
+      return (
+        <NppExistingProductInput
+          value={(v as string) || null}
+          onChange={(code) => set(f.key, code)}
         />
       );
     case "yesno":

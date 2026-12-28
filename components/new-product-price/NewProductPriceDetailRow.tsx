@@ -147,7 +147,7 @@ export function NewProductPriceDetailRow({
                     </span>
                     {ticket.productCode && (
                       <span className="ml-2 text-sm text-gray-600">
-                        Sản phẩm:{" "}
+                        {ticket.productId ? "Sản phẩm" : "Sản phẩm đã có"}:{" "}
                         <CodeLink entity="product" code={ticket.productCode} />
                       </span>
                     )}
@@ -306,7 +306,10 @@ function ActionFooter({
         )}
         {can("APPLY") && (
           <button onClick={() => setModal("apply")} className={BTN_PRIMARY}>
-            <PackagePlus className="w-3.5 h-3.5" /> Áp dụng tạo sản phẩm mới
+            <PackagePlus className="w-3.5 h-3.5" />{" "}
+            {ticket.productCode && !ticket.productId
+              ? "Áp dụng vào sản phẩm đã có"
+              : "Áp dụng tạo sản phẩm mới"}
           </button>
         )}
       </div>

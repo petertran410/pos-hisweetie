@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Loader2, PackagePlus, X, XCircle } from "lucide-react";
 import { LoadingButton } from "@/components/ui/LoadingButton";
@@ -9,9 +10,25 @@ import {
 } from "@/lib/hooks/useNewProductPrice";
 import { fmtMoney } from "@/lib/new-product-price/constants";
 import { formatNumber } from "@/lib/utils";
-import type { NppTicketDetail } from "@/lib/types/new-product-price";
+import type {
+  NppDuplicateProduct,
+  NppTicketDetail,
+} from "@/lib/types/new-product-price";
+import { CodeLink } from "@/components/shared/CodeLink";
+import { NppExistingProductInput } from "./NppExistingProductInput";
+import { NppLinkCompare } from "./NppLinkCompare";
 
-/** Xem trước + "Áp dụng tạo sản phẩm mới": tạo hàng hóa, giá vốn theo chi nhánh, giá vào bảng giá. */
+const REASON_LABEL: Record<NppDuplicateProduct["reasons"][number], string> = {
+  MISA: "Trùng mã Misa",
+  NAME: "Trùng tên",
+  SIMILAR: "Tên gần giống",
+};
+
+/**
+ * Xem trước + áp dụng ở bước Phòng Dữ Liệu:
+ * - Tạo sản phẩm mới (hàng hóa, giá vốn theo chi nhánh, giá vào bảng giá); hoặc
+ * - Cập nhật sản phẩm đã được tạo trước: so sánh cũ → mới, chỉ ghi mục được tick.
+ */
 export function NewProductPriceApplyModal({
   ticket,
   onClose,
@@ -19,8 +36,41 @@ export function NewProductPriceApplyModal({
   ticket: NppTicketDetail;
   onClose: () => void;
 }) {
-  const { data: preview, isLoading } = useNppApplyPreview(ticket.id, true);
+  // Mã khai sẵn trên phiếu (chỉ đổi / xóa ở "Chuẩn hóa thông tin")
+  const savedCode = ticket.productId ? null : ticket.productCode;
+  const [pickedCode, setPickedCode] = useState<string | null>(null);
+  const code = savedCode ?? pickedCode;
+  const [createNew, setCreateNew] = useState(false);
+  const [ticks, setTicks] = useState<Record<string, boolean>>({});
+  const { data: preview, isLoading, error } = useNppApplyPreview(
+    ticket.id,
+    true,
+    code ?? undefined,
+  );
   const { apply } = useNppActions(ticket.id);
+  const link = preview?.link ?? null;
+  const duplicates = preview?.duplicates ?? [];
+  const mustChoose = duplicates.some((d) => d.blocking);
+  const isOn = (f: { key: string; defaultOn: boolean }) =>
+    ticks[f.key] ?? f.defaultOn;
+  const onCount = link?.fields.filter(isOn).length ?? 0;
+  const pick = (c: string | null) => {
+    setPickedCode(c);
+    setTicks({});
+    setCreateNew(false);
+  };
+  const submit = () =>
+    apply.mutate(
+      link
+        ? {
+            productCode: link.code,
+            fields: link.fields.filter(isOn).map((f) => f.key),
+          }
+        : mustChoose
+          ? { createNew, seenDuplicateIds: duplicates.map((d) => d.id) }
+          : {},
+      { onSuccess: onClose },
+    );
   const errors = preview?.issues.filter((i) => i.severity === "error") ?? [];
   const warnings =
     preview?.issues.filter((i) => i.severity === "warning") ?? [];
@@ -74,7 +124,7 @@ export function NewProductPriceApplyModal({
         <div className="flex items-center justify-between px-5 py-3 border-b">
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <PackagePlus className="w-5 h-5 text-brand" />
-            Áp dụng tạo sản phẩm mới
+            {code ? "Cập nhật sản phẩm đã có" : "Áp dụng tạo sản phẩm mới"}
           </h2>
           <button
             onClick={onClose}
@@ -83,7 +133,9 @@ export function NewProductPriceApplyModal({
           </button>
         </div>
         <div className="flex-1 overflow-auto p-5 space-y-4 text-sm">
-          {isLoading || !p ? (
+          {error && !preview ? (
+            <p className="text-red-600">{(error as Error).message}</p>
+          ) : isLoading || !p ? (
             <p className="text-gray-500">
               <Loader2 className="inline h-4 w-4 animate-spin" /> Đang kiểm tra
               dữ liệu…
@@ -99,7 +151,7 @@ export function NewProductPriceApplyModal({
               {errors.length > 0 && (
                 <div className="rounded-lg bg-red-50 px-3 py-2 text-red-700">
                   <p className="mb-1 font-medium">
-                    Cần xử lý trước khi tạo sản phẩm:
+                    Cần xử lý trước khi áp dụng:
                   </p>
                   <ul className="space-y-0.5">
                     {errors.map((i) => (
@@ -123,6 +175,42 @@ export function NewProductPriceApplyModal({
                   </ul>
                 </div>
               )}
+              {!preview.alreadyCreated && (
+                <ExistingProductPicker
+                  duplicates={duplicates}
+                  code={code}
+                  locked={!!savedCode}
+                  createNew={createNew}
+                  onPick={pick}
+                  onCreateNew={setCreateNew}
+                />
+              )}
+              {link && (
+                <div>
+                  <h4 className="font-medium text-gray-800">
+                    Cập nhật <CodeLink entity="product" code={link.code} /> ·{" "}
+                    {link.name}
+                  </h4>
+                  <p className="mb-2 mt-0.5 text-xs text-gray-500">
+                    Chỉ mục được tick mới ghi đè. Mã hàng, tồn kho và các trường
+                    phiếu không có đều giữ nguyên.
+                  </p>
+                  <NppLinkCompare
+                    fields={link.fields}
+                    isOn={isOn}
+                    onToggle={(key, on) =>
+                      setTicks((t) => ({ ...t, [key]: on }))
+                    }
+                    onToggleAll={(on) =>
+                      setTicks(
+                        Object.fromEntries(link.fields.map((f) => [f.key, on])),
+                      )
+                    }
+                  />
+                </div>
+              )}
+              {!code && (
+                <>
               <div>
                 <h4 className="mb-2 font-medium text-gray-800">Hàng hóa</h4>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5 md:grid-cols-3">
@@ -229,6 +317,8 @@ export function NewProductPriceApplyModal({
                   </ul>
                 )}
               </div>
+                </>
+              )}
             </>
           )}
         </div>
@@ -240,14 +330,100 @@ export function NewProductPriceApplyModal({
           </button>
           <LoadingButton
             loading={apply.isPending}
-            disabled={!preview?.ok}
-            onClick={() => apply.mutate(undefined, { onSuccess: onClose })}
+            disabled={
+              !preview?.ok ||
+              (!!code && !link) ||
+              (!link && mustChoose && !createNew)
+            }
+            onClick={submit}
             className="px-3 py-1.5 bg-brand text-white rounded-lg hover:bg-brand-dark text-sm font-medium disabled:opacity-50">
-            Áp dụng tạo sản phẩm mới
+            {link
+              ? `Cập nhật ${link.code} (${onCount} mục)`
+              : "Áp dụng tạo sản phẩm mới"}
           </LoadingButton>
         </div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Sản phẩm nghi trùng + ô dán mã: chọn cập nhật sản phẩm đã có hay vẫn tạo mới. */
+function ExistingProductPicker({
+  duplicates,
+  code,
+  locked,
+  createNew,
+  onPick,
+  onCreateNew,
+}: {
+  duplicates: NppDuplicateProduct[];
+  code: string | null;
+  locked: boolean;
+  createNew: boolean;
+  onPick: (code: string | null) => void;
+  onCreateNew: (v: boolean) => void;
+}) {
+  if (locked) {
+    return (
+      <p className="rounded-lg bg-brand-soft px-3 py-2 text-brand-dark">
+        Phiếu đã khai mã sản phẩm {code}. Muốn đổi hoặc tạo mới thì sửa ở “Chuẩn
+        hóa thông tin”.
+      </p>
+    );
+  }
+  const blocking = duplicates.some((d) => d.blocking);
+  return (
+    <div
+      className={`rounded-lg border px-3 py-3 space-y-3 ${blocking ? "border-amber-300 bg-amber-50" : "border-gray-200"}`}>
+      {duplicates.length > 0 && (
+        <div>
+          <p
+            className={`font-medium ${blocking ? "text-amber-700" : "text-gray-800"}`}>
+            {blocking
+              ? "Sản phẩm này có thể đã được tạo — bắt buộc chọn trước khi áp dụng"
+              : "Có thể là sản phẩm đã có (gợi ý)"}
+          </p>
+          <ul className="mt-2 space-y-1.5">
+            {duplicates.map((d) => (
+              <li
+                key={d.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-gray-200 bg-white px-3 py-2">
+                <span className="min-w-0">
+                  <CodeLink entity="product" code={d.code} /> · {d.name}
+                  {d.unit && <span className="text-gray-500"> ({d.unit})</span>}
+                  <span className="block text-xs text-gray-500">
+                    {d.reasons.map((r) => REASON_LABEL[r]).join(" · ")}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => onPick(d.code)}
+                  className="shrink-0 px-3 py-1.5 border border-brand text-brand rounded-lg hover:bg-brand-soft text-sm font-medium">
+                  Cập nhật sản phẩm này
+                </button>
+              </li>
+            ))}
+          </ul>
+          {blocking && (
+            <label className="mt-2 flex items-center gap-2 text-gray-700">
+              <input
+                type="checkbox"
+                checked={createNew}
+                onChange={(e) => onCreateNew(e.target.checked)}
+                className="accent-brand"
+              />
+              Không phải các sản phẩm trên, vẫn tạo sản phẩm mới
+            </label>
+          )}
+        </div>
+      )}
+      <div>
+        <label className="block text-sm font-medium text-gray-700 mb-1">
+          Mã sản phẩm đã có
+        </label>
+        <NppExistingProductInput value={code} onChange={onPick} />
+      </div>
+    </div>
   );
 }

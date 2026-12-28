@@ -7,6 +7,7 @@ import { newProductPriceApi } from "@/lib/api/new-product-price";
 import { useAuthStore } from "@/lib/store/auth";
 import { NPP_STAGE_LABEL } from "@/lib/new-product-price/constants";
 import type {
+  NppApplyInput,
   NppConfigInput,
   NppDecision,
   NppListParams,
@@ -99,10 +100,14 @@ export function useNewProductPriceConfig(enabled = true) {
   });
 }
 
-export function useNppApplyPreview(id: number, enabled: boolean) {
+export function useNppApplyPreview(
+  id: number,
+  enabled: boolean,
+  productCode?: string,
+) {
   return useQuery({
-    queryKey: ["new-product-price-apply-preview", id],
-    queryFn: () => newProductPriceApi.applyPreview(id),
+    queryKey: ["new-product-price-apply-preview", id, productCode ?? null],
+    queryFn: () => newProductPriceApi.applyPreview(id, productCode),
     enabled,
   });
 }
@@ -247,9 +252,12 @@ export function useNppActions(id: number) {
       onError: errorToast("Không ghi được"),
     }),
     apply: useMutation({
-      mutationFn: () => newProductPriceApi.apply(id),
-      onSuccess: (d) => done(`Đã tạo sản phẩm ${d.productCode ?? ""}`)(d),
-      onError: errorToast("Không tạo được sản phẩm"),
+      mutationFn: (body: NppApplyInput) => newProductPriceApi.apply(id, body),
+      onSuccess: (d, body) =>
+        done(
+          `${body.fields ? "Đã cập nhật" : "Đã tạo"} sản phẩm ${d.productCode ?? ""}`,
+        )(d),
+      onError: errorToast("Không áp dụng được"),
     }),
     end: useMutation({
       mutationFn: (reason: string) => newProductPriceApi.end(id, reason),
