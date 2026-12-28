@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  ArrowLeftRight,
   Ban,
   CalendarRange,
   Check,
@@ -53,6 +54,7 @@ export function WarehouseExpenseMobileList({
   canMarkIssued,
   canEdit,
   canCancel,
+  canMoveFuel,
   busyId,
   highlightId,
   onCheck,
@@ -60,6 +62,7 @@ export function WarehouseExpenseMobileList({
   onEdit,
   onMarkIssued,
   onCancel,
+  onMoveFuel,
   onOpenNotes,
   selection,
   selectMode = false,
@@ -105,6 +108,8 @@ export function WarehouseExpenseMobileList({
   canMarkIssued: (row: InternalFinanceEntry) => boolean;
   canEdit: (row: InternalFinanceEntry) => boolean;
   canCancel: (row: InternalFinanceEntry) => boolean;
+  /** Phiếu xăng Kho HN đổi được giữa tiền ứng xăng và Approval tuần. */
+  canMoveFuel: (row: InternalFinanceEntry) => boolean;
   busyId: number | null;
   highlightId?: number | null;
   onCheck: (
@@ -116,6 +121,7 @@ export function WarehouseExpenseMobileList({
   onEdit: (row: InternalFinanceEntry) => void;
   onMarkIssued: (row: InternalFinanceEntry) => void;
   onCancel: (row: InternalFinanceEntry) => void;
+  onMoveFuel: (row: InternalFinanceEntry) => void;
   onOpenNotes: (row: InternalFinanceEntry) => void;
 }) {
   const tick = (
@@ -344,6 +350,14 @@ export function WarehouseExpenseMobileList({
               <CardAction onClick={() => onEdit(row)}>
                 <FileText className="h-3.5 w-3.5" />
                 Sửa
+              </CardAction>
+            )}
+            {canMoveFuel(row) && (
+              <CardAction onClick={() => onMoveFuel(row)}>
+                <ArrowLeftRight className="h-3.5 w-3.5" />
+                {row.fuelAdvanceExcluded
+                  ? "Trả về tiền ứng xăng"
+                  : "Đưa vào Approval tuần"}
               </CardAction>
             )}
             {canCancel(row) && (

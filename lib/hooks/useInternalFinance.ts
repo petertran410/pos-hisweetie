@@ -258,6 +258,32 @@ export function useCreateFuelAdvanceEntry() {
   });
 }
 
+/** Tách phiếu xăng khỏi tiền ứng để vào Approval tuần, hoặc trả về. */
+export function useSetFuelAdvanceExcluded() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      excluded,
+      reason,
+    }: {
+      id: number;
+      excluded: boolean;
+      reason: string;
+    }) => internalFinanceApi.setFuelAdvanceExcluded(id, excluded, reason),
+    onSuccess: (_data, { excluded }) => {
+      invalidateInternalFinance(queryClient);
+      toast.success(
+        excluded
+          ? "Đã đưa phiếu vào Approval tuần"
+          : "Đã trả phiếu về tiền ứng xăng",
+      );
+    },
+    onError: (error) =>
+      toast.error(errorMessage(error, "Chuyển phiếu xăng thất bại")),
+  });
+}
+
 export function useCancelFuelAdvanceEntry() {
   const queryClient = useQueryClient();
   return useMutation({
