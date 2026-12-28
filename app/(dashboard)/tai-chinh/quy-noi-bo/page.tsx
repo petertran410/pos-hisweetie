@@ -57,7 +57,7 @@ import type {
   InternalFundQuery,
   InternalFundTransaction,
 } from "@/lib/api/internal-fund";
-import { formatCurrency } from "@/lib/utils";
+import { formatDong, roundDong } from "@/lib/internal-fund/money";
 
 type View = "transactions" | "closings";
 const views: Array<[View, string]> = [
@@ -367,22 +367,22 @@ function FundScreen() {
                 <div className="grid grid-cols-2 gap-x-4 gap-y-0.5 text-xs">
                   <span>
                     Đầu kỳ{" "}
-                    <strong>{formatCurrency(summary.data[0].opening)}</strong>
+                    <strong>{formatDong(summary.data[0].opening)}</strong>
                   </span>
                   <span>
                     Cuối kỳ{" "}
-                    <strong>{formatCurrency(summary.data[0].closing)}</strong>
+                    <strong>{formatDong(summary.data[0].closing)}</strong>
                   </span>
                   <span>
                     Thu{" "}
                     <strong className="text-green-700">
-                      {formatCurrency(summary.data[0].receipt)}
+                      {formatDong(summary.data[0].receipt)}
                     </strong>
                   </span>
                   <span>
                     Chi{" "}
                     <strong className="text-red-600">
-                      {formatCurrency(summary.data[0].expense)}
+                      {formatDong(summary.data[0].expense)}
                     </strong>
                   </span>
                 </div>
@@ -453,7 +453,7 @@ function FundScreen() {
                             ` · Approval tuần ${row.entry.weeklyBatch.code}`}
                         </div>
                       }
-                      amount={`${out ? "-" : "+"}${formatCurrency(row.amount)}`}
+                      amount={`${out ? "-" : "+"}${formatDong(row.amount)}`}
                       amountTone={out ? "negative" : "positive"}>
                       {canAdjust || canCancelTx ? (
                         <>
@@ -601,8 +601,8 @@ function FundScreen() {
                               className="whitespace-nowrap px-3 py-2 text-right">
                               {column.key === "amount" && (
                                 <AmountTotal
-                                  receipt={ledgerTotals?.receipt || 0}
-                                  expense={ledgerTotals?.expense || 0}
+                                  receipt={roundDong(ledgerTotals?.receipt || 0)}
+                                  expense={roundDong(ledgerTotals?.expense || 0)}
                                 />
                               )}
                             </td>
@@ -675,7 +675,7 @@ function FundScreen() {
                             {ledgerColumns.shows("amount") && (
                               <td
                                 className={`whitespace-nowrap px-3 py-2 text-right font-medium ${["EXPENSE", "TRANSFER_OUT"].includes(row.transactionType) ? "text-red-600" : "text-green-700"}`}>
-                                {formatCurrency(row.amount)}
+                                {formatDong(row.amount)}
                               </td>
                             )}
                             {ledgerColumns.shows("status") && (
