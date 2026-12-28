@@ -67,7 +67,7 @@ export const NPP_GROUP_HINT: Record<NppGroup, string> = {
   CHIEF_ACCOUNTANT: "Duyệt giá vốn khi Kế toán gửi",
   SALES: "Nhập giá bán",
   CEO: "Duyệt bảng giá",
-  DATA: "Áp dụng tạo sản phẩm mới (tạo được hàng hóa kể cả khi không có quyền tạo hàng hóa)",
+  DATA: "Áp dụng: tạo sản phẩm mới hoặc cập nhật sản phẩm đã có (làm được hàng hóa kể cả khi không có quyền tạo hàng hóa)",
 };
 
 export const NPP_PRICE_TARGET_LABEL: Record<NppPriceTargetKey, string> = {

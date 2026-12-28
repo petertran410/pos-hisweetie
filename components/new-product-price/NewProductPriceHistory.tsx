@@ -17,10 +17,12 @@ import type {
   NppDelivery,
   NppGroupDelivery,
   NppEvent,
+  NppLinkField,
   NppReference,
   NppTicketDetail,
 } from "@/lib/types/new-product-price";
 import { NPP_SECTIONS } from "./fields";
+import { fmtLinkValue } from "./NppLinkCompare";
 
 const EVENT_LABEL: Record<string, string> = {
   CREATED: "Tạo đề xuất",
@@ -30,7 +32,7 @@ const EVENT_LABEL: Record<string, string> = {
   KTT_SENT: "Gửi Kế toán trưởng duyệt",
   KTT_DECIDED: "Kế toán trưởng quyết định",
   CEO_DECIDED: "CEO quyết định",
-  APPLIED: "Áp dụng tạo sản phẩm",
+  APPLIED: "Áp dụng vào hàng hóa",
   ENDED: "Kết thúc phiếu",
   COMMENT: "Bình luận",
   IMPORTED: "Nhập từ Lark",
@@ -102,6 +104,26 @@ function EventBody({ e }: { e: NppEvent }) {
             {FIELD_LABEL[k] ?? k}: {fmtValue(idName(k, c.from, reference))} →{" "}
             <span className="font-medium text-gray-800">
               {fmtValue(idName(k, c.to, reference))}
+            </span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (e.type === "APPLIED" && data.mode === "link") {
+    const fields =
+      (data.fields as (Pick<
+        NppLinkField,
+        "key" | "label" | "format"
+      > & { from: NppLinkField["current"]; to: NppLinkField["next"] })[]) ?? [];
+    return (
+      <ul className="mt-1 space-y-0.5 text-xs text-gray-600">
+        {fields.length === 0 && <li>Không ghi đè mục nào</li>}
+        {fields.map((f) => (
+          <li key={f.key}>
+            {f.label}: {fmtLinkValue(f.from, f.format)} →{" "}
+            <span className="font-medium text-gray-800">
+              {fmtLinkValue(f.to, f.format)}
             </span>
           </li>
         ))}
