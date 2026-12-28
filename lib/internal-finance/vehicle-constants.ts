@@ -143,6 +143,8 @@ const isVehicleSource = (entry: LockableEntry) =>
     ["FUEL", "VEHICLE_CARE"].includes(entry.category));
 
 function lockReason(entry: LockableEntry, allowReadyBatch: boolean) {
+  if (entry.sourceType === "LARK_APPROVAL")
+    return "Phiếu từ Lark Approval, sửa hoặc thu hồi trên Lark.";
   if (!isVehicleSource(entry)) return "Phiếu không thuộc Xe cộ.";
   if (entry.status === "CANCELLED") return "Phiếu đã hủy.";
   if (entry.cashIssued || entry.cashFlow) return "Phiếu đã chi.";
