@@ -30,7 +30,7 @@ const Muted = ({ children }: { children: ReactNode }) => (
 );
 
 /** Tồn POS: âm tô đỏ, 0 để mờ. */
-const stockCell = (v: Value, line: StockLine) => {
+export const stockCell = (v: Value, line: StockLine) => {
   if (typeof v !== "number") return "";
   if (!v) return <Muted>0</Muted>;
   return v < 0 ? (
@@ -62,7 +62,7 @@ const diffCell = (v: Value, line: StockLine) => {
   );
 };
 
-const text = (
+export const text = (
   key: string,
   title: string,
   value: (line: StockLine) => Value,
