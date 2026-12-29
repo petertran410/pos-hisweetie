@@ -47,6 +47,7 @@ const COLUMN_GROUPS: ColumnGroup[] = [
       { key: "stock", label: "Tồn kho" },
       { key: "customerOrder", label: "Khách đặt" },
       { key: "supplierOrder", label: "Đặt NCC" },
+      { key: "inTransit", label: "Đang đi đường" },
       { key: "minStock", label: "Tồn nhỏ nhất" },
       { key: "maxStock", label: "Tồn lớn nhất" },
     ],
@@ -329,7 +330,7 @@ export function ProductExportModal({
             <p className="text-xs text-gray-500 w-full">
               Khi chọn thời điểm, cột <strong>Tồn kho</strong> sẽ được tính lại
               theo thời điểm này (theo chi nhánh đang chọn). Các cột khác (giá
-              vốn, khách đặt, đặt NCC...) vẫn dùng giá trị hiện tại.
+              vốn, khách đặt, đặt NCC, đang đi đường...) vẫn dùng giá trị hiện tại.
               {!selectedBranch?.id && (
                 <span className="text-amber-600">
                   {" "}
