@@ -1,24 +1,21 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { Loader2, RotateCcw } from "lucide-react";
+import { useDeferredValue, useMemo, useState } from "react";
+import { Loader2, RotateCcw, Search } from "lucide-react";
 import {
   FilterMultiSelect,
   FilterSearchableSelect,
 } from "@/components/ui/filters";
 import { Panel } from "@/components/reports/analytics/shared/AnalyticsCharts";
 import { BLANK_LABEL } from "@/components/reports/analytics/analyticsFormat";
-import {
-  KE_TOAN_BLANK,
-  type MisaFilters,
-  type MisaRow,
-} from "@/lib/api/analytics-ke-toan";
+import { KE_TOAN_BLANK, type MisaFilters } from "@/lib/api/analytics-ke-toan";
 import type { StockState } from "@/lib/api/analytics-ton-kho";
 import { useMappingMisa } from "@/lib/hooks/useAnalyticsKeToan";
 import { usePageSize } from "@/lib/hooks/usePageSize";
 import { formatNumber } from "@/lib/utils";
 import { StockDateFilter } from "../ton-kho/StockDateFilter";
 import { StockTableTools, useStockTable } from "../ton-kho/StockTableTools";
+import { TonKhoGuide } from "../ton-kho/TonKhoGuide";
 import { TonKhoTable } from "../ton-kho/TonKhoTable";
 import {
   ExportButton,
@@ -26,31 +23,15 @@ import {
   fmtDate,
   LoadState,
   UpdatedAt,
-  type KeToanColumn,
 } from "./KeToanShared";
 import {
+  MAPPING_HIDDEN,
   mappingColumns,
+  mappingExportColumns,
   mappingGroups,
   mappingTotals,
+  searchMapping,
 } from "./mappingMisaTable";
-
-const EXPORT_COLUMNS: KeToanColumn<MisaRow>[] = [
-  { key: "code", label: "Mã POS" },
-  { key: "name", label: "Tên hàng" },
-  { key: "productType", label: "Loại hàng" },
-  { key: "category", label: "Nhóm hàng" },
-  { key: "origin", label: "Nguồn gốc" },
-  { key: "misaCode", label: "Mã Misa" },
-  { key: "misaName", label: "Tên Misa" },
-  { key: "misaUnit", label: "ĐVT Misa" },
-  { key: "onhandHn", label: "Tồn Kho Hà Nội" },
-  { key: "onhandSg", label: "Tồn Kho Sài Gòn" },
-  {
-    key: "total",
-    label: "Tổng tồn",
-    value: (r) => Math.round((r.onhandHn + r.onhandSg) * 10_000) / 10_000,
-  },
-];
 
 const STOCK_OPTIONS: { value: StockState; label: string }[] = [
   { value: "nonzero", label: "Khác 0" },
@@ -59,15 +40,21 @@ const STOCK_OPTIONS: { value: StockState; label: string }[] = [
   { value: "zero", label: "Hết hàng" },
 ];
 
-/** Phân tích › Kế Toán › Mapping Misa: mã POS ↔ Mã Misa, kèm tồn POS đến hết ngày được chọn. */
+/** Phân tích › Kế Toán › Mapping Misa: mã POS ↔ Mã Misa, so tồn POS với Misa đến hết ngày được chọn. */
 export function MappingMisaView() {
   const [filters, setFilters] = useState<MisaFilters>({});
   const { data, isLoading, isFetching, error } = useMappingMisa(filters);
   const [limit, setLimit] = usePageSize("mappingMisaPageSize");
-  const table = useStockTable();
+  const table = useStockTable(MAPPING_HIDDEN);
+  const [search, setSearch] = useState("");
+  const keyword = useDeferredValue(search);
 
-  const groups = useMemo(() => mappingGroups(data?.rows ?? []), [data?.rows]);
-  const columns = useMemo(() => mappingColumns(data?.rows ?? []), [data?.rows]);
+  const rows = useMemo(
+    () => searchMapping(data?.rows ?? [], keyword),
+    [data?.rows, keyword],
+  );
+  const groups = useMemo(() => mappingGroups(rows), [rows]);
+  const columns = useMemo(() => (data ? mappingColumns(data) : []), [data]);
   const visible = useMemo(
     () => columns.filter((c) => !table.hidden.includes(c.key)),
     [columns, table.hidden],
@@ -84,7 +71,8 @@ export function MappingMisaView() {
   const dirty = !!(
     filters.productTypes?.length ||
     filters.productNames?.length ||
-    filters.stock
+    filters.stock ||
+    search
   );
 
   return (
@@ -95,7 +83,18 @@ export function MappingMisaView() {
           onChange={(date) => setFilters((f) => ({ ...f, date }))}
           minDate={data?.minDate}
         />
-        <div className="w-56">
+        <div className="relative w-60">
+          <Search className="w-4 h-4 absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Tìm mã, tên hàng, mã Misa..."
+            aria-label="Tìm sản phẩm"
+            className="w-full pl-8 pr-3 py-1.5 text-[13px] border border-gray-200 rounded-lg bg-white focus:outline-none focus:border-brand"
+          />
+        </div>
+        <div className="w-44">
           <FilterMultiSelect
             options={typeOptions}
             values={filters.productTypes ?? []}
@@ -109,7 +108,7 @@ export function MappingMisaView() {
             multiLabel={(n) => `Loại Hàng: ${formatNumber(n)} loại`}
           />
         </div>
-        <div className="w-80">
+        <div className="w-56">
           <FilterMultiSelect
             options={nameOptions}
             values={filters.productNames ?? []}
@@ -142,7 +141,10 @@ export function MappingMisaView() {
         {dirty && (
           <button
             type="button"
-            onClick={() => setFilters((f) => ({ date: f.date }))}
+            onClick={() => {
+              setFilters((f) => ({ date: f.date }));
+              setSearch("");
+            }}
             className="inline-flex items-center gap-1.5 text-[13px] font-medium px-3 py-1.5 rounded-lg hover:bg-gray-50"
             style={{ color: "var(--dt-text-secondary)" }}>
             <RotateCcw className="w-3.5 h-3.5" />
@@ -157,30 +159,16 @@ export function MappingMisaView() {
           />
         )}
         <ExportButton
-          disabled={!data?.rows.length || isFetching}
+          disabled={!rows.length || isFetching}
           onExport={async () => {
             if (!data) return;
-            await exportSheets(
-              `Mapping-Misa_ton-het-ngay-${data.date}_xuat`,
-              [
-                {
-                  name: "Mapping Mã Misa",
-                  columns: EXPORT_COLUMNS,
-                  rows: data.rows,
-                  totals: {
-                    ...data.totals,
-                    code: "",
-                    name: "",
-                    productType: null,
-                    category: null,
-                    origin: null,
-                    misaCode: null,
-                    misaName: null,
-                    misaUnit: null,
-                  } satisfies MisaRow,
-                },
-              ],
-            );
+            await exportSheets(`Mapping-Misa_ton-het-ngay-${data.date}_xuat`, [
+              {
+                name: "Mapping Mã Misa",
+                columns: mappingExportColumns(data),
+                rows,
+              },
+            ]);
           }}
         />
       </div>
@@ -188,8 +176,8 @@ export function MappingMisaView() {
       <LoadState error={error} loading={isLoading || !data}>
         {data && (
           <Panel
-            title={`Mapping Mã Misa, tồn POS đến hết ngày ${fmtDate(data.date)}`}
-            subtitle={`${formatNumber(data.rows.length)} sản phẩm. Tồn tính theo thẻ kho, gồm cả hàng hư, cận date, khuyến mãi; không gồm hàng đang chuyển giữa chi nhánh. Xem được từ ngày ${fmtDate(data.minDate)}.`}
+            title={`Mapping Mã Misa, tồn đến hết ngày ${fmtDate(data.date)}`}
+            subtitle={`${formatNumber(rows.length)} sản phẩm. Tồn POS tính theo thẻ kho, gồm cả hàng hư, cận date, khuyến mãi; không gồm hàng đang chuyển giữa chi nhánh. Xem được từ ngày ${fmtDate(data.minDate)}.`}
             right={
               <StockTableTools
                 table={table}
@@ -197,10 +185,15 @@ export function MappingMisaView() {
                 hasGroups={groups.some((g) => g.children.length)}
               />
             }>
+            <TonKhoGuide misa={data.misa} branches={data.branches} />
             <TonKhoTable
               columns={visible}
               groups={groups}
-              totals={data.rows.length ? mappingTotals(data.totals) : null}
+              totals={
+                rows.length
+                  ? mappingTotals(rows, groups, data.misa.status === "ok")
+                  : null
+              }
               isOpen={table.isOpen}
               onToggle={table.toggleGroup}
               pageSize={limit}

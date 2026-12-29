@@ -30,7 +30,7 @@ const Muted = ({ children }: { children: ReactNode }) => (
 );
 
 /** Tồn POS: âm tô đỏ, 0 để mờ. */
-export const stockCell = (v: Value, line: StockLine) => {
+const stockCell = (v: Value, line: StockLine) => {
   if (typeof v !== "number") return "";
   if (!v) return <Muted>0</Muted>;
   return v < 0 ? (
@@ -213,20 +213,27 @@ const MISA_TOTALS: StockColumn[] = [
   },
 ];
 
-/** Kho có trên Misa đứng trước, rồi tới chi nhánh chỉ có trên POS, tổng và giá. */
-export function stockColumns(
+/** Cột số: kho có trên Misa đứng trước, rồi tới chi nhánh chỉ có trên POS, cuối là tổng. */
+export function quantityColumns(
   branches: Branch[],
   compared: Branch[],
 ): StockColumn[] {
   const onMisa = (b: Branch) => compared.some((m) => m.id === b.id);
   return [
-    ...PRODUCT_COLUMNS,
     ...branches.filter(onMisa).flatMap((b) => branchColumns(b, true)),
     ...branches
       .filter((b) => !onMisa(b))
       .flatMap((b) => branchColumns(b, false)),
     POS_TOTAL,
     ...(compared.length ? MISA_TOTALS : []),
-    ...PRICE_COLUMNS,
   ];
 }
+
+export const stockColumns = (
+  branches: Branch[],
+  compared: Branch[],
+): StockColumn[] => [
+  ...PRODUCT_COLUMNS,
+  ...quantityColumns(branches, compared),
+  ...PRICE_COLUMNS,
+];

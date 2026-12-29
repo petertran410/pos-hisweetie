@@ -1,7 +1,18 @@
-import type { MisaRow } from "@/lib/api/analytics-ke-toan";
-import type { TonKhoRow } from "@/lib/api/analytics-ton-kho";
-import { stockCell, text, type StockColumn } from "../ton-kho/tonKhoColumns";
-import { buildStockGroups, type StockLine } from "../ton-kho/tonKhoGroups";
+import { foldSearch } from "@/components/ui/filters/foldSearch";
+import type { MisaReport, MisaRow } from "@/lib/api/analytics-ke-toan";
+import type { MisaCell, TonKhoRow } from "@/lib/api/analytics-ton-kho";
+import {
+  quantityColumns,
+  text,
+  type StockColumn,
+} from "../ton-kho/tonKhoColumns";
+import {
+  buildStockGroups,
+  totalLine,
+  type StockGroup,
+  type StockLine,
+} from "../ton-kho/tonKhoGroups";
+import type { KeToanColumn } from "./KeToanShared";
 
 // Mapping Misa dùng chung bảng với Tồn Kho Theo Ngày: các mã POS cùng Mã Misa thành 1 nhóm.
 
@@ -13,61 +24,134 @@ const NO_PRICES: TonKhoRow["prices"] = {
 };
 
 const toStockRow = (r: MisaRow): TonKhoRow => ({
-  code: r.code,
+  ...r,
   misaCode: r.misaCode?.trim() || null,
-  name: r.name,
   unit: null,
   brand: null,
-  productType: r.productType,
-  origin: r.origin,
-  category: r.category,
   isActive: true,
-  stock: { hn: r.onhandHn, sg: r.onhandSg },
-  total: r.onhandHn + r.onhandSg,
   prices: NO_PRICES,
-  misa: null,
 });
 
 export const mappingGroups = (rows: MisaRow[]) =>
   buildStockGroups(rows.map(toStockRow));
 
-export const mappingTotals = (totals: {
-  onhandHn: number;
-  onhandSg: number;
-}): StockLine => ({
-  kind: "total",
-  code: "",
-  misaCode: null,
-  name: "",
-  unit: null,
-  productType: null,
-  origin: null,
-  category: null,
-  brand: null,
-  isActive: null,
-  stock: { hn: totals.onhandHn, sg: totals.onhandSg },
-  total: totals.onhandHn + totals.onhandSg,
-  prices: null,
-  cells: null,
-  misaTotal: null,
-  note: null,
-});
+const groupKey = (r: MisaRow) =>
+  r.misaCode?.trim().toUpperCase() || `pos:${r.code}`;
 
-const stockColumn = (
-  key: string,
-  title: string,
-  value: StockColumn["value"],
-): StockColumn => ({
-  key,
-  label: title,
-  title,
-  group: "Tồn POS",
-  numeric: true,
-  value,
-  render: stockCell,
-});
+/**
+ * Tìm theo mã / tên POS, mã / tên Misa: không dấu, đủ mọi từ, không cần đúng thứ tự.
+ * Khớp 1 mã thì giữ cả nhóm dùng chung Mã Misa, để dòng gộp vẫn so đúng với Misa.
+ */
+export function searchMapping(rows: MisaRow[], search: string): MisaRow[] {
+  const words = foldSearch(search).split(/\s+/).filter(Boolean);
+  if (!words.length) return rows;
+  const found = new Set(
+    rows
+      .filter((r) => {
+        const target = foldSearch(
+          [r.code, r.name, r.misaCode, r.misaName].filter(Boolean).join(" "),
+        );
+        return words.every((w) => target.includes(w));
+      })
+      .map(groupKey),
+  );
+  return rows.filter((r) => found.has(groupKey(r)));
+}
 
-export function mappingColumns(rows: MisaRow[]): StockColumn[] {
+/** Dòng Tổng của các dòng đang hiện; số Misa mỗi nhóm chỉ cộng 1 lần. */
+export function mappingTotals(
+  rows: MisaRow[],
+  groups: StockGroup[],
+  withMisa: boolean,
+): StockLine {
+  const stock: Record<string, number> = {};
+  for (const r of rows)
+    for (const [id, qty] of Object.entries(r.stock))
+      stock[id] = (stock[id] ?? 0) + qty;
+  const cells: Record<string, MisaCell> = {};
+  for (const g of groups)
+    for (const [id, c] of Object.entries(g.head.cells ?? {})) {
+      const sum = (cells[id] ??= { qty: 0, diff: 0, unpushed: 0 });
+      sum.qty += c.qty;
+      sum.diff += c.diff;
+      sum.unpushed += c.unpushed;
+    }
+  return totalLine(
+    { stock, total: Object.values(stock).reduce((a, b) => a + b, 0) },
+    withMisa ? cells : null,
+    groups,
+  );
+}
+
+const round4 = (v: number) => Math.round(v * 10_000) / 10_000;
+
+/** Cột file Excel: mỗi mã POS 1 dòng, số Misa và lệch là của cả nhóm dùng chung Mã Misa. */
+export function mappingExportColumns(
+  data: MisaReport,
+): KeToanColumn<MisaRow>[] {
+  const compared = data.misa.status === "ok" ? data.misa.branches : [];
+  const sum = (values: Record<string, number>) =>
+    Object.values(values).reduce((a, b) => a + b, 0);
+  const misaQty = (r: MisaRow) =>
+    r.misa &&
+    round4(Object.values(r.misa.cells).reduce((a, c) => a + c.qty, 0));
+  return [
+    { key: "code", label: "Mã POS" },
+    { key: "name", label: "Tên hàng" },
+    { key: "productType", label: "Loại hàng" },
+    { key: "category", label: "Nhóm hàng" },
+    { key: "origin", label: "Nguồn gốc" },
+    { key: "misaCode", label: "Mã Misa" },
+    { key: "misaName", label: "Tên Misa" },
+    { key: "misaUnit", label: "ĐVT Misa" },
+    ...data.branches.flatMap((b): KeToanColumn<MisaRow>[] => [
+      {
+        key: `pos-${b.id}`,
+        label: `Tồn POS ${b.name}`,
+        value: (r) => r.stock[b.id] ?? 0,
+      },
+      ...(compared.some((m) => m.id === b.id)
+        ? [
+            {
+              key: `misa-${b.id}`,
+              label: `Tồn Misa ${b.name}`,
+              value: (r: MisaRow) => r.misa && (r.misa.cells[b.id]?.qty ?? 0),
+            },
+            {
+              key: `diff-${b.id}`,
+              label: `Lệch ${b.name}`,
+              value: (r: MisaRow) => r.misa && (r.misa.cells[b.id]?.diff ?? 0),
+            },
+            {
+              key: `unpushed-${b.id}`,
+              label: `Bán, chưa đẩy Misa ${b.name}`,
+              value: (r: MisaRow) =>
+                r.misa && (r.misa.cells[b.id]?.unpushed ?? 0),
+            },
+          ]
+        : []),
+    ]),
+    { key: "total", label: "Tổng tồn POS" },
+    ...(compared.length
+      ? [
+          { key: "misaTotal", label: "Tổng tồn Misa", value: misaQty },
+          {
+            key: "diffTotal",
+            label: "Lệch tổng",
+            value: (r: MisaRow) =>
+              r.misa &&
+              round4(sum(r.misa.stock ?? r.stock) - (misaQty(r) ?? 0)),
+          },
+        ]
+      : []),
+  ];
+}
+
+/** Cột ẩn sẵn để thấy hết phần số mà không phải cuộn ngang. */
+export const MAPPING_HIDDEN = ["productType", "category", "origin"];
+
+export function mappingColumns(data: MisaReport): StockColumn[] {
+  const { rows, branches, misa } = data;
   const byCode = new Map(rows.map((r) => [r.code, r]));
   const firstOfMisa = new Map<string, MisaRow>();
   for (const r of rows) {
@@ -82,7 +166,7 @@ export function mappingColumns(rows: MisaRow[]): StockColumn[] {
     return own === head ? "" : own || "(Trống)";
   };
   const wide: StockColumn["render"] = (v) => (
-    <span className="block min-w-[180px] max-w-[320px]">{v}</span>
+    <span className="block min-w-[150px] max-w-[280px]">{v}</span>
   );
   return [
     text("code", "Mã POS", (l) => l.code),
@@ -121,8 +205,6 @@ export function mappingColumns(rows: MisaRow[]): StockColumn[] {
     ),
     text("misaName", "Tên Misa", misaText("misaName"), wide),
     text("misaUnit", "ĐVT Misa", misaText("misaUnit")),
-    stockColumn("onhandHn", "Kho Hà Nội", (l) => l.stock.hn),
-    stockColumn("onhandSg", "Kho Sài Gòn", (l) => l.stock.sg),
-    stockColumn("total", "Tổng", (l) => l.total),
+    ...quantityColumns(branches, misa.status === "ok" ? misa.branches : []),
   ];
 }
