@@ -1,47 +1,314 @@
 "use client";
 
 import * as Dialog from "@radix-ui/react-dialog";
+import * as Menu from "@radix-ui/react-dropdown-menu";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
+import { ChevronLeft, ChevronRight, Download, Minus, Plus, Share2, X } from "lucide-react";
 import { toast } from "sonner";
-import { costPerUnitLabel, formatYield } from "@/lib/public-recipes/format";
+import { DrinkArt } from "@/components/recipes/DrinkArt";
+import { RecipeCard } from "@/components/public-recipes/RecipeCard";
+import {
+  garnishOf,
+  ingredientDisplayName,
+  layersFromIngredients,
+  layersFromName,
+  recipeDisplayName,
+  vesselOf,
+} from "@/lib/recipes/drink";
+import { formatYield, money, quantity } from "@/lib/public-recipes/format";
 import type { PublicRecipe } from "@/lib/public-recipes/types";
-import styles from "../feature.module.css";
+import { PhotoTrack } from "@/components/public-recipes/PhotoTrack";
+import styles from "@/components/public-recipes/recipes.module.css";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "";
-const money = (value: number | null) => value == null ? "Chưa cập nhật" : `${new Intl.NumberFormat("vi-VN").format(Math.round(value))} ₫`;
-const typeLabel = (type: string) => type === "FINISHED_PRODUCT" ? "Thành phẩm" : "Bán thành phẩm";
-const quantity = (value: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value);
+const MAX_SERVINGS = 99;
 
-function storageRows(storage: unknown): Array<[string, string]> {
+function storageRows(storage: unknown): string[] {
   if (!storage) return [];
-  if (typeof storage === "string") return [["Hướng dẫn", storage]];
+  if (typeof storage === "string") return [storage];
   if (typeof storage !== "object" || Array.isArray(storage)) return [];
-  return Object.entries(storage as Record<string, unknown>).filter(([, value]) => value != null && ["string", "number", "boolean"].includes(typeof value)).map(([key, value]) => [key.replace(/([A-Z])/g, " $1"), String(value)]);
+  return Object.values(storage as Record<string, unknown>)
+    .filter((value) => ["string", "number"].includes(typeof value))
+    .map(String);
 }
 
-export default function DetailClient({ recipe: sourceRecipe }: { recipe: PublicRecipe }) {
-  const recipe = { ...sourceRecipe, type: typeLabel(sourceRecipe.type) };
-  const images = recipe.media.filter(item => item.type.toLowerCase() === "image").sort((a, b) => a.sortOrder - b.sortOrder);
-  const videos = recipe.media.filter(item => item.type.toLowerCase() === "video").sort((a, b) => a.sortOrder - b.sortOrder);
-  const visualImages = images.length ? images : recipe.thumbnail ? [{ type: "image", url: recipe.thumbnail, altText: recipe.name, sortOrder: 0 }] : [];
-  const [activeImage, setActiveImage] = useState(0);
-  const [lightboxOpen, setLightboxOpen] = useState(false);
-  const [downloadOpen, setDownloadOpen] = useState(false);
-  useEffect(() => { if (!lightboxOpen) return; const handler = (event: KeyboardEvent) => { if (event.key === "ArrowLeft") setActiveImage(index => (index - 1 + visualImages.length) % visualImages.length); if (event.key === "ArrowRight") setActiveImage(index => (index + 1) % visualImages.length); }; document.addEventListener("keydown", handler); return () => document.removeEventListener("keydown", handler); }, [lightboxOpen, visualImages.length]);
-  const share = async () => { try { if (navigator.share) await navigator.share({ title: recipe.name, text: recipe.description || undefined, url: location.href }); else { await navigator.clipboard.writeText(location.href); toast.success("Đã copy đường dẫn công thức."); } } catch (error) { if ((error as DOMException).name !== "AbortError") toast.error("Không thể chia sẻ công thức."); } };
-  const download = async (variant: "full" | "guide") => { const id = toast.loading("Đang chuẩn bị tài liệu…"); try { const response = await fetch(`${API_URL}/public/recipes/${encodeURIComponent(recipe.slug)}/pdf?variant=${variant}`); if (!response.ok) throw new Error(); const blob = await response.blob(); saveBlob(blob, `${recipe.slug}-${variant}.pdf`); toast.success("Tài liệu đã sẵn sàng.", { id }); } catch { toast.error("Không thể tải tài liệu. Vui lòng thử lại.", { id }); } finally { setDownloadOpen(false); } };
-  const downloadImage = async () => { const image = visualImages[activeImage]; if (!image) return; const id = toast.loading("Đang tải hình ảnh…"); try { const response = await fetch(image.url); if (!response.ok) throw new Error(); saveBlob(await response.blob(), `${recipe.slug}-image-${activeImage + 1}`); toast.success("Đã tải hình ảnh.", { id }); } catch { toast.error("Không thể tải hình ảnh từ nguồn media.", { id }); } finally { setDownloadOpen(false); } };
-  const storage = storageRows(recipe.storage);
+export default function DetailClient({ recipe }: { recipe: PublicRecipe }) {
+  const name = recipeDisplayName(recipe.name, recipe.category?.name);
+  const media = [...recipe.media].sort((a, b) => a.sortOrder - b.sortOrder);
+  const videos = media.filter((item) => item.type === "VIDEO");
+  const photos = media.filter((item) => item.type === "IMAGE");
+  // Ảnh lỗi thì bỏ ra khỏi bộ ảnh; hết ảnh thì hiện hình minh họa
+  const [failed, setFailed] = useState<string[]>([]);
+  const images = photos.filter((photo) => !failed.includes(photo.url));
+  const markFailed = (url: string) => {
+    setFailed((current) => (current.includes(url) ? current : [...current, url]));
+    setImageIndex(0);
+  };
   const steps = [...recipe.steps].sort((a, b) => a.sortOrder - b.sortOrder);
-  return <main className={styles.main}><section className={`${styles.detail} ${styles.wrap}`}><nav className={styles.breadcrumb} aria-label="Breadcrumb"><Link href="/cong-thuc">Catalogue công thức</Link><span>/</span><span aria-current="page">{recipe.name}</span></nav><div className={styles.detailHead}><div className={styles.detailCopy}><div className={styles.chips}><span className={styles.tag}>{recipe.type}</span>{recipe.category && <span className={`${styles.tag} ${styles.tagGold}`}>{recipe.category.name}</span>}</div><h1>{recipe.name}</h1><p>{recipe.description || "Công thức chuẩn hóa dành cho vận hành quầy pha chế."}</p><div className={styles.actions}><div><button className={`${styles.button} ${styles.primary}`} aria-expanded={downloadOpen} onClick={() => setDownloadOpen(value => !value)}>Tải tài liệu</button>{downloadOpen && <div className={styles.infoBox} role="menu"><button className={styles.button} onClick={() => download("full")}>PDF đầy đủ</button><button className={styles.button} onClick={() => download("guide")}>PDF nguyên liệu + hướng dẫn</button><button className={styles.button} onClick={downloadImage} disabled={!visualImages.length}>Tải ảnh đang xem</button></div>}</div><button className={styles.button} onClick={share}>Chia sẻ</button></div>{videos.length > 0 ? <div className={styles.video}>{videos.map(video => <video key={video.url} controls preload="metadata" playsInline aria-label={video.altText || `Video hướng dẫn ${recipe.name}`}><source src={video.url} /></video>)}</div> : <div className={`${styles.video} ${styles.noVideo}`}><strong>Chưa có video hướng dẫn</strong><br /><small>Quy trình từng bước vẫn có đầy đủ bên dưới.</small></div>}</div><div>{visualImages.length ? <><button className={styles.detailImage} onClick={() => setLightboxOpen(true)} aria-label="Mở ảnh công thức trong lightbox"><Image src={visualImages[activeImage].url} alt={visualImages[activeImage].altText || recipe.name} fill sizes="(max-width: 800px) 100vw, 55vw" unoptimized /></button>{visualImages.length > 1 && <div className={styles.gallery}>{visualImages.map((image, index) => <button className={styles.thumb} key={`${image.url}-${index}`} aria-label={`Xem ảnh ${index + 1}`} aria-current={index === activeImage} onClick={() => setActiveImage(index)}><Image src={image.url} alt="" width={160} height={160} unoptimized /></button>)}</div>}</> : <div className={styles.detailImage}><div className={styles.fallback}>Hình ảnh công thức đang được cập nhật</div></div>}</div></div>
-    <section className={styles.section}><h2>Thông số pha chế</h2><div className={styles.infoGrid}><div className={styles.infoBox}><small>Sản lượng</small><strong>{formatYield(recipe.yield)}</strong></div><div className={styles.infoBox}><small>Chi phí tổng</small><strong>{money(recipe.totalCost)}</strong></div><div className={styles.infoBox}><small>{costPerUnitLabel(recipe.yield)}</small><strong>{money(recipe.costPerOutputUnit)}</strong></div></div></section>
-    <div className={styles.detailColumns}><section><h2>Nguyên liệu</h2>{recipe.ingredients.map((item, index) => <div className={styles.ingredient} key={`${item.name}-${index}`}><span><strong>{item.name}</strong>{item.note && <><br /><small>{item.note}</small></>}</span><span>{quantity(item.quantity)} {item.unit}</span><span>{item.includeInCost ? money(item.lineCost) : "Không tính phí"}</span></div>)}</section><section><h2>Các bước thực hiện</h2><ol className={styles.steps}>{steps.map((step, index) => <li key={`${step.sortOrder}-${index}`}>{step.title && <strong>{step.title}<br /></strong>}{step.content}{step.notes && <div className={styles.note}>{step.notes}</div>}</li>)}</ol></section></div>
-    {storage.length > 0 && <section className={styles.section}><h2>Bảo quản &amp; chuyển giao</h2><div className={styles.infoGrid}>{storage.map(([label, value]) => <div className={styles.infoBox} key={label}><small>{label}</small><strong>{value}</strong></div>)}</div></section>}
-    {recipe.related.length > 0 && <section className={styles.section}><h2>Công thức liên quan</h2><div className={styles.related}>{recipe.related.map(item => <Link href={`/cong-thuc/${item.slug}`} key={item.slug}><small>{typeLabel(item.type)}</small><strong>{item.name}</strong><small>{item.category?.name || formatYield(item.yield)}</small></Link>)}</div></section>}</section>
-    <div className={styles.stickyActions} aria-label="Thao tác nhanh"><button className={`${styles.button} ${styles.primary}`} onClick={() => setDownloadOpen(true)}>Tải tài liệu</button><button className={styles.button} onClick={share}>Chia sẻ</button></div>
-    <Dialog.Root open={lightboxOpen} onOpenChange={setLightboxOpen}><Dialog.Portal><Dialog.Overlay className={styles.lightbox}><Dialog.Content className={styles.lightboxStage} aria-describedby={undefined}><Dialog.Title className="sr-only">Bộ ảnh {recipe.name}</Dialog.Title>{visualImages[activeImage] && <Image src={visualImages[activeImage].url} alt={visualImages[activeImage].altText || recipe.name} width={1200} height={900} unoptimized />}<Dialog.Close className={styles.lightboxClose} aria-label="Đóng ảnh">×</Dialog.Close>{visualImages.length > 1 && <><button className={`${styles.lightboxNav} ${styles.lightboxPrev}`} onClick={() => setActiveImage(index => (index - 1 + visualImages.length) % visualImages.length)} aria-label="Ảnh trước">‹</button><button className={`${styles.lightboxNav} ${styles.lightboxNext}`} onClick={() => setActiveImage(index => (index + 1) % visualImages.length)} aria-label="Ảnh tiếp theo">›</button></>}</Dialog.Content></Dialog.Overlay></Dialog.Portal></Dialog.Root></main>;
+  const storage = storageRows(recipe.storage);
+
+  const [imageIndex, setImageIndex] = useState(0);
+  const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [servings, setServings] = useState(1);
+  const [active, setActive] = useState<number | null>(null);
+
+  const vessel = vesselOf(recipe.category?.name, name);
+  const layers = useMemo(() => {
+    // Mẻ thạch / foam / trà ủ có một màu chung; chỉ ly nước mới chia lớp theo định lượng
+    const real = vessel === "glass" ? layersFromIngredients(recipe.ingredients) : [];
+    return real.length ? real : layersFromName(name, vessel);
+  }, [vessel, recipe.ingredients, name]);
+  const colorOf = (index: number) => (images.length ? undefined : layers.find((layer) => layer.source === index)?.color);
+  // Chấm màu nối nguyên liệu với lớp trong hình minh họa; món không vẽ theo lớp thì bỏ
+  const showSwatches = !images.length && recipe.ingredients.some((_, index) => colorOf(index));
+
+  const servingUnit = recipe.yield.unit || "phần";
+  const total = recipe.totalCost ? recipe.totalCost * servings : null;
+
+  const move = (step: number) => setImageIndex((index) => (index + step + images.length) % images.length);
+  useEffect(() => {
+    if (!lightboxOpen) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "ArrowLeft") setImageIndex((index) => (index - 1 + images.length) % images.length);
+      if (event.key === "ArrowRight") setImageIndex((index) => (index + 1) % images.length);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [lightboxOpen, images.length]);
+
+  // Nhiều ảnh: hàng ảnh nhỏ tự cuộn để ảnh đang xem luôn nằm trong tầm nhìn
+  const thumbsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const row = thumbsRef.current;
+    const thumb = row?.children[imageIndex] as HTMLElement | undefined;
+    if (row && thumb) row.scrollTo({ left: thumb.offsetLeft - (row.clientWidth - thumb.clientWidth) / 2, behavior: "smooth" });
+  }, [imageIndex]);
+
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: name, url: location.href });
+      else {
+        await navigator.clipboard.writeText(location.href);
+        toast.success("Đã sao chép đường dẫn");
+      }
+    } catch (error) {
+      if ((error as DOMException).name !== "AbortError") toast.error("Chưa chia sẻ được. Hãy sao chép đường dẫn trên trình duyệt.");
+    }
+  };
+
+  const saveFile = async (url: string, filename: string) => {
+    const id = toast.loading("Đang tải về...");
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error();
+      saveBlob(await response.blob(), filename);
+      toast.success("Đã tải về", { id });
+    } catch {
+      toast.error("Chưa tải được. Thử lại sau ít phút.", { id });
+    }
+  };
+  const savePdf = (variant: "full" | "guide") =>
+    saveFile(`${API_URL}/public/recipes/${encodeURIComponent(recipe.slug)}/pdf?variant=${variant}`, `${recipe.slug}-${variant}.pdf`);
+
+  const actions = (
+    <>
+      <Menu.Root>
+        <Menu.Trigger className={`${styles.button} ${styles.primary}`}>
+          <Download aria-hidden="true" /> Tải về
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content className={styles.menu} sideOffset={8} align="start" collisionPadding={12}>
+            <Menu.Item onSelect={() => savePdf("guide")}>PDF định lượng và cách làm</Menu.Item>
+            <Menu.Item onSelect={() => savePdf("full")}>PDF kèm giá nguyên liệu</Menu.Item>
+            {images.length > 0 && (
+              <Menu.Item onSelect={() => saveFile(images[imageIndex].url, `${recipe.slug}-${imageIndex + 1}`)}>Ảnh đang xem</Menu.Item>
+            )}
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
+      <button type="button" className={styles.button} onClick={share}>
+        <Share2 aria-hidden="true" /> Chia sẻ
+      </button>
+    </>
+  );
+
+  return (
+    <main className={`public-wrap ${styles.detail}`}>
+      <nav className={styles.breadcrumb} aria-label="Vị trí trang">
+        <Link href="/cong-thuc">
+          <ChevronLeft aria-hidden="true" /> Công thức
+        </Link>
+        {recipe.category && <Link href={`/cong-thuc?categoryId=${recipe.category.id}`}>{recipe.category.name}</Link>}
+      </nav>
+
+      <div className={styles.detailGrid}>
+        <div className={styles.visual}>
+          {images.length ? (
+            <>
+              <div className={styles.photo}>
+                <PhotoTrack index={imageIndex} onIndexChange={setImageIndex} animated={!lightboxOpen}>
+                  {images.map((image, index) => (
+                    <button key={image.url} type="button" className={styles.slide} onClick={() => { setImageIndex(index); setLightboxOpen(true); }} tabIndex={index === imageIndex ? 0 : -1} aria-label={`Phóng to ảnh ${index + 1}`}>
+                      <Image src={image.url} alt={image.altText || name} fill sizes="(max-width: 900px) 100vw, 40vw" unoptimized priority={index === 0}
+                        ref={(element) => {
+                          if (element?.complete && element.currentSrc && element.naturalWidth === 0) markFailed(image.url);
+                        }}
+                        onError={() => markFailed(image.url)}
+                      />
+                    </button>
+                  ))}
+                </PhotoTrack>
+                {images.length > 1 && <span className={styles.counter} aria-live="polite">{imageIndex + 1}/{images.length}</span>}
+              </div>
+              {images.length > 1 && (
+                <div className={styles.thumbs} ref={thumbsRef}>
+                  {images.map((image, index) => (
+                    <button key={image.url} type="button" aria-label={`Xem ảnh ${index + 1}`} aria-current={index === imageIndex} onClick={() => setImageIndex(index)}>
+                      <Image src={image.url} alt="" width={120} height={120} unoptimized onError={() => markFailed(image.url)} />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className={styles.artStage} style={{ "--tint": layers[0].color } as React.CSSProperties}>
+              <DrinkArt vessel={vessel} layers={layers} garnish={garnishOf(name)} active={layers.some((layer) => layer.source === active) ? active : null} />
+              <p>Hình minh họa</p>
+            </div>
+          )}
+          {videos.map((video) => (
+            <video key={video.url} className={styles.video} controls preload="metadata" playsInline aria-label={video.altText || `Video cách làm ${name}`}>
+              <source src={video.url} />
+            </video>
+          ))}
+        </div>
+
+        <div>
+          <h1 className={styles.title}>{name}</h1>
+          {recipe.description && <p className={styles.lead}>{recipe.description}</p>}
+          <p className={styles.yield}>{formatYield(recipe.yield)}</p>
+          <div className={styles.actions}>{actions}</div>
+
+          <section className={styles.block}>
+            <div className={styles.blockHead}>
+              <h2>Nguyên liệu</h2>
+              <div className={styles.stepper} role="group" aria-label={`Số ${servingUnit} cần làm`}>
+                <button type="button" aria-label={`Bớt một ${servingUnit}`} disabled={servings <= 1} onClick={() => setServings((value) => value - 1)}>
+                  <Minus aria-hidden="true" />
+                </button>
+                <output>
+                  {servings} {servingUnit}
+                </output>
+                <button type="button" aria-label={`Thêm một ${servingUnit}`} disabled={servings >= MAX_SERVINGS} onClick={() => setServings((value) => value + 1)}>
+                  <Plus aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+            <ul className={styles.ingredients}>
+              {recipe.ingredients.map((item, index) => {
+                const label = ingredientDisplayName(item.name);
+                const color = colorOf(index);
+                return (
+                  <li key={`${item.name}-${index}`} onMouseEnter={() => setActive(index)} onMouseLeave={() => setActive(null)}>
+                    {showSwatches && <span className={styles.swatch} style={color ? { background: color } : undefined} aria-hidden="true" />}
+                    <span className={styles.ingredientName}>
+                      {label.name}
+                      {(label.pack || item.note) && <small>{[label.pack, item.note].filter(Boolean).join(", ")}</small>}
+                    </span>
+                    <span className={styles.amount}>
+                      <b>{quantity(item.quantity * servings)}</b> {item.unit}
+                    </span>
+                    <span className={styles.lineCost}>{item.lineCost ? money(item.lineCost * servings) : ""}</span>
+                  </li>
+                );
+              })}
+            </ul>
+            {total != null && (
+              <p className={styles.total}>
+                <span>
+                  Giá nguyên liệu ước tính
+                  <small>Theo giá bán lẻ, chưa tính các nguyên liệu không ghi giá.</small>
+                </span>
+                <b>{money(total)}</b>
+              </p>
+            )}
+          </section>
+
+          {steps.length > 0 && (
+            <section className={styles.block}>
+              <h2>Cách làm</h2>
+              <ol className={styles.steps}>
+                {steps.map((step, index) => {
+                  const custom = step.title && !/^bước\s*\d+$/i.test(step.title.trim()) ? step.title : null;
+                  return (
+                    <li key={index}>
+                      {custom && <strong>{custom}</strong>}
+                      <p>{step.content}</p>
+                      {step.notes && <p className={styles.stepNote}>{step.notes}</p>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </section>
+          )}
+
+          {storage.length > 0 && (
+            <section className={styles.block}>
+              <h2>Bảo quản</h2>
+              {storage.map((text) => (
+                <p key={text} className={styles.storage}>
+                  {text}
+                </p>
+              ))}
+            </section>
+          )}
+        </div>
+      </div>
+
+      {recipe.related.length > 0 && (
+        <section className={styles.related}>
+          <h2>Món cùng nhóm</h2>
+          <div className={styles.grid}>
+            {recipe.related.map((item) => (
+              <RecipeCard key={item.slug} recipe={item} />
+            ))}
+          </div>
+        </section>
+      )}
+
+      <Dialog.Root open={lightboxOpen} onOpenChange={setLightboxOpen}>
+        <Dialog.Portal>
+          <Dialog.Overlay className={styles.lightboxOverlay} />
+          <Dialog.Content className={styles.lightbox} aria-describedby={undefined}>
+            <Dialog.Title className="sr-only">Ảnh {name}</Dialog.Title>
+            <PhotoTrack index={imageIndex} onIndexChange={setImageIndex}>
+              {images.map((image) => (
+                <div key={image.url} className={styles.lightboxSlide}>
+                  <Image src={image.url} alt={image.altText || name} width={1400} height={1050} unoptimized />
+                </div>
+              ))}
+            </PhotoTrack>
+            {images.length > 1 && <span className={`${styles.counter} ${styles.lightboxCounter}`}>{imageIndex + 1}/{images.length}</span>}
+            <Dialog.Close className={styles.lightboxClose} aria-label="Đóng ảnh">
+              <X aria-hidden="true" />
+            </Dialog.Close>
+            {images.length > 1 && (
+              <>
+                <button type="button" className={styles.lightboxPrev} onClick={() => move(-1)} aria-label="Ảnh trước">
+                  <ChevronLeft aria-hidden="true" />
+                </button>
+                <button type="button" className={styles.lightboxNext} onClick={() => move(1)} aria-label="Ảnh sau">
+                  <ChevronRight aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
+    </main>
+  );
 }
 
 function saveBlob(blob: Blob, filename: string) {

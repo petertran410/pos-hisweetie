@@ -190,17 +190,21 @@ export function ProductImageGallery({
   );
 }
 
-function ImageLightbox({
+/** Xem ảnh toàn màn hình; dùng chung cho sản phẩm và công thức pha chế. */
+export function ImageLightbox({
   images,
   index,
+  primaryLabel = "ảnh chính",
   onIndexChange,
   onSetPrimary,
   onClose,
 }: {
   images: ProductImageItem[];
   index: number;
+  primaryLabel?: string;
   onIndexChange: (index: number) => void;
-  onSetPrimary: (index: number) => void;
+  /** Không truyền = chỉ xem */
+  onSetPrimary?: (index: number) => void;
   onClose: () => void;
 }) {
   const count = images.length;
@@ -239,17 +243,17 @@ function ImageLightbox({
           {current.isPrimary ? (
             <span className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-brand text-sm font-medium">
               <Star className="w-4 h-4 fill-amber-300 text-amber-300" />
-              Ảnh chính
+              {primaryLabel.charAt(0).toUpperCase() + primaryLabel.slice(1)}
             </span>
-          ) : (
+          ) : onSetPrimary ? (
             <button
               type="button"
               onClick={() => onSetPrimary(index)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/15 hover:bg-white/25 text-sm">
               <Star className="w-4 h-4" />
-              Đặt làm ảnh chính
+              Đặt làm {primaryLabel}
             </button>
-          )}
+          ) : null}
           <button
             type="button"
             onClick={onClose}

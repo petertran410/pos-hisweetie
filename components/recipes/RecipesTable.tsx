@@ -1,199 +1,274 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
-import Swal from "sweetalert2";
-import { AlertCircle, Archive, Beaker, ChevronDown, EyeOff, Pencil, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { RecipeQueryParams } from "@/lib/api/recipes";
-import { useArchiveRecipe, useDeleteRecipe, useRecipes, useRestoreRecipe, useUnpublishRecipe } from "@/lib/hooks/useRecipes";
-import { PermissionGate } from "@/components/permissions/PermissionGate";
+import { AlertCircle, ExternalLink, Filter, Pencil, Plus, Search, X } from "lucide-react";
+import type { Recipe, RecipeQueryParams } from "@/lib/api/recipes";
+import { useRecipes } from "@/lib/hooks/useRecipes";
 import { useCan } from "@/lib/hooks/useCan";
-import { RecipeDetailRow } from "@/components/recipes/RecipeDetailRow";
+import { useColumnVisibility, type ColumnConfig } from "@/lib/hooks/useColumnVisibility";
+import { PermissionGate } from "@/components/permissions/PermissionGate";
+import { ColumnToggle } from "@/components/shared/ColumnToggle";
 import { TablePagination } from "@/components/shared/TablePagination";
+import { RecipeDetail, RecipeDetailRow } from "@/components/recipes/RecipeDetailRow";
+import { RecipeThumb } from "@/components/recipes/RecipeThumb";
+import {
+  RECIPE_STATUS_COLOR,
+  RECIPE_STATUS_LABEL,
+  RECIPE_TYPE_LABEL,
+  publicRecipePath,
+  recipeMoney,
+  recipeYield,
+} from "@/lib/recipes/cost";
 
 interface Props {
-  filters: RecipeQueryParams & { page: number; limit: number };
+  query: RecipeQueryParams & { page: number; limit: number };
+  onSearch: (value: string) => void;
   onPageChange: (page: number) => void;
   onLimitChange: (limit: number) => void;
+  onOpenFilters: () => void;
+  activeFilterCount: number;
 }
 
-const statusStyle: Record<string, string> = {
-  DRAFT: "bg-amber-50 text-amber-700 ring-amber-200",
-  PUBLISHED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  ARCHIVED: "bg-gray-100 text-gray-600 ring-gray-200",
-};
-const statusLabel: Record<string, string> = {
-  DRAFT: "Bản nháp",
-  PUBLISHED: "Đã publish",
-  ARCHIVED: "Đã lưu trữ",
-};
-const money = (value?: number | null) =>
-  value == null
-    ? "—"
-    : `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 }).format(Math.round(Number(value)))}đ`;
+const Thumb = ({ recipe }: { recipe: Recipe }) => (
+  <span className="relative flex h-11 w-11 shrink-0 items-end justify-center overflow-hidden rounded-lg bg-gray-100">
+    <RecipeThumb name={recipe.name} categoryName={recipe.category?.name} src={recipe.thumbnail?.fileUrl} sizes="44px" artClassName="h-10 w-auto" />
+  </span>
+);
 
-export function RecipesTable({ filters, onPageChange, onLimitChange }: Props) {
-  const { data, isLoading, isError, refetch } = useRecipes(filters);
-  const archiveRecipe = useArchiveRecipe();
-  const deleteRecipe = useDeleteRecipe();
-  const restoreRecipe = useRestoreRecipe();
-  const unpublishRecipe = useUnpublishRecipe();
-  const [expandedRecipe, setExpandedRecipe] = useState<{ id: number; filterKey: string } | null>(null);
+const StatusBadge = ({ recipe }: { recipe: Recipe }) => (
+  <span className={`whitespace-nowrap px-2 py-0.5 rounded-full text-xs font-medium ${RECIPE_STATUS_COLOR[recipe.status]}`}>
+    {RECIPE_STATUS_LABEL[recipe.status]}
+  </span>
+);
+
+const COLUMNS: ColumnConfig<Recipe>[] = [
+  {
+    key: "name",
+    label: "Tên công thức",
+    visible: true,
+    render: (recipe) => (
+      <span className="flex min-w-56 items-center gap-3">
+        <Thumb recipe={recipe} />
+        <span className="font-medium text-gray-900">{recipe.name}</span>
+      </span>
+    ),
+  },
+  { key: "code", label: "Mã", visible: false, render: (recipe) => recipe.code },
+  { key: "category", label: "Nhóm", visible: true, render: (recipe) => recipe.category?.name || "—" },
+  { key: "type", label: "Loại", visible: true, render: (recipe) => RECIPE_TYPE_LABEL[recipe.type] },
+  { key: "yield", label: "Định lượng", visible: true, render: (recipe) => recipeYield(recipe) },
+  {
+    key: "cost",
+    label: "Giá vốn",
+    visible: true,
+    render: (recipe) => <span className="font-medium tabular-nums text-gray-900">{recipeMoney(recipe.liveTotalCost)}</span>,
+  },
+  { key: "status", label: "Trạng thái", visible: true, render: (recipe) => <StatusBadge recipe={recipe} /> },
+  {
+    key: "updatedAt",
+    label: "Cập nhật",
+    visible: false,
+    render: (recipe) => new Date(recipe.updatedAt).toLocaleString("vi-VN", { dateStyle: "short", timeStyle: "short" }),
+  },
+];
+
+const alignOf = (key: string) => (key === "cost" ? "text-right" : "text-left");
+
+export function RecipesTable({ query, onSearch, onPageChange, onLimitChange, onOpenFilters, activeFilterCount }: Props) {
+  const { data, isLoading, isError, refetch } = useRecipes(query);
   const canViewCost = useCan("recipes", "view_cost");
-  const rows = data?.data || [];
-  const total = data?.total || 0;
+  const canUpdate = useCan("recipes", "update");
+  const { columns, visibleColumns, toggleColumn } = useColumnVisibility("recipeTableColumns", COLUMNS);
+  const allowed = (column: { key: string }) => canViewCost || column.key !== "cost";
+  const shown = visibleColumns.filter(allowed);
+  const [input, setInput] = useState(query.search || "");
+  // Đổi trang / bộ lọc thì dòng đang mở tự thu lại
+  const [expanded, setExpanded] = useState<{ id: number; key: string } | null>(null);
+  const queryKey = JSON.stringify(query);
+  const expandedId = expanded?.key === queryKey ? expanded.id : null;
+  const toggle = (id: number) => setExpanded(expandedId === id ? null : { id, key: queryKey });
 
-  const filterKey = JSON.stringify(filters);
+  const applied = useRef(query.search || "");
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = input.trim();
+      if (next === applied.current) return;
+      applied.current = next;
+      onSearch(next);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [input, onSearch]);
 
-  const confirmAction = async (id: number, name: string, status: string) => {
-    const draft = status === "DRAFT";
-    const archived = status === "ARCHIVED";
-    const result = await Swal.fire({
-      title: draft ? "Xóa công thức?" : archived ? "Khôi phục công thức?" : "Lưu trữ công thức?",
-      text: archived ? `Công thức “${name}” sẽ được đưa trở lại trạng thái bản nháp.` : `Công thức “${name}” sẽ không còn trong danh sách đang dùng.`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: draft ? "Xóa" : archived ? "Khôi phục" : "Lưu trữ",
-      cancelButtonText: "Hủy",
-      confirmButtonColor: draft ? "#dc2626" : "#0D3B42",
-    });
-    if (!result.isConfirmed) return;
-    if (draft) await deleteRecipe.mutateAsync(id);
-    else if (archived) await restoreRecipe.mutateAsync(id);
-    else await archiveRecipe.mutateAsync(id);
-  };
+  const rows = data?.data ?? [];
+  const total = data?.total ?? 0;
+  const colSpan = shown.length + 1;
 
-  const confirmUnpublish = async (id: number, name: string) => {
-    const result = await Swal.fire({
-      title: "Bỏ phiên bản công khai?",
-      text: `Công thức "${name}" sẽ chuyển về trạng thái bản nháp và không hiển thị cho khách hàng.`,
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Bỏ publish",
-      cancelButtonText: "Hủy",
-      confirmButtonColor: "#0D3B42",
-    });
-    if (!result.isConfirmed) return;
-    await unpublishRecipe.mutateAsync(id);
-  };
-
-  const colSpan = canViewCost ? 7 : 6;
+  const message = isLoading ? (
+    <div className="flex items-center justify-center gap-2 text-gray-500">
+      <span className="animate-spin rounded-full h-6 w-6 border-2 border-brand border-t-transparent" />
+      Đang tải...
+    </div>
+  ) : isError ? (
+    <div className="text-gray-500">
+      <AlertCircle className="mx-auto mb-2 h-8 w-8 text-red-600" />
+      <p>Không thể tải danh sách công thức</p>
+      <button type="button" onClick={() => refetch()} className="mt-3 px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm font-medium">
+        Thử lại
+      </button>
+    </div>
+  ) : rows.length === 0 ? (
+    <p className="text-gray-400">Không có công thức nào</p>
+  ) : null;
 
   return (
-    <section className="flex min-w-0 flex-1 flex-col overflow-hidden bg-white">
-      <header className="flex items-center justify-between gap-3 border-b px-4 py-4 md:px-6" style={{ borderColor: "var(--dt-border)" }}>
-        <div>
-          <h1 className="text-xl font-semibold text-gray-900">Công thức pha chế</h1>
-          <p className="mt-0.5 text-sm text-gray-500">{total ? `${total} công thức` : "Chưa có công thức"}</p>
+    <div className="flex-1 min-w-0 flex flex-col overflow-hidden border bg-white md:m-4 md:ml-0 md:rounded-xl md:shadow-xl">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b px-4 py-2.5">
+        <h1 className="text-base font-semibold text-gray-900 whitespace-nowrap">Công thức pha chế</h1>
+        <div className="order-last flex w-full gap-2 md:order-none md:w-72">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+            <input
+              value={input}
+              onChange={(event) => setInput(event.target.value)}
+              onKeyDown={(event) => event.key === "Escape" && setInput("")}
+              aria-label="Tìm công thức"
+              placeholder="Tìm theo mã, tên công thức"
+              className="w-full border rounded-lg py-1.5 pl-8 pr-8 text-sm focus:outline-none focus:ring-2 focus:ring-brand"
+            />
+            {input && (
+              <button type="button" onClick={() => setInput("")} aria-label="Xóa tìm kiếm" className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:text-gray-700">
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          <button type="button" onClick={onOpenFilters} className="md:hidden px-3 py-1.5 border rounded-lg text-sm font-medium flex items-center gap-1.5 text-gray-600">
+            <Filter className="h-4 w-4" />
+            Lọc
+            {activeFilterCount > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-white">{activeFilterCount}</span>}
+          </button>
         </div>
-        <PermissionGate resource="recipes" action="create">
-          <Link href="/san-pham/pha-che/new" className="flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90 md:px-4">
-            <Plus className="h-4 w-4" /> <span className="hidden sm:inline">Thêm công thức</span>
-          </Link>
-        </PermissionGate>
-      </header>
+        <div className="ml-auto flex items-center gap-2">
+          <a
+            href="/cong-thuc"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hidden px-3 py-1.5 border rounded-lg hover:bg-gray-50 text-sm font-medium sm:flex items-center gap-1.5 text-gray-600">
+            <ExternalLink className="h-4 w-4" /> Trang khách xem
+          </a>
+          <PermissionGate resource="recipes" action="create">
+            <Link href="/san-pham/pha-che/new" className="px-3 py-1.5 bg-brand text-white rounded-lg hover:bg-brand-dark text-sm font-medium flex items-center gap-1.5">
+              <Plus className="h-4 w-4" /> Tạo công thức
+            </Link>
+          </PermissionGate>
+          <div className="hidden md:block">
+            <ColumnToggle columns={columns.filter(allowed)} onToggle={toggleColumn} />
+          </div>
+        </div>
+      </div>
 
+      {/* Máy tính: bảng */}
       <div className="hidden flex-1 overflow-auto md:block">
-        <table className="w-full min-w-[840px] text-sm">
-          <thead className="sticky top-0 z-10 bg-gray-50 text-left">
+        <table className="w-full text-sm">
+          <thead className="bg-gray-50 sticky top-0 z-10">
             <tr>
-              <th className="w-10 px-3 py-3"><span className="sr-only">Mở rộng</span></th>
-               <th className="w-20 px-4 py-3 font-medium">Media</th>
-              <th className="px-4 py-3 font-medium">Tên công thức</th>
-              <th className="px-4 py-3 font-medium">Loại</th>
-              {canViewCost && <th className="px-4 py-3 text-right font-medium">Giá vốn</th>}
-              <th className="px-4 py-3 font-medium">Trạng thái</th>
-              <th className="px-4 py-3 text-right font-medium">Thao tác</th>
+              {shown.map((column) => (
+                <th key={column.key} className={`px-4 py-2.5 font-medium text-gray-500 whitespace-nowrap text-xs uppercase tracking-wide ${alignOf(column.key)}`}>
+                  {column.label}
+                </th>
+              ))}
+              <th className="w-24">
+                <span className="sr-only">Thao tác</span>
+              </th>
             </tr>
           </thead>
           <tbody>
-            {isLoading ? (
-              <tr><td colSpan={colSpan} className="py-16 text-center text-gray-500">Đang tải...</td></tr>
-            ) : isError ? (
-              <tr><td colSpan={colSpan} className="py-16 text-center"><AlertCircle className="mx-auto mb-2 h-9 w-9 text-red-500" /><p className="text-sm font-medium text-gray-800">Không thể tải danh sách công thức</p><button type="button" onClick={() => refetch()} className="mt-3 inline-flex items-center gap-2 rounded-lg border px-3 py-2 text-sm text-brand"><RotateCcw className="h-4 w-4" />Thử lại</button></td></tr>
-            ) : rows.length === 0 ? (
-              <tr><td colSpan={colSpan} className="py-16 text-center text-gray-500"><Beaker className="mx-auto mb-2 h-10 w-10 opacity-25" />Chưa có công thức phù hợp</td></tr>
-            ) : rows.map((recipe) => {
-              const version = recipe;
-              const expanded = expandedRecipe?.id === recipe.id && expandedRecipe.filterKey === filterKey;
-              return (
-                <Fragment key={recipe.id}>
-                <tr
-                  onClick={() => setExpandedRecipe((current) => current?.id === recipe.id && current.filterKey === filterKey ? null : { id: recipe.id, filterKey })}
-                  aria-expanded={expanded}
-                  aria-controls={`recipe-detail-${recipe.id}`}
-                  className={`cursor-pointer border-t transition-colors ${expanded ? "border-l-2 border-r-2 border-brand bg-cyan-50" : "hover:bg-gray-50"}`}
-                  style={{ borderColor: expanded ? undefined : "var(--dt-border)" }}>
-                  <td className="px-3 py-3"><button type="button" onClick={(event) => { event.stopPropagation(); setExpandedRecipe((current) => current?.id === recipe.id && current.filterKey === filterKey ? null : { id: recipe.id, filterKey }); }} aria-label={`${expanded ? "Thu gọn" : "Mở rộng"} công thức ${recipe.name}`} aria-expanded={expanded} className="rounded p-1 hover:bg-cyan-100"><ChevronDown className={`h-4 w-4 text-gray-400 transition-transform ${expanded ? "rotate-180 text-brand" : ""}`} /></button></td>
-                    <td className="px-4 py-3">{recipe.thumbnail ? <Image unoptimized src={recipe.thumbnail.fileUrl} alt={recipe.thumbnail.altText || recipe.name} width={48} height={48} className="h-12 w-12 rounded-lg border object-cover" style={{ borderColor: "var(--dt-border)" }} /> : <div className="flex h-12 w-12 items-center justify-center rounded-lg bg-gray-100"><Beaker className="h-5 w-5 text-gray-300" /></div>}</td>
-                    <td className="px-4 py-3">
-                      <Link onClick={(event) => event.stopPropagation()} href={`/san-pham/pha-che/${recipe.id}`} className="font-medium text-gray-900 hover:text-brand hover:underline">{recipe.name}</Link>
-                    <div className="mt-0.5 text-xs text-gray-500">{recipe.category?.name || "Chưa phân nhóm"}</div>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600">{recipe.type === "SEMI_FINISHED" ? "Bán thành phẩm" : "Thành phẩm"}</td>
-                  {canViewCost && (
-                    <td className="px-4 py-3 text-right font-mono">
-                      {money(version?.liveTotalCost)}
-                    </td>
-                  )}
-                  <td className="px-4 py-3"><span className={`inline-flex rounded-full px-2 py-1 text-xs ring-1 ${statusStyle[recipe.status]}`}>{statusLabel[recipe.status]}</span></td>
-                  <td className="px-4 py-3">
-                    <div className="flex justify-end gap-1">
-                      <Link onClick={(event) => event.stopPropagation()} href={`/san-pham/pha-che/${recipe.id}`} className="rounded-lg p-2 text-gray-500 hover:bg-cyan-50 hover:text-brand" title="Mở công thức"><Pencil className="h-4 w-4" /></Link>
-                      {recipe.status === "PUBLISHED" && (
-                        <PermissionGate resource="recipes" action="publish">
-                          <button onClick={(event) => { event.stopPropagation(); confirmUnpublish(recipe.id, recipe.name); }} disabled={unpublishRecipe.isPending} className="rounded-lg p-2 text-gray-500 hover:bg-amber-50 hover:text-amber-700 disabled:opacity-50" title="Bỏ phiên bản công khai">
-                            <EyeOff className="h-4 w-4" />
-                          </button>
-                        </PermissionGate>
-                      )}
-                      <PermissionGate resource="recipes" action={recipe.status === "DRAFT" ? "delete" : "archive"}>
-                        <button onClick={(event) => { event.stopPropagation(); confirmAction(recipe.id, recipe.name, recipe.status); }} className="rounded-lg p-2 text-gray-500 hover:bg-red-50 hover:text-red-600" title={recipe.status === "DRAFT" ? "Xóa" : recipe.status === "ARCHIVED" ? "Khôi phục" : "Lưu trữ"}>
-                          {recipe.status === "DRAFT" ? <Trash2 className="h-4 w-4" /> : recipe.status === "ARCHIVED" ? <RotateCcw className="h-4 w-4" /> : <Archive className="h-4 w-4" />}
-                        </button>
-                      </PermissionGate>
-                    </div>
-                  </td>
-                </tr>
-                {expanded && <RecipeDetailRow recipeId={recipe.id} colSpan={colSpan} onDeleted={() => setExpandedRecipe(null)} />}
-                </Fragment>
-              );
-            })}
+            {message ? (
+              <tr>
+                <td colSpan={colSpan} className="py-20 text-center">
+                  {message}
+                </td>
+              </tr>
+            ) : (
+              rows.map((recipe) => {
+                const open = expandedId === recipe.id;
+                const publicPath = publicRecipePath(recipe);
+                return (
+                  <Fragment key={recipe.id}>
+                    <tr
+                      tabIndex={0}
+                      aria-expanded={open}
+                      onClick={() => toggle(recipe.id)}
+                      onKeyDown={(event) => {
+                        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+                        event.preventDefault();
+                        toggle(recipe.id);
+                      }}
+                      className={`cursor-pointer border-b focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand ${open ? "bg-brand-soft" : "hover:bg-gray-50"}`}>
+                      {shown.map((column) => (
+                        <td key={column.key} className={`px-4 py-2 text-gray-700 ${column.key === "name" ? "" : "whitespace-nowrap"} ${alignOf(column.key)}`}>
+                          {column.render(recipe)}
+                        </td>
+                      ))}
+                      <td className="px-3 py-2" onClick={(event) => event.stopPropagation()}>
+                        <div className="flex justify-end gap-1">
+                          {publicPath && (
+                            <a href={publicPath} target="_blank" rel="noopener noreferrer" aria-label={`Xem ${recipe.name} như khách hàng`} title="Xem như khách hàng" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-brand">
+                              <ExternalLink className="h-4 w-4" />
+                            </a>
+                          )}
+                          {canUpdate && (
+                            <Link href={`/san-pham/pha-che/${recipe.id}`} aria-label={`Sửa ${recipe.name}`} title="Sửa công thức" className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 hover:text-brand">
+                              <Pencil className="h-4 w-4" />
+                            </Link>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                    {open && <RecipeDetailRow recipeId={recipe.id} colSpan={colSpan} onDeleted={() => setExpanded(null)} />}
+                  </Fragment>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto p-3 md:hidden">
-        {isLoading ? (
-          <div className="space-y-3" aria-label="Đang tải công thức">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="h-36 animate-pulse rounded-xl border bg-gray-50" style={{ borderColor: "var(--dt-border)" }} />)}</div>
-        ) : isError ? (
-          <div className="rounded-xl border bg-white px-4 py-10 text-center" style={{ borderColor: "var(--dt-border)" }}><AlertCircle className="mx-auto mb-3 h-10 w-10 text-red-500" /><h2 className="font-semibold text-brand-dark">Không thể tải danh sách</h2><p className="mt-1 text-sm text-gray-500">Vui lòng kiểm tra kết nối và thử lại.</p><button type="button" onClick={() => refetch()} className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-lg bg-brand px-4 text-sm font-medium text-white"><RotateCcw className="h-4 w-4" />Thử lại</button></div>
-        ) : rows.length === 0 ? (
-          <div className="rounded-xl border border-dashed bg-white px-4 py-12 text-center" style={{ borderColor: "var(--dt-border)" }}><Beaker className="mx-auto mb-3 h-10 w-10 text-gray-300" /><p className="text-sm font-medium text-gray-700">Chưa có công thức phù hợp</p><p className="mt-1 text-xs text-gray-500">Hãy thay đổi hoặc đặt lại bộ lọc.</p></div>
+
+      {/* Điện thoại: danh sách, bấm để mở chi tiết ngay bên dưới */}
+      <div className="min-h-0 flex-1 overflow-y-auto md:hidden">
+        {message ? (
+          <div className="py-20 text-center text-sm">{message}</div>
         ) : (
-          <div className="space-y-3">{rows.map((recipe) => { const version = recipe; return (
-             <article key={recipe.id} className="rounded-xl border bg-white p-4 shadow-sm" style={{ borderColor: "var(--dt-border)" }}>
-               <div className="flex items-start justify-between gap-3">
-                 <div className="flex min-w-0 gap-3">{recipe.thumbnail ? <Image unoptimized src={recipe.thumbnail.fileUrl} alt={recipe.thumbnail.altText || recipe.name} width={56} height={56} className="h-14 w-14 shrink-0 rounded-lg border object-cover" style={{ borderColor: "var(--dt-border)" }} /> : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-gray-100"><Beaker className="h-5 w-5 text-gray-300" /></div>}<div className="min-w-0"><Link href={`/san-pham/pha-che/${recipe.id}`} className="block truncate font-semibold text-brand-dark">{recipe.name}</Link><div className="mt-1 text-xs text-gray-500">{recipe.category?.name || "Chưa phân nhóm"}</div></div></div>
-                <span className={`shrink-0 rounded-lg px-2 py-1 text-xs ring-1 ${statusStyle[recipe.status] || statusStyle.ARCHIVED}`}>{statusLabel[recipe.status] || "Không xác định"}</span>
+          rows.map((recipe) => {
+            const open = expandedId === recipe.id;
+            return (
+              <div key={recipe.id} className="border-b">
+                <button type="button" aria-expanded={open} onClick={() => toggle(recipe.id)} className={`flex w-full items-center gap-3 px-4 py-3 text-left ${open ? "bg-brand-soft" : ""}`}>
+                  <Thumb recipe={recipe} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-medium text-gray-900">{recipe.name}</span>
+                    <span className="mt-0.5 block text-sm text-gray-500">{recipe.category?.name || RECIPE_TYPE_LABEL[recipe.type]}</span>
+                  </span>
+                  <span className="flex shrink-0 flex-col items-end gap-1">
+                    {canViewCost && <span className="text-sm font-medium tabular-nums text-gray-900">{recipeMoney(recipe.liveTotalCost)}</span>}
+                    <StatusBadge recipe={recipe} />
+                  </span>
+                </button>
+                {open && <RecipeDetail recipeId={recipe.id} onDeleted={() => setExpanded(null)} />}
               </div>
-              <dl className="mt-4 grid grid-cols-2 gap-3 border-y py-3 text-xs" style={{ borderColor: "var(--dt-border)" }}>
-                <div><dt className="text-gray-500">Loại</dt><dd className="mt-1 font-medium text-gray-800">{recipe.type === "SEMI_FINISHED" ? "Bán thành phẩm" : "Thành phẩm"}</dd></div>
-                {canViewCost && <div className="col-span-2"><dt className="text-gray-500">Giá vốn</dt><dd className="mt-1 font-mono font-semibold text-brand-dark">{money(version?.liveTotalCost)}</dd></div>}
-              </dl>
-               <div className="mt-3 flex justify-end gap-2"><Link href={`/san-pham/pha-che/${recipe.id}`} aria-label={`Mở công thức ${recipe.name}`} className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium text-brand" style={{ borderColor: "var(--dt-border)" }}><Pencil className="h-4 w-4" />Mở</Link>{recipe.status === "PUBLISHED" && <PermissionGate resource="recipes" action="publish"><button type="button" disabled={unpublishRecipe.isPending} onClick={() => confirmUnpublish(recipe.id, recipe.name)} className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm text-amber-700 disabled:opacity-50" style={{ borderColor: "var(--dt-border)" }}><EyeOff className="h-4 w-4" />Bỏ publish</button></PermissionGate>}<PermissionGate resource="recipes" action={recipe.status === "DRAFT" ? "delete" : "archive"}><button type="button" onClick={() => confirmAction(recipe.id, recipe.name, recipe.status)} className="flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm text-gray-600" style={{ borderColor: "var(--dt-border)" }}>{recipe.status === "DRAFT" ? <Trash2 className="h-4 w-4" /> : recipe.status === "ARCHIVED" ? <RotateCcw className="h-4 w-4" /> : <Archive className="h-4 w-4" />}{recipe.status === "DRAFT" ? "Xóa" : recipe.status === "ARCHIVED" ? "Khôi phục" : "Lưu trữ"}</button></PermissionGate></div>
-            </article>
-          ); })}</div>
+            );
+          })
         )}
       </div>
+
       <TablePagination
-        page={filters.page}
+        page={query.page}
         total={total}
-        limit={filters.limit}
+        limit={query.limit}
         unit="công thức"
         onPageChange={onPageChange}
         onLimitChange={onLimitChange}
       />
-    </section>
+    </div>
   );
 }

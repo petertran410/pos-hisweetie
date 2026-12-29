@@ -1,25 +1,22 @@
 "use client";
 
 import { ReactNode, useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import Swal from "sweetalert2";
 import {
   ArrowLeft,
   AlertCircle,
-  Beaker,
-  ClipboardList,
+  ExternalLink,
   EyeOff,
-  Film,
   FlaskConical,
-  GripVertical,
+  Globe,
   Info,
   MessageCircle,
   Plus,
   Save,
-  Send,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -36,14 +33,18 @@ import {
   usePublishRecipe,
   useRecipe,
   useRecipeCategories,
-  useUnpublishRecipe,
   useUpdateRecipe,
 } from "@/lib/hooks/useRecipes";
 import { useCan } from "@/lib/hooks/useCan";
 import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { RecipeComments } from "@/components/recipes/RecipeComments";
-import { RecipeProductPicker } from "@/components/recipes/RecipeProductPicker";
-import { RecipeReferencePicker } from "@/components/recipes/RecipeReferencePicker";
+import { RecipeImages } from "@/components/recipes/RecipeImages";
+import { RecipeIngredientsEditor } from "@/components/recipes/RecipeIngredientsEditor";
+import { NumericInput } from "@/components/ui/NumericInput";
+import { useRecipeActions } from "@/lib/hooks/useRecipeActions";
+import { confirmAction } from "@/lib/chat/confirm";
+import { RECIPE_STATUS_COLOR, RECIPE_STATUS_LABEL, RECIPE_TYPE_LABEL, publicRecipePath } from "@/lib/recipes/cost";
+import { normalizeIngredientUnit } from "@/lib/recipes/units";
 import { filterVideoFiles, VIDEO_ALLOWED_MIMES } from "@/lib/utils/video-validation";
 
 interface Props {
@@ -87,61 +88,15 @@ export const createEmptyRecipeForm = (): RecipePayload => ({
 
 const inputClass =
   "w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand disabled:bg-gray-50 disabled:text-gray-500";
-const labelClass = "mb-1.5 block text-sm font-medium text-gray-700";
-const INGREDIENT_UNITS = ["ml", "gram", "lát", "quả"] as const;
-const normalizeIngredientUnit = (unit?: string | null) => {
-  const normalized = unit?.trim().toLowerCase();
-  if (normalized === "g" || normalized === "gr") return "gram";
-  return INGREDIENT_UNITS.find((option) => option === normalized) || "gram";
-};
-const sourceUnit = (row: RecipeIngredientPayload) => {
-  if (row.sourceType === "SEMI_FINISHED") {
-    const unit = row.recipeReference?.quantityUnit?.trim().toLowerCase();
-    return unit === "ml" || unit === "gram" ? unit : undefined;
-  }
-  if (row.sourceType === "PRODUCT") {
-    const weightUnit = row.product?.weightUnit?.trim().toLowerCase();
-    if (weightUnit === "g" || weightUnit === "gram" || weightUnit === "gr") return "gram";
-    if (weightUnit === "ml") return "ml";
-    const unit = row.product?.unit?.trim().toLowerCase();
-    return INGREDIENT_UNITS.find((option) => option === unit);
-  }
-  const unit = (row.customUnit || row.unit)?.trim().toLowerCase();
-  return INGREDIENT_UNITS.find((option) => option === unit);
-};
-const hasSourceUnit = (row: RecipeIngredientPayload) => !!sourceUnit(row);
-const money = (value?: number | null) =>
-  value == null
-    ? "—"
-    : `${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 }).format(Math.round(Number(value)))}đ`;
-const ingredientUnitCost = (row: RecipeIngredientPayload) => {
-  if (row.includeInCost === false) return null;
-  if (row.sourceType === "CUSTOM") return Number(row.customPrice || 0);
-  if (row.sourceType === "PRODUCT") {
-    return row.product?.unitCost == null ? null : Number(row.product.unitCost);
-  }
-  if (row.unitCostSnapshot != null) return Number(row.unitCostSnapshot);
-  if (row.recipeReference?.costPerOutputUnit != null) return Number(row.recipeReference.costPerOutputUnit);
-  return null;
-};
-const ingredientLineCost = (row: RecipeIngredientPayload) => {
-  const unitCost = ingredientUnitCost(row);
-  return unitCost == null ? null : unitCost * Number(row.quantity || 0);
-};
-const totalIngredientCost = (ingredients: RecipeIngredientPayload[]) =>
-  ingredients.reduce((total, row) => total + (ingredientLineCost(row) || 0), 0);
-const totalIngredientQuantities = (ingredients: RecipeIngredientPayload[]) => {
-  const totals = new Map<string, number>();
-  for (const row of ingredients) {
-    const unit = normalizeIngredientUnit(row.unit || row.customUnit);
-    totals.set(unit, (totals.get(unit) || 0) + Number(row.quantity || 0));
-  }
-  return Array.from(
-    totals,
-    ([unit, quantity]) =>
-      `${new Intl.NumberFormat("vi-VN").format(quantity)} ${unit}`,
-  ).join(" · ");
-};
+const lineClass = `${inputClass} h-[42px]`;
+const labelClass = "mb-1 block text-sm font-medium text-gray-700";
+const outlineButton =
+  "flex items-center gap-1.5 rounded-lg border bg-white px-3 py-2 text-sm font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50";
+const TYPE_OPTIONS = Object.entries(RECIPE_TYPE_LABEL).map(([value, label]) => ({ value, label }));
+const QUANTITY_UNIT_OPTIONS = [
+  { value: "ml", label: "ml" },
+  { value: "gram", label: "gram" },
+];
 
 export function RecipeForm({
   mode,
@@ -167,7 +122,7 @@ export function RecipeForm({
   const createRecipe = useCreateRecipe();
   const updateRecipe = useUpdateRecipe();
   const publishRecipe = usePublishRecipe();
-  const unpublishRecipe = useUnpublishRecipe();
+  const { run: runAction, busy: actionBusy } = useRecipeActions();
   const createCategory = useCreateRecipeCategory();
   const canUpdate = useCan("recipes", "update");
   const canPublish = useCan("recipes", "publish");
@@ -184,11 +139,7 @@ export function RecipeForm({
     IMAGE: false,
     VIDEO: false,
   });
-  const [draggingIngredient, setDraggingIngredient] = useState<number | null>(
-    null,
-  );
   const [errors, setErrors] = useState<FormErrors>({});
-  const draggingIngredientRef = useRef<number | null>(null);
   const nameInputRef = useRef<HTMLInputElement>(null);
   const onFormChangeRef = useRef(onFormChange);
   const onDirtyChangeRef = useRef(onDirtyChange);
@@ -330,7 +281,7 @@ export function RecipeForm({
     if (!row.quantity || row.quantity <= 0)
       return "Định lượng nguyên liệu phải lớn hơn 0";
     if (row.sourceType === "PRODUCT" && !row.productId)
-      return "Hãy chọn sản phẩm cho nguyên liệu Product";
+      return "Hãy chọn sản phẩm";
     if (row.sourceType === "SEMI_FINISHED" && !row.recipeReferenceId)
       return "Hãy chọn công thức bán thành phẩm";
     if (row.sourceType === "CUSTOM" && !row.customName?.trim())
@@ -414,16 +365,13 @@ export function RecipeForm({
     }
     if (!(form.ingredients || []).length)
       return toast.error("Công thức phải có ít nhất một nguyên liệu");
-    const result = await Swal.fire({
-      title: "Publish công thức?",
-      text: "Công thức sẽ hiển thị công khai cho khách hàng.",
-      icon: "question",
-      showCancelButton: true,
-      confirmButtonText: "Publish",
-      cancelButtonText: "Hủy",
-      confirmButtonColor: "#00B7CC",
-    });
-    if (!result.isConfirmed) return;
+    const confirmed = await confirmAction(
+      isDirty
+        ? "Thay đổi được lưu lại và khách hàng sẽ xem được công thức này."
+        : "Khách hàng sẽ xem được công thức này trên trang công thức.",
+      { title: "Công khai công thức?", confirmText: "Công khai" },
+    );
+    if (!confirmed) return;
     setPublishing(true);
     try {
       if (editable)
@@ -448,16 +396,12 @@ export function RecipeForm({
   const leaveForm = async () => {
     if (onLeave) return onLeave();
     if (!isDirty) return router.push("/san-pham/pha-che");
-    const result = await Swal.fire({
-      title: "Bạn có thay đổi chưa lưu",
-      text: "Nếu rời trang, các thay đổi này sẽ bị mất.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Rời trang",
-      cancelButtonText: "Ở lại",
-      confirmButtonColor: "#C0392B",
+    const confirmed = await confirmAction("Nếu rời trang, các thay đổi này sẽ bị mất.", {
+      title: "Có thay đổi chưa lưu",
+      confirmText: "Rời trang",
+      danger: true,
     });
-    if (result.isConfirmed) {
+    if (confirmed) {
       setIsDirty(false);
       router.push("/san-pham/pha-che");
     }
@@ -500,42 +444,13 @@ export function RecipeForm({
       return;
     const [moved] = rows.splice(from, 1);
     rows.splice(to, 0, moved);
-    draggingIngredientRef.current = to;
-    setDraggingIngredient(to);
     setField("ingredients", rows);
-  };
-
-  const startIngredientDrag = (
-    index: number,
-    event: React.PointerEvent<HTMLButtonElement>,
-  ) => {
-    draggingIngredientRef.current = index;
-    setDraggingIngredient(index);
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const dragIngredient = (event: React.PointerEvent<HTMLButtonElement>) => {
-    const from = draggingIngredientRef.current;
-    if (from == null) return;
-    const target = document
-      .elementFromPoint(event.clientX, event.clientY)
-      ?.closest<HTMLElement>("[data-ingredient-index]");
-    const to = target ? Number(target.dataset.ingredientIndex) : NaN;
-    if (Number.isInteger(to) && to !== from) moveIngredient(from, to);
-  };
-
-  const stopIngredientDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
-    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
-      event.currentTarget.releasePointerCapture(event.pointerId);
-    }
-    draggingIngredientRef.current = null;
-    setDraggingIngredient(null);
   };
 
   const addStep = () =>
     setField("steps", [
       ...(form.steps || []),
-      { title: `Bước ${(form.steps || []).length + 1}`, content: "" },
+      { title: "", content: "" },
     ]);
   const updateStep = (index: number, patch: Partial<RecipeStepPayload>) => {
     const rows = [...(form.steps || [])];
@@ -633,48 +548,30 @@ export function RecipeForm({
 
   if (mode === "edit" && isLoading) {
     return (
-      <div
-        className="flex h-full items-center justify-center bg-[var(--dt-color-bg-soft)]"
-        aria-label="Đang tải công thức"
-      >
-        <div className="w-full max-w-3xl space-y-4 p-6">
-          <div className="h-16 animate-pulse rounded-xl bg-white" />
-          <div className="h-64 animate-pulse rounded-xl bg-white" />
-          <div className="h-40 animate-pulse rounded-xl bg-white" />
-        </div>
+      <div className="h-full space-y-4 bg-[var(--dt-color-canvas)] p-4" aria-busy="true" aria-label="Đang tải công thức">
+        <div className="h-14 animate-pulse rounded-xl bg-white" />
+        <div className="h-64 animate-pulse rounded-xl bg-white" />
+        <div className="h-40 animate-pulse rounded-xl bg-white" />
       </div>
     );
   }
 
   if (mode === "edit" && (isError || !existing)) {
     return (
-      <div className="flex h-full items-center justify-center bg-[var(--dt-color-bg-soft)] p-6">
-        <div
-          className="max-w-md rounded-xl border bg-white p-8 text-center"
-          style={{ borderColor: "var(--dt-border)" }}
-        >
-          <AlertCircle className="mx-auto h-12 w-12 text-red-500" />
-          <h1 className="mt-4 text-xl font-semibold text-brand-dark">
-            Không thể mở công thức
-          </h1>
-          <p className="mt-2 text-sm text-gray-500">
-            Công thức không tồn tại hoặc dữ liệu chưa thể tải.
-          </p>
+      <div className="flex h-full items-center justify-center bg-[var(--dt-color-canvas)] p-6">
+        <div className="max-w-md rounded-xl border bg-white p-8 text-center">
+          <AlertCircle className="mx-auto h-10 w-10 text-red-600" />
+          <h1 className="mt-3 text-lg font-semibold text-gray-900">Không thể mở công thức</h1>
+          <p className="mt-1 text-sm text-gray-500">Công thức không còn tồn tại hoặc kết nối đang gián đoạn.</p>
           <div className="mt-5 flex justify-center gap-2">
-            <button
-              type="button"
-              onClick={() => refetch()}
-              className="min-h-11 rounded-lg border px-4 text-sm font-medium text-brand"
-              style={{ borderColor: "var(--dt-border)" }}
-            >
+            <button type="button" onClick={() => refetch()} className={outlineButton}>
               Thử lại
             </button>
             <button
               type="button"
               onClick={() => router.push("/san-pham/pha-che")}
-              className="min-h-11 rounded-lg bg-brand px-4 text-sm font-medium text-white"
-            >
-              Quay lại
+              className="rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-dark">
+              Quay lại danh sách
             </button>
           </div>
         </div>
@@ -682,86 +579,62 @@ export function RecipeForm({
     );
   }
 
-  const tabs: Array<{
-    key: Tab;
-    label: string;
-    icon: typeof Info;
-    visible: boolean;
-  }> = [
-    { key: "info", label: "Thông tin", icon: Info, visible: true },
-    { key: "recipe", label: "Công thức", icon: FlaskConical, visible: true },
-    { key: "comment", label: "Bình luận", icon: MessageCircle, visible: mode === "edit" },
-  ];
   const saving = createRecipe.isPending || updateRecipe.isPending;
+  const isEdit = mode === "edit";
+  const publicPath = existing ? publicRecipePath(existing) : null;
+  const ingredients = form.ingredients || [];
+  const steps = form.steps || [];
+  // Điện thoại: mỗi lần một phần (thanh dưới cùng). Từ md trở lên hiện đủ trên một trang.
+  const onlyOnTab = (tab: Tab) => (isEdit && activeTab !== tab ? "hidden md:block" : "");
+  const tabs: Array<{ key: Tab; label: string; icon: typeof Info }> = [
+    { key: "info", label: "Thông tin", icon: Info },
+    { key: "recipe", label: "Công thức", icon: FlaskConical },
+    { key: "comment", label: "Bình luận", icon: MessageCircle },
+  ];
 
   return (
-    <div className="h-full min-h-0 overflow-y-auto bg-[var(--dt-color-bg-soft)] pb-20 md:pb-8">
-      <header
-        className="sticky top-0 z-20 border-b bg-white"
-        style={{ borderColor: "var(--dt-border)" }}
-      >
-        <div
-          className={`mx-auto flex max-w-none gap-3 px-3 py-3 md:px-6 ${mode === "create" ? "flex-wrap items-center md:flex-nowrap" : "items-center justify-between"}`}
-        >
-          <div
-            className={`flex min-w-0 items-center gap-2 md:gap-3 ${mode === "create" ? "" : "flex-1"}`}
-          >
-            <button
-              type="button"
-              onClick={leaveForm}
-              aria-label="Quay lại danh sách công thức"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-gray-100 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none"
-            >
-              <ArrowLeft className="h-5 w-5" />
-            </button>
-            {mode === "create" ? (
-              <h1 className="sr-only">Tạo công thức pha chế</h1>
-            ) : (
-              <div className="min-w-0">
-                <h1 className="truncate text-lg font-semibold text-gray-900 md:text-xl">
-                  {existing?.name}
-                </h1>
-                <div className="flex items-center gap-2 text-xs text-gray-500">
-                  <span className="font-mono">{existing?.code}</span>
-                </div>
+    <div className={`h-full min-h-0 overflow-y-auto bg-[var(--dt-color-canvas)] ${isEdit ? "pb-20 md:pb-0" : ""}`}>
+      <header className="sticky top-0 z-20 border-b bg-white">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5 md:flex-nowrap">
+          <button type="button" onClick={leaveForm} aria-label="Quay lại danh sách công thức" className="rounded-lg p-2 text-gray-600 hover:bg-gray-100">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          {isEdit ? (
+            <div className="min-w-0 flex-1">
+              <h1 className="truncate text-base font-semibold text-gray-900">{existing?.name}</h1>
+              <div className="mt-0.5 flex items-center gap-2 text-xs text-gray-500">
+                {existing && (
+                  <span className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 font-medium ${RECIPE_STATUS_COLOR[existing.status]}`}>
+                    {RECIPE_STATUS_LABEL[existing.status]}
+                  </span>
+                )}
+                <span className="hidden sm:inline">{existing?.code}</span>
               </div>
-            )}
-          </div>
-          {/* Cùng hàng với action từ md; dưới md tự xuống hàng riêng nhờ flex-wrap. */}
-          {mode === "create" && (
-            <div className="order-last min-w-0 basis-full md:order-none md:flex-1 md:basis-auto">
-              {workspaceTabs}
             </div>
+          ) : (
+            <>
+              <h1 className="sr-only">Tạo công thức pha chế</h1>
+              <div className="order-last min-w-0 basis-full md:order-none md:flex-1 md:basis-auto">{workspaceTabs}</div>
+            </>
           )}
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-2">
             {workspaceStatus}
-            {mode === "edit" && recipeId && existing?.status === "PUBLISHED" && canPublish && (
-              <button
-                type="button"
-                onClick={async () => {
-                  const result = await Swal.fire({
-                    title: "Bỏ phiên bản công khai?",
-                    text: `Công thức sẽ chuyển về trạng thái bản nháp và không hiển thị cho khách hàng.`,
-                    icon: "warning",
-                    showCancelButton: true,
-                    confirmButtonText: "Bỏ publish",
-                    cancelButtonText: "Hủy",
-                    confirmButtonColor: "#0D3B42",
-                  });
-                  if (!result.isConfirmed) return;
-                  try {
-                    await unpublishRecipe.mutateAsync(recipeId);
-                  } catch {}
-                }}
-                disabled={unpublishRecipe.isPending}
-                title="Bỏ phiên bản công khai — công thức sẽ chuyển về DRAFT"
-                className="flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium text-amber-700 hover:bg-amber-50 focus-visible:ring-2 focus-visible:ring-brand focus-visible:outline-none disabled:opacity-50"
-                style={{ borderColor: "var(--dt-border)" }}
-              >
+            {publicPath && (
+              <a href={publicPath} target="_blank" rel="noopener noreferrer" className={outlineButton} title="Xem như khách hàng">
+                <ExternalLink className="h-4 w-4" />
+                <span className="hidden lg:inline">Xem như khách</span>
+              </a>
+            )}
+            {existing?.status === "PUBLISHED" && canPublish && (
+              <button type="button" onClick={() => runAction("unpublish", existing)} disabled={actionBusy} title="Ngừng công khai" className={outlineButton}>
                 <EyeOff className="h-4 w-4" />
-                <span className="hidden lg:inline">
-                  {unpublishRecipe.isPending ? "Đang xử lý..." : "Bỏ publish"}
-                </span>
+                <span className="hidden lg:inline">Ngừng công khai</span>
+              </button>
+            )}
+            {existing?.status === "DRAFT" && canPublish && (
+              <button type="button" onClick={publish} disabled={publishing || saving} title="Công khai cho khách" className={outlineButton}>
+                <Globe className="h-4 w-4" />
+                <span className="hidden sm:inline">{publishing ? "Đang công khai..." : "Công khai cho khách"}</span>
               </button>
             )}
             {editable && (
@@ -769,725 +642,273 @@ export function RecipeForm({
                 type="button"
                 onClick={save}
                 disabled={saving || publishing || !isDirty}
-                title={
-                  !isDirty
-                    ? "Chưa có thay đổi để lưu"
-                    : mode === "create"
-                      ? "Tạo công thức"
-                      : "Lưu nháp"
-                }
-                className="flex min-h-11 items-center gap-2 rounded-lg border bg-white px-3 py-2 text-sm font-medium hover:bg-gray-50 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:outline-none disabled:opacity-50"
-                style={{ borderColor: "var(--dt-border)" }}
-              >
+                title={isDirty ? undefined : "Chưa có thay đổi để lưu"}
+                className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark disabled:opacity-50">
                 <Save className="h-4 w-4" />
-                <span className="hidden sm:inline">
-                  {mode === "create"
-                    ? saving
-                      ? "Đang tạo..."
-                      : "Tạo công thức"
-                    : "Lưu nháp"}
-                </span>
+                {saving ? "Đang lưu..." : isEdit ? "Lưu" : "Tạo công thức"}
               </button>
             )}
-            {mode === "edit" &&
-              canPublish &&
-              existing?.status !== "PUBLISHED" && (
-                <button
-                  type="button"
-                  onClick={publish}
-                  disabled={publishing || saving}
-                  className="flex min-h-11 items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50"
-                >
-                  <Send className="h-4 w-4" />
-                  <span className="hidden sm:inline">
-                    {publishing ? "Đang xuất bản..." : "Xuất bản"}
-                  </span>
-                </button>
-              )}
           </div>
         </div>
-        {mode === "edit" && (
-          <nav
-            className="mx-auto hidden max-w-none gap-1 px-6 md:flex"
-            role="tablist"
-            aria-label="Nội dung công thức"
-          >
-            {tabs
-              .filter((tab) => tab.visible)
-              .map((tab) => {
-                const Icon = tab.icon;
-                return (
-                  <button
-                    type="button"
-                    role="tab"
-                    aria-selected={activeTab === tab.key}
-                    key={tab.key}
-                    onClick={() => setActiveTab(tab.key)}
-                    className={`flex min-h-11 items-center gap-2 border-b-2 px-4 py-3 text-sm font-medium ${activeTab === tab.key ? "border-brand text-brand" : "border-transparent text-gray-500 hover:text-gray-800"}`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {tab.label}
-                  </button>
-                );
-              })}
-          </nav>
-        )}
       </header>
 
-      <main className="mx-auto w-full max-w-none p-3 md:p-6">
-        {!editable && (
-          <div className="mb-4 flex items-start gap-3 rounded-xl border border-cyan-200 bg-cyan-50 p-4 text-sm text-brand-dark">
-            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-brand" />
-            <div>
-              <div className="font-semibold">Chế độ chỉ xem</div>
-              <p className="mt-0.5 text-[color:var(--dt-color-text-secondary)]">
-                Tài khoản của bạn chưa có quyền chỉnh sửa công thức này.
-              </p>
-            </div>
-          </div>
-        )}
-        {(mode === "create" || activeTab === "info") && (
-          <div
-            className={`grid items-start gap-4 ${mode === "edit" ? "xl:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.7fr)_minmax(320px,0.7fr)]" : "xl:grid-cols-[minmax(0,58fr)_minmax(320px,42fr)]"}`}
-          >
-            <Section title="Thông tin cơ bản" icon={Beaker}>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Mã công thức">
-                  <input
-                    disabled={!editable || mode === "edit"}
-                    value={form.code || ""}
-                    onChange={(e) => setField("code", e.target.value)}
-                    placeholder="Tự sinh nếu để trống"
-                    className={inputClass}
-                    style={{ borderColor: "var(--dt-border)" }}
-                  />
-                </Field>
-                <Field label="Tên công thức *">
-                  <input
-                    ref={nameInputRef}
-                    disabled={!editable}
-                    value={form.name}
-                    onChange={(e) => setField("name", e.target.value)}
-                    onBlur={() => validateField("name")}
-                    aria-invalid={errors.name ? true : undefined}
-                    className={inputClass}
-                    style={{
-                      borderColor: errors.name ? "#C0392B" : "var(--dt-border)",
-                    }}
-                  />
-                  <FieldError message={errors.name} />
-                </Field>
-                 <Field label="Loại">
-                   <select
-                     disabled={!editable}
-                     value={form.type}
-                    onChange={(e) =>
-                      setField("type", e.target.value as RecipeType)
-                    }
-                    className={inputClass}
-                    style={{ borderColor: "var(--dt-border)" }}
-                  >
-                    <option value="FINISHED_PRODUCT">Thành phẩm</option>
-                    <option value="SEMI_FINISHED">Bán thành phẩm</option>
-                  </select>
-                </Field>
-                <Field label="Nhóm">
-                  <SearchableSelect
-                    clearable
-                    disabled={!editable}
-                    value={form.categoryId ? String(form.categoryId) : ""}
-                    onChange={(value) =>
-                      setField("categoryId", value ? Number(value) : null)
-                    }
-                    placeholder="Chưa phân nhóm"
-                    searchPlaceholder="Tìm nhóm..."
-                    options={categories
-                      .filter((c) => !c.type || c.type === form.type)
-                      .map((c) => ({ value: String(c.id), label: c.name }))}
-                    footer={
-                      editable ? (
-                        <button
-                          type="button"
-                          onClick={createCategoryQuickly}
-                          disabled={createCategory.isPending}
-                          className="flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-brand hover:bg-cyan-50 disabled:opacity-50"
-                        >
-                          <Plus className="h-4 w-4" />
-                          Tạo nhóm mới
-                        </button>
-                      ) : undefined
-                    }
-                  />
-                </Field>
-                <div>
-                  <span className={labelClass}>Định lượng</span>
-                  <div className="grid grid-cols-[minmax(0,1fr)_100px_minmax(120px,0.8fr)] gap-3">
-                    <NumberField
-                      label="Số lượng"
-                      hideLabel
-                      value={form.quantity}
-                      disabled={!editable}
-                      invalid={!!errors.quantity}
-                      onBlur={() => validateField("quantity")}
-                      onChange={(value) => setField("quantity", value)}
-                    />
-                    <Field label="Đơn vị định lượng" hideLabel>
-                      <select
-                        disabled={!editable}
-                        value={form.quantityUnit || "ml"}
-                        onChange={(e) =>
-                          setField(
-                            "quantityUnit",
-                            e.target.value as "ml" | "gram",
-                          )
-                        }
-                        className={inputClass}
-                        style={{ borderColor: "var(--dt-border)" }}
-                      >
-                        <option value="ml">ml</option>
-                        <option value="gram">gram</option>
-                      </select>
-                    </Field>
-                    <Field label="Đơn vị thành phẩm" hideLabel>
-                      <select
-                        disabled={!editable}
-                        value={form.unit || ""}
-                        onChange={(e) =>
-                          e.target.value === "__new__"
-                            ? createRecipeUnit()
-                            : setField("unit", e.target.value)
-                        }
-                        onBlur={() => validateField("unit")}
-                        aria-invalid={errors.unit ? true : undefined}
-                        className={inputClass}
-                        style={{
-                          borderColor: errors.unit
-                            ? "#C0392B"
-                            : "var(--dt-border)",
-                        }}
-                      >
-                        <option value="">Đơn vị thành phẩm</option>
-                        {recipeUnits.map((unit) => (
-                          <option key={unit} value={unit}>
-                            {unit}
-                          </option>
-                        ))}
-                        {editable && (
-                          <option value="__new__">+ Thêm đơn vị mới</option>
-                        )}
-                      </select>
-                    </Field>
-                  </div>
-                  <FieldError message={errors.quantity || errors.unit} />
-                </div>
-                <Field label="Bảo quản">
-                  <input
-                    disabled={!editable}
-                    value={form.storage || ""}
-                    onChange={(e) => setField("storage", e.target.value)}
-                    placeholder="VD: Bảo quản lạnh 2–8°C"
-                    className={inputClass}
-                    style={{ borderColor: "var(--dt-border)" }}
-                  />
-                </Field>
-                <div className="sm:col-span-2">
-                  <Field label="Mô tả">
-                    <textarea
-                      disabled={!editable}
-                      rows={5}
-                      value={form.description || ""}
-                      onChange={(e) => setField("description", e.target.value)}
-                      className={inputClass}
-                      style={{ borderColor: "var(--dt-border)" }}
-                    />
-                  </Field>
-                </div>
-              </div>
-            </Section>
-            <Section title="Media" icon={Film}>
-              <div className="space-y-5">
-                <MediaUploadGroup
-                  label="Hình ảnh"
-                  accept="image/*"
-                  mediaType="IMAGE"
-                  icon={<Upload className="h-5 w-5" />}
-                  files={form.media || []}
-                  editable={editable}
-                  uploading={uploadingMedia.IMAGE}
-                  onUpload={(files) => uploadMedia(files, "IMAGE")}
-                  onRemove={removeMedia}
+      <main className="grid items-start gap-4 p-3 md:p-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 space-y-4">
+          {!editable && (
+            <p className="rounded-xl border bg-white px-4 py-3 text-sm text-gray-600">Bạn đang xem. Tài khoản này chưa có quyền sửa công thức.</p>
+          )}
+
+          <Section title="Thông tin" className={onlyOnTab("info")}>
+            <div className="grid gap-x-4 gap-y-3 sm:grid-cols-6">
+              <Field label="Tên công thức *" className="sm:col-span-4">
+                <input
+                  ref={nameInputRef}
+                  disabled={!editable}
+                  value={form.name}
+                  onChange={(e) => setField("name", e.target.value)}
+                  onBlur={() => validateField("name")}
+                  aria-invalid={errors.name ? true : undefined}
+                  className={`${lineClass} ${errors.name ? "border-red-500" : ""}`}
                 />
-                <MediaUploadGroup
-                  label="Video"
-                  accept={VIDEO_ALLOWED_MIMES.join(",")}
-                  mediaType="VIDEO"
-                  icon={<Upload className="h-5 w-5" />}
-                  files={form.media || []}
-                  editable={editable}
-                  uploading={uploadingMedia.VIDEO}
-                  onUpload={(files) => uploadMedia(files, "VIDEO")}
-                  onRemove={removeMedia}
+                <FieldError message={errors.name} />
+              </Field>
+              <Field label="Mã công thức" className="sm:col-span-2">
+                <input
+                  disabled={!editable || isEdit}
+                  value={form.code || ""}
+                  onChange={(e) => setField("code", e.target.value)}
+                  placeholder="Tự tạo nếu để trống"
+                  className={lineClass}
+                />
+              </Field>
+              <div className="sm:col-span-3">
+                <span className={labelClass}>Loại</span>
+                <SearchableSelect
+                  variant="form"
+                  disabled={!editable}
+                  options={TYPE_OPTIONS}
+                  value={form.type}
+                  onChange={(value) => setField("type", value as RecipeType)}
                 />
               </div>
-            </Section>
-            {mode === "edit" && recipeId && (
-              <RecipeComments recipeId={recipeId} />
-            )}
-          </div>
-        )}
-
-        {(mode === "create" || activeTab === "recipe") && (
-          <div
-            className={`grid items-start gap-4 ${mode === "edit" ? "xl:grid-cols-[minmax(0,1.7fr)_minmax(320px,0.7fr)_minmax(320px,0.7fr)]" : "mt-4 xl:grid-cols-[minmax(0,58fr)_minmax(360px,42fr)]"}`}
-          >
-            <Section
-              title={`Nguyên liệu (${(form.ingredients || []).length})`}
-              icon={FlaskConical}
-              action={
-                editable ? (
-                  <button
-                    onClick={addIngredient}
-                    className="flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Thêm nguyên liệu
-                  </button>
-                ) : undefined
-              }
-            >
-              <div className="space-y-3">
-                {(form.ingredients || []).length === 0 && (
-                  <Empty text="Chưa có nguyên liệu. Thêm ít nhất một nguyên liệu trước khi publish." />
-                )}
-                {(form.ingredients || []).map((row, index) => {
-                  const selectedSemiOption = row.recipeReference
-                    ? {
-                        id: row.recipeReference.id,
-                        code: row.recipeReference.code,
-                        name: row.recipeReference.name,
-                        quantityUnit: row.recipeReference.quantityUnit,
-                        costPerOutputUnit: row.recipeReference.costPerOutputUnit,
-                      }
-                    : undefined;
-                  return (
-                    <div
-                      key={`${row.id || "new"}-${index}`}
-                      data-ingredient-index={index}
-                      className={`rounded-xl border bg-[#fbfefe] dark:bg-[rgb(var(--g-50))] p-3 transition md:p-4 ${draggingIngredient === index ? "border-brand bg-cyan-50 shadow-lg ring-2 ring-brand/20" : ""}`}
-                      style={{
-                        borderColor:
-                          draggingIngredient === index
-                            ? undefined
-                            : "var(--dt-border)",
-                      }}
-                    >
-                      <div className="overflow-x-auto">
-                        <div
-                          className={`grid min-w-[760px] gap-3 md:items-end ${mode === "create" ? "md:grid-cols-12" : canViewCost ? "md:grid-cols-[44px_140px_minmax(200px,1fr)_100px_90px_90px_110px_auto]" : "md:grid-cols-[44px_140px_minmax(200px,1fr)_100px_90px_90px_auto]"}`}
-                        >
-                        {editable && (
-                          <button
-                            type="button"
-                            onPointerDown={(event) =>
-                              startIngredientDrag(index, event)
-                            }
-                            onPointerMove={dragIngredient}
-                            onPointerUp={stopIngredientDrag}
-                            onPointerCancel={stopIngredientDrag}
-                            aria-label={`Kéo để sắp xếp nguyên liệu ${index + 1}`}
-                            title="Giữ và kéo để đổi vị trí"
-                            className={`flex h-11 w-11 touch-none cursor-grab items-center justify-center rounded-lg border bg-white text-gray-400 hover:border-brand hover:text-brand active:cursor-grabbing ${mode === "create" ? "md:col-span-1" : ""}`}
-                            style={{ borderColor: "var(--dt-border)" }}
-                          >
-                            <GripVertical className="h-5 w-5" />
-                          </button>
-                        )}
-                        {!editable && <div className="hidden md:block" />}
-                        <Field
-                          label="Nguồn"
-                          className={
-                            mode === "create" ? "md:col-span-3" : undefined
-                          }
-                        >
-                          <select
-                            disabled={!editable}
-                            value={row.sourceType}
-                            onChange={(e) =>
-                              updateIngredient(index, {
-                                sourceType: e.target
-                                  .value as RecipeIngredientPayload["sourceType"],
-                                productId: undefined,
-                                recipeReferenceId: undefined,
-                                 customName: undefined,
-                                 unit: undefined,
-                                 customUnit: undefined,
-                               })
-                             }
-                             className={inputClass}
-                            style={{ borderColor: "var(--dt-border)" }}
-                          >
-                            <option value="PRODUCT">Product</option>
-                            <option value="SEMI_FINISHED">
-                              Bán thành phẩm
-                            </option>
-                            <option value="CUSTOM">Nguyên liệu ngoài</option>
-                          </select>
-                        </Field>
-                        {row.sourceType === "PRODUCT" && (
-                          <Field
-                            label="Sản phẩm"
-                            className={
-                              mode === "create" ? "md:col-span-7" : undefined
-                            }
-                          >
-                            <RecipeProductPicker
-                              disabled={!editable}
-                              value={row.productId}
-                              selectedProduct={row.product}
-                              showCost={canViewCost}
-                              onChange={(product) =>
-                                updateIngredient(index, {
-                                  productId: product?.id,
-                                  product,
-                                  unit: product
-                                    ? sourceUnit({ ...row, sourceType: "PRODUCT", product })
-                                    : undefined,
-                                })
-                              }
-                            />
-                          </Field>
-                        )}
-                        {row.sourceType === "SEMI_FINISHED" && (
-                          <Field
-                            label="Công thức bán thành phẩm"
-                            className={
-                              mode === "create" ? "md:col-span-7" : undefined
-                            }
-                          >
-                            <RecipeReferencePicker
-                              disabled={!editable}
-                              excludeId={recipeId}
-                              selected={selectedSemiOption}
-                              onChange={(recipe) =>
-                                updateIngredient(index, {
-                                  recipeReferenceId: recipe?.id,
-                                  recipeReference: recipe
-                                    ? {
-                                        id: recipe.id,
-                                        code: recipe.code,
-                                        name: recipe.name,
-                                        type: "SEMI_FINISHED",
-                                        status: "PUBLISHED",
-                                        quantityUnit: recipe.quantityUnit,
-                                        costPerOutputUnit: recipe.costPerOutputUnit,
-                                      }
-                                    : undefined,
-                                  unit: recipe?.quantityUnit
-                                    ? sourceUnit({ ...row, sourceType: "SEMI_FINISHED", recipeReference: { ...recipe, type: "SEMI_FINISHED", status: "PUBLISHED" } })
-                                    : undefined,
-                                })
-                              }
-                            />
-                          </Field>
-                        )}
-                        {row.sourceType === "CUSTOM" && (
-                          <Field
-                            label="Tên nguyên liệu"
-                            className={
-                              mode === "create" ? "md:col-span-7" : undefined
-                            }
-                          >
-                            <input
-                              disabled={!editable}
-                              value={row.customName || ""}
-                              onChange={(e) =>
-                                updateIngredient(index, {
-                                  customName: e.target.value,
-                                })
-                              }
-                              className={inputClass}
-                              style={{ borderColor: "var(--dt-border)" }}
-                            />
-                          </Field>
-                        )}
-                        <NumberField
-                          label="Định lượng"
-                          className={
-                            mode === "create"
-                              ? "md:col-span-2 md:col-start-2"
-                              : undefined
-                          }
-                          value={row.quantity}
-                          disabled={!editable}
-                          invalid={!!errors.ingredients?.[index]}
-                          onBlur={() => validateIngredientRow(index)}
-                          onChange={(v) =>
-                            updateIngredient(index, { quantity: v || 0 })
-                          }
-                        />
-                        <Field
-                          label="Đơn vị"
-                          className={
-                            mode === "create" ? "md:col-span-2" : undefined
-                          }
-                        >
-                          <select
-                            disabled={!editable || hasSourceUnit(row)}
-                            value={normalizeIngredientUnit(
-                              row.unit || row.customUnit,
-                            )}
-                            onChange={(e) =>
-                              updateIngredient(index, {
-                                unit: e.target.value,
-                                customUnit:
-                                  row.sourceType === "CUSTOM"
-                                    ? e.target.value
-                                    : row.customUnit,
-                              })
-                            }
-                            className={inputClass}
-                            style={{ borderColor: "var(--dt-border)" }}
-                          >
-                            {INGREDIENT_UNITS.map((unit) => (
-                              <option key={unit} value={unit}>
-                                {unit}
-                              </option>
-                            ))}
-                          </select>
-                        </Field>
-                        {row.sourceType === "CUSTOM" ? (
-                          <NumberField
-                            label="Đơn giá cost"
-                            className={
-                              mode === "create" ? "md:col-span-3" : undefined
-                            }
-                            value={row.customPrice}
-                            disabled={!editable}
-                            onChange={(v) =>
-                              updateIngredient(index, { customPrice: v || 0 })
-                            }
-                          />
-                        ) : row.sourceType === "PRODUCT" || row.sourceType === "SEMI_FINISHED" ? (
-                          <Field
-                            label="Đơn giá cost"
-                            className={
-                              mode === "create" ? "md:col-span-3" : undefined
-                            }
-                          >
-                            <div
-                              className="flex h-[42px] items-center rounded-lg border bg-gray-50 px-3 font-mono text-sm font-semibold text-brand-dark"
-                              style={{ borderColor: "var(--dt-border)" }}
-                            >
-                              {money(ingredientUnitCost(row))}
-                            </div>
-                          </Field>
-                        ) : null}
-                        {canViewCost && (
-                          <Field
-                            label="Giá cost"
-                            className={
-                              mode === "create" ? "md:col-span-3" : undefined
-                            }
-                          >
-                            <div
-                              className="flex h-[42px] items-center rounded-lg border bg-cyan-bg px-3 font-mono text-sm font-semibold text-brand-dark"
-                              style={{ borderColor: "var(--dt-border)" }}
-                            >
-                              {money(ingredientLineCost(row))}
-                            </div>
-                          </Field>
-                        )}
-                        {editable && (
-                          <button
-                            type="button"
-                            onClick={() => removeIngredient(index)}
-                            aria-label={`Xóa nguyên liệu ${index + 1}`}
-                            className={`flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600 ${mode === "create" ? "md:col-start-12 md:row-start-1 md:justify-self-end" : ""}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        )}
-                      </div>
-                      </div>
-                      <FieldError message={errors.ingredients?.[index]} />
-                      <div className="mt-3 flex flex-wrap items-center gap-4">
-                        <label className="flex items-center gap-2 text-xs text-gray-600">
-                          <input
-                            type="checkbox"
-                            disabled={!editable}
-                            checked={row.includeInCost !== false}
-                            onChange={(e) =>
-                              updateIngredient(index, {
-                                includeInCost: e.target.checked,
-                              })
-                            }
-                          />{" "}
-                          Tính vào giá cost
-                        </label>
-                        {canViewCost && row.sourceType !== "PRODUCT" && (
-                          <span className="text-xs text-gray-500">
-                            Đơn giá:{" "}
-                            <span className="font-mono font-medium text-gray-700">
-                              {money(ingredientUnitCost(row))}
-                            </span>{" "}
-                            /{" "}
-                            {normalizeIngredientUnit(
-                              row.unit || row.customUnit,
-                            )}
-                          </span>
-                        )}
-                        <input
-                          disabled={!editable}
-                          value={row.note || ""}
-                          onChange={(e) =>
-                            updateIngredient(index, { note: e.target.value })
-                          }
-                          placeholder="Ghi chú nguyên liệu..."
-                          className="min-w-[220px] flex-1 border-0 bg-transparent text-xs text-gray-600 outline-none"
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-                {canViewCost && (
-                  <div
-                    className={`mt-4 flex flex-col gap-2 rounded-xl border bg-cyan-bg px-4 py-3 md:flex-row md:items-center md:justify-between ${mode === "create" ? "" : ""}`}
-                    style={{ borderColor: "var(--dt-border)" }}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium text-[color:var(--dt-color-text-secondary)]">
-                        Tổng giá cost
-                      </div>
-                      <div className="mt-0.5 text-xs text-[color:var(--dt-color-text-secondary)]">
-                        Tổng định lượng:{" "}
-                        <span className="font-medium text-brand-dark">
-                          {totalIngredientQuantities(form.ingredients || []) ||
-                            "—"}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="font-mono text-xl font-semibold text-brand-dark md:text-right">
-                      {money(totalIngredientCost(form.ingredients || []))}
-                    </div>
-                  </div>
-                )}
-              </div>
-            </Section>
-
-            <Section
-              title={`Quy trình (${(form.steps || []).length} bước)`}
-              icon={ClipboardList}
-              action={
-                editable ? (
-                  <button
-                    onClick={addStep}
-                    className="flex items-center gap-2 rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Thêm bước
-                  </button>
-                ) : undefined
-              }
-            >
-              <div className="space-y-3">
-                {(form.steps || []).length === 0 && (
-                  <Empty text="Chưa có hướng dẫn pha chế." />
-                )}
-                {(form.steps || []).map((step, index) => (
-                  <div
-                    key={`${step.id || "new"}-${index}`}
-                    className="flex gap-3 rounded-xl border p-3 md:p-4"
-                    style={{ borderColor: "var(--dt-border)" }}
-                  >
-                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-cyan-bg text-sm font-bold text-brand-dark">
-                      {index + 1}
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="space-y-3">
-                        <input
-                          disabled={!editable}
-                          value={step.title || ""}
-                          onChange={(e) =>
-                            updateStep(index, { title: e.target.value })
-                          }
-                          placeholder={`Bước ${index + 1}`}
-                          className={`${inputClass} font-medium`}
-                          style={{ borderColor: "var(--dt-border)" }}
-                        />
-                        <textarea
-                          disabled={!editable}
-                          rows={3}
-                          value={step.content}
-                          onChange={(e) =>
-                            updateStep(index, { content: e.target.value })
-                          }
-                          placeholder="Mô tả thao tác..."
-                          className={inputClass}
-                          style={{ borderColor: "var(--dt-border)" }}
-                        />
-                      </div>
-                    </div>
-                    {editable && (
+              <div className="sm:col-span-3">
+                <span className={labelClass}>Nhóm</span>
+                <SearchableSelect
+                  variant="form"
+                  clearable
+                  disabled={!editable}
+                  value={form.categoryId ? String(form.categoryId) : ""}
+                  onChange={(value) => setField("categoryId", value ? Number(value) : null)}
+                  placeholder="Chưa phân nhóm"
+                  searchPlaceholder="Tìm nhóm..."
+                  options={categories.filter((c) => !c.type || c.type === form.type).map((c) => ({ value: String(c.id), label: c.name }))}
+                  footer={
+                    editable ? (
                       <button
                         type="button"
-                        onClick={() =>
-                          setField(
-                            "steps",
-                            (form.steps || []).filter((_, i) => i !== index),
-                          )
-                        }
-                        aria-label={`Xóa bước ${index + 1}`}
-                        className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600"
-                      >
-                        <Trash2 className="h-4 w-4" />
+                        onClick={createCategoryQuickly}
+                        disabled={createCategory.isPending}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-brand hover:bg-brand-soft disabled:opacity-50">
+                        <Plus className="h-4 w-4" />
+                        Tạo nhóm mới
                       </button>
-                    )}
-                  </div>
-                ))}
+                    ) : undefined
+                  }
+                />
               </div>
-            </Section>
+              <div className="sm:col-span-3">
+                <span className={labelClass}>Định lượng một đơn vị thành phẩm *</span>
+                <div className="grid grid-cols-[minmax(0,1fr)_92px_auto_minmax(0,1fr)] items-center gap-2">
+                  <div onBlur={() => validateField("quantity")}>
+                    <NumericInput
+                      value={form.quantity ?? NaN}
+                      onValueChange={(value) => setField("quantity", value)}
+                      onClear={() => setField("quantity", null)}
+                      disabled={!editable}
+                      className={`${lineClass} text-right tabular-nums ${errors.quantity ? "border-red-500" : ""}`}
+                    />
+                  </div>
+                  <SearchableSelect
+                    variant="form"
+                    disabled={!editable}
+                    options={QUANTITY_UNIT_OPTIONS}
+                    value={form.quantityUnit || "ml"}
+                    onChange={(value) => setField("quantityUnit", value as "ml" | "gram")}
+                  />
+                  <span className="text-sm text-gray-500">mỗi</span>
+                  <SearchableSelect
+                    variant="form"
+                    disabled={!editable}
+                    error={errors.unit}
+                    placeholder="ly, can..."
+                    options={recipeUnits.map((unit) => ({ value: unit, label: unit }))}
+                    value={form.unit || ""}
+                    onChange={(value) => {
+                      setField("unit", value);
+                      setErrors((current) => ({ ...current, unit: undefined }));
+                    }}
+                    footer={
+                      <button
+                        type="button"
+                        onClick={createRecipeUnit}
+                        className="flex w-full items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-brand hover:bg-brand-soft">
+                        <Plus className="h-4 w-4" />
+                        Thêm đơn vị
+                      </button>
+                    }
+                  />
+                </div>
+                <FieldError message={errors.quantity} />
+              </div>
+              <Field label="Bảo quản" className="sm:col-span-3">
+                <input
+                  disabled={!editable}
+                  value={form.storage || ""}
+                  onChange={(e) => setField("storage", e.target.value)}
+                  placeholder="Ví dụ: Bảo quản lạnh 2–8°C"
+                  className={lineClass}
+                />
+              </Field>
+              <Field label="Mô tả" className="sm:col-span-6">
+                <textarea
+                  disabled={!editable}
+                  rows={2}
+                  value={form.description || ""}
+                  onChange={(e) => setField("description", e.target.value)}
+                  placeholder="Khách hàng thấy đoạn này ngay dưới tên món"
+                  className={inputClass}
+                />
+              </Field>
+            </div>
+          </Section>
 
-            {mode === "edit" && recipeId && (
+          <Section
+            title={`Nguyên liệu (${ingredients.length})`}
+            className={onlyOnTab("recipe")}
+            action={
+              editable && (
+                <button type="button" onClick={addIngredient} className={outlineButton}>
+                  <Plus className="h-4 w-4" />
+                  Thêm nguyên liệu
+                </button>
+              )
+            }>
+            <RecipeIngredientsEditor
+              rows={ingredients}
+              errors={errors.ingredients}
+              editable={editable}
+              showCost={canViewCost}
+              recipeId={recipeId}
+              onUpdate={updateIngredient}
+              onRemove={removeIngredient}
+              onMove={moveIngredient}
+              onBlurRow={validateIngredientRow}
+            />
+          </Section>
+
+          <Section
+            title={`Quy trình (${steps.length} bước)`}
+            className={onlyOnTab("recipe")}
+            action={
+              editable && (
+                <button type="button" onClick={addStep} className={outlineButton}>
+                  <Plus className="h-4 w-4" />
+                  Thêm bước
+                </button>
+              )
+            }>
+            {steps.length === 0 && <p className="py-10 text-center text-sm text-gray-400">Chưa có quy trình.</p>}
+            <ol className="space-y-4">
+              {steps.map((step, index) => (
+                <li key={`${step.id || "new"}-${index}`} className="flex gap-3">
+                  <span className="mt-1.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-sm font-semibold text-brand">{index + 1}</span>
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <input
+                      disabled={!editable}
+                      value={step.title || ""}
+                      onChange={(e) => updateStep(index, { title: e.target.value })}
+                      aria-label={`Tên bước ${index + 1}`}
+                      placeholder={`Bước ${index + 1}`}
+                      className={`${lineClass} font-medium`}
+                    />
+                    <textarea
+                      disabled={!editable}
+                      rows={2}
+                      value={step.content}
+                      onChange={(e) => updateStep(index, { content: e.target.value })}
+                      aria-label={`Cách làm bước ${index + 1}`}
+                      placeholder="Mô tả thao tác"
+                      className={inputClass}
+                    />
+                  </div>
+                  {editable && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setField(
+                          "steps",
+                          steps.filter((_, i) => i !== index),
+                        )
+                      }
+                      aria-label={`Xóa bước ${index + 1}`}
+                      title="Xóa bước"
+                      className="flex h-[42px] w-9 shrink-0 items-center justify-center rounded-lg text-gray-400 hover:bg-red-50 hover:text-red-600">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </Section>
+        </div>
+
+        <div className="min-w-0 space-y-4">
+          <Section title="Ảnh và video" className={onlyOnTab("info")}>
+            <div className="space-y-5">
+              <RecipeImages
+                images={(form.media || []).filter((file) => file.mediaType === "IMAGE")}
+                editable={editable}
+                uploading={uploadingMedia.IMAGE}
+                onUpload={(files) => uploadMedia(files, "IMAGE")}
+                onChange={(images) => setField("media", [...images, ...(form.media || []).filter((file) => file.mediaType !== "IMAGE")])}
+              />
+              <VideoUploadGroup
+                files={form.media || []}
+                editable={editable}
+                uploading={uploadingMedia.VIDEO}
+                onUpload={(files) => uploadMedia(files, "VIDEO")}
+                onRemove={removeMedia}
+              />
+            </div>
+          </Section>
+          {isEdit && recipeId && (
+            <div className={onlyOnTab("comment")}>
               <RecipeComments recipeId={recipeId} />
-            )}
-          </div>
-        )}
-
-        {mode === "edit" && recipeId && activeTab === "comment" && (
-          <div className="md:hidden">
-            <RecipeComments recipeId={recipeId} />
-          </div>
-        )}
+            </div>
+          )}
+        </div>
       </main>
 
-      {mode === "edit" && (
+      {isEdit && (
         <nav
-          className="fixed inset-x-0 bottom-0 z-30 grid border-t bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_20px_rgba(13,59,66,0.08)] md:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-3 border-t bg-white pb-[env(safe-area-inset-bottom)] md:hidden"
           role="tablist"
-          aria-label="Nội dung công thức"
-          style={{
-            gridTemplateColumns: `repeat(${tabs.filter((t) => t.visible).length}, minmax(0,1fr))`,
-            borderColor: "var(--dt-border)",
-          }}
-        >
-          {tabs
-            .filter((tab) => tab.visible)
-            .map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={activeTab === tab.key}
-                  key={tab.key}
-                  onClick={() => setActiveTab(tab.key)}
-                  className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 py-2 text-xs ${activeTab === tab.key ? "text-brand" : "text-gray-500"}`}
-                >
-                  <Icon className="h-5 w-5" />
-                  {tab.label}
-                </button>
-              );
-            })}
+          aria-label="Nội dung công thức">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            return (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === tab.key}
+                key={tab.key}
+                onClick={() => setActiveTab(tab.key)}
+                className={`flex min-h-12 flex-col items-center justify-center gap-1 px-1 py-2 text-xs ${activeTab === tab.key ? "text-brand" : "text-gray-500"}`}>
+                <Icon className="h-5 w-5" />
+                {tab.label}
+              </button>
+            );
+          })}
         </nav>
       )}
     </div>
@@ -1496,214 +917,98 @@ export function RecipeForm({
 
 function Section({
   title,
-  icon: Icon,
   action,
+  className = "",
   children,
 }: {
   title: string;
-  icon: typeof Info;
-  action?: React.ReactNode;
-  children: React.ReactNode;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
 }) {
   return (
-    <section
-      className="rounded-xl border bg-white"
-      style={{ borderColor: "var(--dt-border)" }}
-    >
-      <header
-        className="flex items-center justify-between gap-3 border-b px-4 py-3 md:px-5"
-        style={{ borderColor: "var(--dt-border)" }}
-      >
-        <h2 className="flex items-center gap-2 font-semibold text-brand-dark">
-          <Icon className="h-5 w-5 text-brand" />
+    <section className={`rounded-xl border bg-white ${className}`}>
+      <header className="flex min-h-[54px] items-center justify-between gap-3 border-b px-4 py-2">
+        <h2 className="flex items-center gap-2 font-semibold text-gray-900">
+          <span className="h-4 w-1 rounded bg-brand" aria-hidden="true" />
           {title}
         </h2>
         {action}
       </header>
-      <div className="p-4 md:p-5">{children}</div>
+      <div className="p-4">{children}</div>
     </section>
   );
 }
+
 function FieldError({ message }: { message?: string }) {
   if (!message) return null;
   return (
-    <p role="alert" className="mt-1 text-xs font-medium text-sale">
+    <p role="alert" className="mt-1 text-xs font-medium text-red-600">
       {message}
     </p>
   );
 }
-function Field({
-  label,
-  children,
-  className,
-  hideLabel,
-}: {
-  label: string;
-  children: React.ReactNode;
-  className?: string;
-  hideLabel?: boolean;
-}) {
+
+function Field({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
   return (
     <label className={className}>
-      <span className={hideLabel ? "sr-only" : labelClass}>{label}</span>
+      <span className={labelClass}>{label}</span>
       {children}
     </label>
   );
 }
-function NumberField({
-  label,
-  value,
-  disabled,
-  onChange,
-  className,
-  hideLabel,
-  invalid,
-  onBlur,
-}: {
-  label: string;
-  value?: number | null;
-  disabled?: boolean;
-  onChange: (value: number | null) => void;
-  className?: string;
-  hideLabel?: boolean;
-  invalid?: boolean;
-  onBlur?: () => void;
-}) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const displayValue = draft ?? value ?? "";
 
-  return (
-    <Field label={label} className={className} hideLabel={hideLabel}>
-      <input
-        type="number"
-        min="0"
-        step="any"
-        inputMode="decimal"
-        disabled={disabled}
-        value={displayValue}
-        aria-invalid={invalid ? true : undefined}
-        onFocus={() => setDraft(value == null ? "" : String(value))}
-        onChange={(e) => {
-          const next = e.target.value;
-          setDraft(next);
-          onChange(next === "" ? null : Number(next));
-        }}
-        onBlur={() => {
-          setDraft(null);
-          onBlur?.();
-        }}
-        className={inputClass}
-        style={{ borderColor: invalid ? "#C0392B" : "var(--dt-border)" }}
-      />
-    </Field>
-  );
-}
-function Empty({ text }: { text: string }) {
-  return (
-    <div className="rounded-xl border border-dashed py-12 text-center text-sm text-gray-500">
-      {text}
-    </div>
-  );
-}
-function MediaUploadGroup({
-  label,
-  accept,
-  mediaType,
-  icon,
+function VideoUploadGroup({
   files,
   editable,
   uploading,
   onUpload,
   onRemove,
 }: {
-  label: string;
-  accept: string;
-  mediaType: "IMAGE" | "VIDEO";
-  icon: React.ReactNode;
   files: RecipeMediaPayload[];
   editable: boolean;
   uploading: boolean;
   onUpload: (files: File[]) => void;
   onRemove: (index: number) => void;
 }) {
-  const items = files
-    .map((file, index) => ({ file, index }))
-    .filter(({ file }) => file.mediaType === mediaType);
+  const items = files.map((file, index) => ({ file, index })).filter(({ file }) => file.mediaType === "VIDEO");
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-semibold text-brand-dark">
-          {label} ({items.length})
-        </h3>
-        {editable && (
-          <label
-            className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-white px-3 text-sm font-medium text-brand hover:bg-cyan-50"
-            style={{ borderColor: "var(--dt-border)" }}
-          >
-            {icon}
-            {uploading ? "Đang upload..." : `Thêm ${label.toLowerCase()}`}
-            <input
-              type="file"
-              multiple
-              accept={accept}
-              disabled={uploading}
-              onChange={(event) => {
-                onUpload(Array.from(event.target.files || []));
-                event.target.value = "";
-              }}
-              className="sr-only"
-            />
-          </label>
-        )}
-      </div>
-      {items.length === 0 ? (
-        <div
-          className="rounded-xl border border-dashed px-4 py-8 text-center text-sm text-gray-500"
-          style={{ borderColor: "var(--dt-border)" }}
-        >
-          Chưa có {label.toLowerCase()}
+      <h3 className="mb-2 text-sm font-medium text-gray-700">Video ({items.length})</h3>
+      {items.map(({ file, index }) => (
+        <div key={`${file.fileUrl}-${index}`} className="relative mb-2 overflow-hidden rounded-lg border bg-gray-50">
+          <video src={file.fileUrl} controls preload="metadata" className="aspect-video w-full bg-black object-contain" />
+          {editable && (
+            <button
+              type="button"
+              onClick={() => onRemove(index)}
+              aria-label={`Xóa ${file.fileName || "video"}`}
+              title="Xóa video"
+              className="absolute right-1 top-1 flex h-8 w-8 items-center justify-center rounded-full border bg-white text-red-600 hover:bg-red-50">
+              <X className="h-4 w-4" />
+            </button>
+          )}
         </div>
+      ))}
+      {editable ? (
+        <label
+          className={`flex items-center justify-center gap-2 rounded-lg border border-dashed px-3 py-4 text-sm font-medium text-gray-600 focus-within:ring-2 focus-within:ring-brand ${uploading ? "opacity-60" : "cursor-pointer hover:border-brand hover:text-brand"}`}>
+          <Upload className="h-4 w-4" />
+          {uploading ? "Đang tải lên..." : "Thêm video"}
+          <input
+            type="file"
+            multiple
+            accept={VIDEO_ALLOWED_MIMES.join(",")}
+            disabled={uploading}
+            onChange={(event) => {
+              onUpload(Array.from(event.target.files || []));
+              event.target.value = "";
+            }}
+            className="sr-only"
+          />
+        </label>
       ) : (
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {items.map(({ file, index }) => (
-            <div
-              key={`${file.fileUrl}-${index}`}
-              className="group relative overflow-hidden rounded-xl border bg-[var(--dt-color-bg-soft)]"
-              style={{ borderColor: "var(--dt-border)" }}
-            >
-              {mediaType === "IMAGE" ? (
-                <Image
-                  unoptimized
-                  width={320}
-                  height={320}
-                  src={file.fileUrl}
-                  alt={file.altText || file.fileName || "Hình công thức"}
-                  className="aspect-square w-full max-h-56 object-cover"
-                />
-              ) : (
-                <video
-                  src={file.fileUrl}
-                  controls
-                  preload="metadata"
-                  className="aspect-video w-full max-h-56 bg-black object-contain"
-                />
-              )}
-              {editable && (
-                <button
-                  type="button"
-                  onClick={() => onRemove(index)}
-                  aria-label={`Xóa ${file.fileName || label}`}
-                  className="absolute right-2 top-2 flex h-9 w-9 items-center justify-center rounded-lg bg-white/95 text-red-600 shadow hover:bg-red-50"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              )}
-              <div className="truncate px-2 py-2 text-xs text-gray-600">
-                {file.fileName || label}
-              </div>
-            </div>
-          ))}
-        </div>
+        items.length === 0 && <p className="text-sm text-gray-400">Chưa có video.</p>
       )}
     </div>
   );

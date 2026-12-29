@@ -67,6 +67,8 @@ export interface RecipeComment {
 export interface Recipe {
   id: number;
   code: string;
+  /** Đường dẫn trang khách xem: /cong-thuc/<slug> */
+  slug?: string | null;
   name: string;
   type: RecipeType;
   status: RecipeStatus;
@@ -145,6 +147,7 @@ export interface RecipeIngredientProduct {
   retailPrice?: number | null;
   netWeightGram?: number | null;
   unitCost?: number | null;
+  image?: string | null;
 }
 
 export interface SemiFinishedRecipeOption {
@@ -153,6 +156,8 @@ export interface SemiFinishedRecipeOption {
   name: string;
   quantityUnit?: "ml" | "gram" | null;
   costPerOutputUnit?: number | null;
+  categoryName?: string | null;
+  image?: string | null;
 }
 
 export interface RecipeListResponse {

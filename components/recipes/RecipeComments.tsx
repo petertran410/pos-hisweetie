@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, MessageCircle, Pencil, Send, Trash2, X } from "lucide-react";
-import Swal from "sweetalert2";
 import { useCan } from "@/lib/hooks/useCan";
 import {
   useCreateRecipeComment,
@@ -10,6 +9,7 @@ import {
   useRecipeComments,
   useUpdateRecipeComment,
 } from "@/lib/hooks/useRecipes";
+import { confirmAction } from "@/lib/chat/confirm";
 import { useAuthStore } from "@/lib/store/auth";
 
 export function RecipeComments({ recipeId, compact = false }: { recipeId: number; compact?: boolean }) {
@@ -22,10 +22,11 @@ export function RecipeComments({ recipeId, compact = false }: { recipeId: number
   const [content, setContent] = useState("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingContent, setEditingContent] = useState("");
-  const endRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "nearest" });
+    // Chỉ cuộn khung bình luận, không kéo cả trang xuống theo
+    if (listRef.current) listRef.current.scrollTop = listRef.current.scrollHeight;
   }, [comments.length]);
 
   const submit = async () => {
@@ -36,25 +37,16 @@ export function RecipeComments({ recipeId, compact = false }: { recipeId: number
   };
 
   const remove = async (id: number) => {
-    const result = await Swal.fire({
-      title: "Xóa bình luận?",
-      text: "Thao tác này không thể hoàn tác.",
-      icon: "warning",
-      showCancelButton: true,
-      confirmButtonText: "Xóa",
-      cancelButtonText: "Hủy",
-      confirmButtonColor: "#dc2626",
-    });
-    if (result.isConfirmed) await deleteComment.mutateAsync(id);
+    if (await confirmAction("Thao tác này không thể hoàn tác.", { title: "Xóa bình luận?", confirmText: "Xóa", danger: true })) await deleteComment.mutateAsync(id);
   };
 
   return (
     <section className="rounded-xl border bg-white" style={{ borderColor: "var(--dt-border)" }}>
       <header className="flex items-center gap-2 border-b px-4 py-3" style={{ borderColor: "var(--dt-border)" }}>
         <MessageCircle className="h-5 w-5 text-brand" />
-        <h2 className="font-semibold text-brand-dark">Comment ({comments.length})</h2>
+        <h2 className="font-semibold text-brand-dark">Bình luận ({comments.length})</h2>
       </header>
-      <div className={`${compact ? "max-h-72" : "max-h-[420px]"} space-y-3 overflow-y-auto bg-[#f8fbfb] dark:bg-[rgb(var(--g-50))] p-4`}>
+      <div ref={listRef} className={`${compact ? "max-h-72" : "max-h-[420px]"} space-y-3 overflow-y-auto bg-gray-50 p-4`}>
         {isLoading && <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-brand" /></div>}
         {!isLoading && comments.length === 0 && <p className="py-6 text-center text-sm text-gray-500">Chưa có bình luận.</p>}
         {comments.map((comment) => {
@@ -63,7 +55,7 @@ export function RecipeComments({ recipeId, compact = false }: { recipeId: number
           return (
             <div key={comment.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
               <div className={`max-w-[85%] rounded-2xl px-3 py-2 text-sm shadow-sm ${mine ? "rounded-br-md bg-brand text-white" : "rounded-bl-md border bg-white text-gray-700"}`} style={!mine ? { borderColor: "var(--dt-border)" } : undefined}>
-                <div className={`mb-1 flex items-center gap-2 text-xs ${mine ? "text-cyan-100" : "text-gray-500"}`}>
+                <div className={`mb-1 flex items-center gap-2 text-xs ${mine ? "text-white/80" : "text-gray-500"}`}>
                   <span className="font-medium">{comment.author.name}</span>
                   <span>{new Date(comment.createdAt).toLocaleString("vi-VN")}</span>
                 </div>
@@ -77,7 +69,7 @@ export function RecipeComments({ recipeId, compact = false }: { recipeId: number
                   <p className="whitespace-pre-wrap break-words">{comment.content}</p>
                 )}
                 {mine && canComment && !editing && (
-                  <div className="mt-1 flex justify-end gap-2 text-cyan-100">
+                  <div className="mt-1 flex justify-end gap-2 text-white/80">
                     <button type="button" aria-label="Sửa bình luận" onClick={() => { setEditingId(comment.id); setEditingContent(comment.content); }}><Pencil className="h-3.5 w-3.5" /></button>
                     <button type="button" aria-label="Xóa bình luận" onClick={() => remove(comment.id)}><Trash2 className="h-3.5 w-3.5" /></button>
                   </div>
@@ -86,7 +78,6 @@ export function RecipeComments({ recipeId, compact = false }: { recipeId: number
             </div>
           );
         })}
-        <div ref={endRef} />
       </div>
       <div className="border-t p-3" style={{ borderColor: "var(--dt-border)" }}>
         {canComment ? (

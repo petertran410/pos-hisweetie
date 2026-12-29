@@ -1,6 +1,16 @@
 import Link from "next/link";
-import styles from "../feature.module.css";
+import styles from "@/components/public-recipes/recipes.module.css";
 
 export default function NotFound() {
-  return <main className={styles.main}><section className={`${styles.catalogue} ${styles.wrap}`}><div className={styles.empty}><h3>Không tìm thấy công thức</h3><p>Công thức có thể đã được cập nhật hoặc chưa được công khai.</p><Link className={`${styles.button} ${styles.primary}`} href="/cong-thuc">Về catalogue</Link></div></section></main>;
+  return (
+    <main className={`public-wrap ${styles.list}`}>
+      <div className={styles.empty}>
+        <h1>Không tìm thấy công thức này</h1>
+        <p>Công thức có thể đã đổi tên hoặc không còn công khai.</p>
+        <Link className={`${styles.button} ${styles.primary}`} href="/cong-thuc">
+          Xem tất cả công thức
+        </Link>
+      </div>
+    </main>
+  );
 }

@@ -2,12 +2,14 @@ import type { PublicRecipeCard } from "./types";
 
 type RecipeYield = PublicRecipeCard["yield"];
 
-export function formatYield(value: RecipeYield) {
-  const quantity = value.quantity == null ? "-" : value.quantity;
-  const amount = value.quantityUnit ? `${quantity} ${value.quantityUnit}` : `${quantity}`;
-  return value.unit ? `${amount} / ${value.unit}` : amount;
-}
+/** Số trên trang cho khách theo kiểu Việt Nam, giống trang bảng giá. */
+export const quantity = (value: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value);
 
-export function costPerUnitLabel(value: RecipeYield) {
-  return `Chi phí / ${value.quantityUnit || value.unit || "đơn vị"}`;
+export const money = (value: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(value))}đ`;
+
+/** "500 ml mỗi ly" */
+export function formatYield(value: RecipeYield) {
+  if (value.quantity == null) return value.unit ? `1 ${value.unit}` : "";
+  const amount = [quantity(value.quantity), value.quantityUnit].filter(Boolean).join(" ");
+  return value.unit ? `${amount} mỗi ${value.unit}` : amount;
 }

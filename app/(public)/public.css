@@ -1,0 +1,60 @@
+/* Khung trang cho khách xem (/cong-thuc): đầu trang, chân trang.
+   Chữ Be Vietnam Pro giống trang bảng giá. */
+
+/* POS thu nhỏ cả app (html zoom 0.85); trang cho khách giữ cỡ thật */
+html:has(.public-shell) { zoom: 1; }
+
+.public-shell {
+  --pub-ink: #0d3b42;
+  --pub-muted: #476f77;
+  --pub-teal: #007a88;
+  --pub-teal-dark: #0d3b42;
+  --pub-mist: #e8f4f5;
+  --pub-line: #d0e5e8;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: var(--pub-ink);
+  font-family: "Be Vietnam Pro", var(--font-sans);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+.public-shell > main { flex: 1; }
+.public-wrap { width: min(1240px, calc(100% - 48px)); margin-inline: auto; }
+.public-shell :is(a, button, input, video):focus-visible { outline: 3px solid var(--pub-teal); outline-offset: 2px; }
+
+.public-header { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid var(--pub-line); }
+.public-nav { min-height: 72px; display: flex; align-items: center; gap: 28px; }
+.public-brand { display: flex; align-items: center; gap: 14px; flex: none; }
+.public-brand img { height: 48px; width: auto; }
+.public-brand img + img { height: 42px; }
+.public-search { position: relative; flex: 0 1 380px; margin-left: auto; }
+.public-search svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; transform: translateY(-50%); color: var(--pub-muted); pointer-events: none; }
+.public-search input { width: 100%; height: 44px; padding: 0 16px 0 42px; border: 1px solid var(--pub-line); border-radius: 999px; background: #f5fafb; font: inherit; font-size: 16px; }
+.public-links { display: flex; align-items: center; gap: 24px; font-size: 15px; font-weight: 600; }
+.public-links:only-of-type { margin-left: auto; }
+.public-search + .public-links { margin-left: 0; }
+.public-links a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; }
+.public-links a:hover { color: var(--pub-teal); }
+.public-links svg { width: 18px; height: 18px; color: var(--pub-teal); }
+
+.public-footer { padding: 44px 0; background: var(--pub-ink); color: #fff; font-size: 15px; }
+.public-footer .public-wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 28px 64px; }
+.public-footer strong { font-size: 16px; font-weight: 600; }
+.public-footer p { max-width: 46ch; margin: 8px 0 0; color: #c5e4e8; }
+.public-footer ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.public-footer li a { display: inline-flex; align-items: center; min-height: 32px; gap: 10px; }
+.public-footer li a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.public-footer li svg { width: 17px; height: 17px; color: #a8d8e0; }
+.public-footer a:focus-visible { outline-color: #fff; }
+
+@media (max-width: 720px) {
+  .public-wrap { width: calc(100% - 32px); }
+  .public-nav { min-height: 64px; gap: 14px; }
+  .public-brand { gap: 10px; }
+  .public-brand img { height: 42px; }
+  .public-brand img + img { height: 36px; }
+  .public-links a:first-child, .public-links span { display: none; }
+  .public-links a { justify-content: center; width: 44px; border: 1px solid var(--pub-line); border-radius: 999px; }
+}
