@@ -35,6 +35,10 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/san-pham/thay-doi-gia", title: "Thay đổi giá sản phẩm" },
   { prefix: "/san-pham/kiem-kho", title: "Kiểm kho" },
   { prefix: "/san-pham/chuyen-loai-ton", title: "Chuyển loại tồn" },
+  { prefix: "/san-pham/chat-luong-hang-hoa", title: "Chất lượng hàng hóa" },
+  // Hai route cũ — redirect sang /san-pham/chuyen-loai-ton
+  { prefix: "/san-pham/kiem-hang-khuyen-mai", title: "Kiểm hàng khuyến mãi" },
+  { prefix: "/san-pham/kiem-hang-loai-b", title: "Kiểm hàng loại B" },
   { prefix: "/san-pham/chuyen-hang", title: "Chuyển hàng" },
   { prefix: "/san-pham/du-kien-chuyen-kho", title: "Dự kiến chuyển kho" },
   { prefix: "/san-pham/du-kien-dat-hang", title: "Dự kiến đặt hàng" },
@@ -56,6 +60,7 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/san-pham/nhap-hang", title: "Nhập hàng" },
   { prefix: "/san-pham/ghep-xe", title: "Ghép xe" },
   { prefix: "/san-pham/tra-hang-nhap", title: "Trả hàng nhập" },
+  { prefix: "/san-pham/pha-che", title: "Công thức pha chế" },
 
   // Khách hàng
   { prefix: "/khach-hang/khuyen-mai", title: "Khuyến mãi" },
@@ -72,6 +77,8 @@ const TITLE_MAP: Array<{ prefix: string; title: string }> = [
   { prefix: "/tai-chinh/phieu-chi-kho", title: "Phiếu chi kho" },
   { prefix: "/tai-chinh/quy-noi-bo", title: "Quỹ nội bộ" },
   { prefix: "/tai-chinh/approval-tuan", title: "Approval tuần" },
+  { prefix: "/tai-chinh/tam-ung-luong", title: "Tạm ứng lương" },
+  { prefix: "/tai-chinh/tien-ung-xang", title: "Tiền ứng xăng xe" },
   { prefix: "/tai-chinh/don-lark-approval", title: "Đơn Lark Approval" },
   { prefix: "/tai-chinh/xe-co", title: "Xăng dầu & chăm sóc xe" },
   { prefix: "/tai-chinh/so-quy-misa", title: "Sổ quỹ Misa" },
