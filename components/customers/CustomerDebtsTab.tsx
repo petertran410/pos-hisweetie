@@ -24,6 +24,7 @@ import { CodeLink } from "../shared/CodeLink";
 import { TablePagination, paginate } from "../shared/TablePagination";
 import { ExportDebtModal, ExportDebtOptions } from "./ExportDebtModal";
 import { PermissionGate } from "../permissions/PermissionGate";
+import { usePermission } from "@/lib/hooks/usePermissions";
 
 interface CustomerDebtsTabProps {
   customerId: number;
@@ -59,6 +60,7 @@ export function CustomerDebtsTab({
   const { exportToFile: exportDebt, isExporting: exportingDebt } =
     useExportCustomerDebt();
   const [showExportDebtModal, setShowExportDebtModal] = useState(false);
+  const canViewCostPrice = usePermission("products", "view_cost_price");
 
   const timeline = data?.data || [];
   const {
@@ -325,6 +327,7 @@ export function CustomerDebtsTab({
       {showExportDebtModal && (
         <ExportDebtModal
           isExporting={exportingDebt}
+          canExportCost={canViewCostPrice}
           onClose={() => setShowExportDebtModal(false)}
           onConfirm={handleExportDebt}
         />
