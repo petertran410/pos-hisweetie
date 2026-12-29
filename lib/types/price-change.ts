@@ -13,6 +13,7 @@ export type PcAction =
   | "APPLY"
   | "SEND_BACK"
   | "END"
+  | "REQUEST_REVIEW"
   | "COMMENT";
 export type PcGroup = "CHIEF_ACCOUNTANT" | "CEO" | "DATA";
 export type PcDeliveryStatus = NppDelivery["status"];
@@ -117,6 +118,8 @@ export interface PcTicketDetail extends PcTicket {
   access: {
     actions: PcAction[];
     isStageActor: boolean;
+    /** Các bước được phép trả phiếu về. */
+    sendBackTargets: PcStage[];
     canEdit: boolean;
     submitBlockReason: string | null;
   };

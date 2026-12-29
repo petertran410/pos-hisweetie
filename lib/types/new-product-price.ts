@@ -19,6 +19,7 @@ export type NppAction =
   | "CEO_DECIDE"
   | "APPLY"
   | "END"
+  | "REQUEST_REVIEW"
   | "COMMENT";
 export type NppGroup =
   "PURCHASING" | "ACCOUNTING" | "CHIEF_ACCOUNTANT" | "SALES" | "CEO" | "DATA";
@@ -192,6 +193,8 @@ export interface NppAccess {
   editableFields: string[];
   actions: NppAction[];
   isStageActor: boolean;
+  /** Các bước được phép trả phiếu về. */
+  sendBackTargets: NppStage[];
   completeBlockReason: string | null;
 }
 

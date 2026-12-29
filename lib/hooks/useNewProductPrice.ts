@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import type { Factory } from "@/lib/api/factories";
 import { newProductPriceApi } from "@/lib/api/new-product-price";
 import { useAuthStore } from "@/lib/store/auth";
-import { NPP_STAGE_LABEL } from "@/lib/new-product-price/constants";
+import { NPP_STAGE_LABEL, sendBackOptions } from "@/lib/new-product-price/constants";
 import type {
   NppApplyInput,
   NppConfigInput,
@@ -211,6 +211,15 @@ export function useNppSaveAndAdvance(id: number) {
   });
 }
 
+/** Người có thể tag xem lại phiếu (chỉ tải khi mở modal). */
+export function useNppReviewCandidates(enabled: boolean) {
+  return useQuery({
+    queryKey: ["new-product-price-review-candidates"],
+    queryFn: () => newProductPriceApi.reviewCandidates(),
+    enabled,
+  });
+}
+
 /** Các thao tác chuyển bước trên 1 phiếu (mỗi hàm 1 mutation). */
 export function useNppActions(id: number) {
   const refresh = useRefresh();
@@ -227,8 +236,10 @@ export function useNppActions(id: number) {
       onError: errorToast("Không hoàn tất được"),
     }),
     sendBack: useMutation({
-      mutationFn: (reason: string) => newProductPriceApi.sendBack(id, reason),
-      onSuccess: done("Đã trả về Phòng Thu Mua"),
+      mutationFn: (v: { reason: string; toStage: string }) =>
+        newProductPriceApi.sendBack(id, v.reason, v.toStage),
+      onSuccess: (d) =>
+        done(`Đã trả về ${sendBackOptions([d.stage])[0].label}`)(d),
       onError: errorToast("Không trả về được"),
     }),
     sendKtt: useMutation({
@@ -247,7 +258,15 @@ export function useNppActions(id: number) {
         decision: NppDecision;
         note?: string;
         end?: boolean;
-      }) => newProductPriceApi.ceoDecision(id, v.decision, v.note, v.end),
+        toStage?: string;
+      }) =>
+        newProductPriceApi.ceoDecision(
+          id,
+          v.decision,
+          v.note,
+          v.end,
+          v.toStage,
+        ),
       onSuccess: done("Đã ghi quyết định của CEO"),
       onError: errorToast("Không ghi được"),
     }),
@@ -258,6 +277,21 @@ export function useNppActions(id: number) {
           `${body.fields ? "Đã cập nhật" : "Đã tạo"} sản phẩm ${d.productCode ?? ""}`,
         )(d),
       onError: errorToast("Không áp dụng được"),
+    }),
+    requestReview: useMutation({
+      mutationFn: (v: { content: string; mentionUserIds: number[] }) =>
+        newProductPriceApi.requestReview(id, v),
+      onSuccess: (r) => {
+        refresh(r.ticket);
+        if (r.failed || r.groupError) {
+          toast.warning(
+            `Đã gửi ${r.sent} tin riêng${r.failed ? `, ${r.failed} tin lỗi` : ""}${r.groupError ? "; chưa gửi được vào nhóm Lark" : ""} — xem ở Trao đổi & lịch sử`,
+          );
+        } else {
+          toast.success(`Đã nhắc ${r.sent} người xem lại`);
+        }
+      },
+      onError: errorToast("Không gửi được"),
     }),
     end: useMutation({
       mutationFn: (reason: string) => newProductPriceApi.end(id, reason),

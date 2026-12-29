@@ -131,3 +131,10 @@ export const fmtPercent = (v: number | null | undefined) =>
 
 export const nppHref = (code: string) =>
   `/san-pham/bang-gia-san-pham-moi?Code=${encodeURIComponent(code)}`;
+
+/** Lựa chọn phòng nhận lại phiếu khi trả về. */
+export const sendBackOptions = (stages: NppStage[]) =>
+  stages.map((s) => ({
+    value: s as string,
+    label: s === "PROPOSAL" ? "Người đề xuất" : NPP_STAGE_LABEL[s],
+  }));

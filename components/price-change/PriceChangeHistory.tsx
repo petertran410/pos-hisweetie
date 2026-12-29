@@ -23,6 +23,7 @@ const EVENT_LABEL: Record<string, string> = {
   APPLIED: "Áp dụng giá mới lên POS",
   ENDED: "Kết thúc phiếu",
   COMMENT: "Bình luận",
+  REVIEW_REQUESTED: "Nhắc xem lại",
   NOTIFY: "Gửi thông báo",
 };
 
@@ -48,7 +49,7 @@ function EventBody({ e }: { e: PcEvent }) {
       </p>
     );
   }
-  if (e.type === "NOTIFY") {
+  if (e.type === "NOTIFY" || e.type === "REVIEW_REQUESTED") {
     const recipients =
       (data.recipients as {
         userId: number;

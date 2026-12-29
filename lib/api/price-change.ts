@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/config/api";
+import type { ReviewCandidate } from "@/components/shared/ReviewRequestModal";
 import type { NppAttachment } from "@/lib/types/new-product-price";
 import type {
   PcApplyPreview,
@@ -76,14 +77,31 @@ export const priceChangeApi = {
     decision: PcDecision,
     note?: string,
     end?: boolean,
+    toStage?: string,
   ) =>
     apiClient.post<PcTicketDetail>(`${BASE}/${id}/ceo/decision`, {
       decision,
       note,
       end,
+      toStage,
     }),
-  sendBack: (id: number, reason: string) =>
-    apiClient.post<PcTicketDetail>(`${BASE}/${id}/send-back`, { reason }),
+  sendBack: (id: number, reason: string, toStage: string) =>
+    apiClient.post<PcTicketDetail>(`${BASE}/${id}/send-back`, {
+      reason,
+      toStage,
+    }),
+  reviewCandidates: () =>
+    apiClient.get<ReviewCandidate[]>(`${BASE}/review-candidates`),
+  requestReview: (
+    id: number,
+    body: { content: string; mentionUserIds: number[] },
+  ) =>
+    apiClient.post<{
+      ticket: PcTicketDetail;
+      sent: number;
+      failed: number;
+      groupError: string | null;
+    }>(`${BASE}/${id}/review-requests`, body, 60_000),
   applyPreview: (id: number) =>
     apiClient.get<PcApplyPreview>(`${BASE}/${id}/apply-preview`),
   apply: (id: number) =>

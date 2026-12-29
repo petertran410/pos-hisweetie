@@ -117,3 +117,10 @@ export const fmtRatio = (r: number | null) =>
   r === null
     ? ""
     : `${r > 0 ? "+" : ""}${formatNumber(r * 100, "en-US", { max: 1 })}%`;
+
+/** Lựa chọn phòng nhận lại phiếu khi trả về. */
+export const sendBackOptions = (stages: PcStage[]) =>
+  stages.map((s) => ({
+    value: s as string,
+    label: s === "PROPOSAL" ? "Người đề xuất" : PC_STAGE_LABEL[s],
+  }));
