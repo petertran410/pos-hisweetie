@@ -26,16 +26,21 @@ export interface ExportDebtOptions {
   showDiscount: boolean;
   showTotal: boolean;
   showNote: boolean;
+  /** Chỉ có khi canExportCost. */
+  showCost?: boolean;
 }
 
 interface ExportDebtModalProps {
   isExporting: boolean;
+  /** Hiện ô tick "Giá vốn" (công nợ khách hàng + có quyền xem giá vốn). */
+  canExportCost?: boolean;
   onClose: () => void;
   onConfirm: (opts: ExportDebtOptions) => void;
 }
 
 export function ExportDebtModal({
   isExporting,
+  canExportCost = false,
   onClose,
   onConfirm,
 }: ExportDebtModalProps) {
@@ -51,6 +56,8 @@ export function ExportDebtModal({
   const [showDiscount, setShowDiscount] = useState(true);
   const [showTotal, setShowTotal] = useState(true);
   const [showNote, setShowNote] = useState(true);
+  // Mặc định tắt: file công nợ thường gửi cho khách, tránh lộ giá vốn
+  const [showCost, setShowCost] = useState(false);
 
   // Đóng MiniCalendar khi click ngoài
   useEffect(() => {
@@ -79,6 +86,7 @@ export function ExportDebtModal({
       showDiscount,
       showTotal,
       showNote,
+      ...(canExportCost ? { showCost } : {}),
     });
   };
 
@@ -89,6 +97,9 @@ export function ExportDebtModal({
     { label: "Giảm giá", value: showDiscount, onChange: setShowDiscount },
     { label: "Giá bán/trả", value: showTotal, onChange: setShowTotal },
     { label: "Ghi chú", value: showNote, onChange: setShowNote },
+    ...(canExportCost
+      ? [{ label: "Giá vốn", value: showCost, onChange: setShowCost }]
+      : []),
   ];
 
   return createPortal(

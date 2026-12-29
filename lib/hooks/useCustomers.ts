@@ -359,6 +359,7 @@ export function useExportCustomerDebt() {
       showDiscount?: boolean;
       showTotal?: boolean;
       showNote?: boolean;
+      showCost?: boolean;
     } = {},
   ) => {
     setIsExporting(true);
