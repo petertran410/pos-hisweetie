@@ -191,7 +191,7 @@ export default function NewRecipePage() {
           <div
             key={tab.id}
             ref={isActive ? activeTabRef : undefined}
-            className={`flex min-w-0 shrink-0 items-center rounded-lg border text-sm ${isActive ? "border-brand bg-cyan-50 text-brand-dark" : "bg-white text-gray-600 hover:bg-gray-50"}`}
+            className={`flex min-w-0 shrink-0 items-center rounded-lg border text-sm ${isActive ? "border-brand bg-brand-soft text-brand" : "bg-white text-gray-600 hover:bg-gray-50"}`}
             style={isActive ? undefined : { borderColor: "var(--dt-border)" }}
           >
             <button
@@ -199,7 +199,7 @@ export default function NewRecipePage() {
               onClick={() => setActiveTabId(tab.id)}
               title={label}
               aria-current={isActive ? "page" : undefined}
-              className="flex max-w-56 min-h-11 items-center truncate rounded-l-lg px-3 font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset focus-visible:outline-none"
+              className="flex max-w-56 h-9 items-center truncate rounded-l-lg px-3 font-medium focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset focus-visible:outline-none"
             >
               <span className="truncate">{label}</span>
             </button>
@@ -207,7 +207,7 @@ export default function NewRecipePage() {
               type="button"
               onClick={() => void closeTab(tab.id)}
               aria-label={`Đóng ${label}`}
-              className="flex h-11 w-11 items-center justify-center rounded-r-lg text-gray-400 hover:bg-black/5 hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset focus-visible:outline-none"
+              className="flex h-9 w-9 items-center justify-center rounded-r-lg text-gray-400 hover:bg-black/5 hover:text-gray-700 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-inset focus-visible:outline-none"
             >
               <X className="h-4 w-4" />
             </button>
@@ -219,7 +219,7 @@ export default function NewRecipePage() {
         onClick={addTab}
         aria-label="Thêm công thức mới"
         title="Thêm công thức mới"
-        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border bg-white text-brand hover:bg-cyan-50 focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:outline-none"
+        className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-white text-brand hover:bg-brand-soft focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-1 focus-visible:outline-none"
         style={{ borderColor: "var(--dt-border)" }}
       >
         <Plus className="h-5 w-5" />
@@ -232,7 +232,7 @@ export default function NewRecipePage() {
       aria-live="polite"
       className="hidden items-center gap-1.5 text-xs text-[color:var(--dt-color-text-secondary)] lg:flex"
     >
-      <Check className="h-3.5 w-3.5 text-emerald-600" />
+      <Check className="h-3.5 w-3.5 text-green-600" />
       Đã lưu nháp
     </span>
   ) : null;

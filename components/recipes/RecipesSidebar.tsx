@@ -1,131 +1,170 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
-import { ChevronDown, Filter, RotateCcw, Search, X } from "lucide-react";
-import { RecipeQueryParams } from "@/lib/api/recipes";
-import { FilterMultiSelect } from "@/components/ui/filters";
+import { useState } from "react";
+import type { RecipeQueryParams, RecipeStatus, RecipeType } from "@/lib/api/recipes";
+import { FilterMultiSelect, FilterSearchableSelect } from "@/components/ui/filters";
+import { ChipGroup, FilterSection, MobileFilterSheet, SearchableChecklist } from "@/components/shared/MobileFilters";
 import { useRecipeCategories, useRecipeIngredientOptions } from "@/lib/hooks/useRecipes";
+import { RECIPE_STATUS_LABEL, RECIPE_TYPE_LABEL } from "@/lib/recipes/cost";
+
+export type RecipeFilters = Pick<RecipeQueryParams, "type" | "status" | "categoryId" | "ingredientFilters">;
 
 interface Props {
-  filters: RecipeQueryParams & { page: number; limit: number };
-  onChange: (filters: RecipeQueryParams & { page: number; limit: number }) => void;
+  filters: RecipeFilters;
+  onChange: (filters: RecipeFilters) => void;
+}
+
+const STATUS_OPTIONS = Object.entries(RECIPE_STATUS_LABEL).map(([value, label]) => ({ value, label }));
+const TYPE_OPTIONS = Object.entries(RECIPE_TYPE_LABEL).map(([value, label]) => ({ value, label }));
+
+/** Chip chọn 1, bấm lại để bỏ; cùng kiểu chip trang Lead. */
+function FilterChips({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: { value: string; label: string }[];
+  value?: string;
+  onChange: (value?: string) => void;
+}) {
+  return (
+    <div>
+      <span className="block text-sm font-medium text-gray-700 mb-2">{label}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {options.map((option) => {
+          const on = option.value === value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange(on ? undefined : option.value)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                on
+                  ? "bg-brand text-white border-brand shadow-sm"
+                  : "border-gray-200 text-gray-700 hover:border-brand hover:bg-brand-soft"
+              }`}>
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
 
 export function RecipesSidebar({ filters, onChange }: Props) {
-  const [search, setSearch] = useState(filters.search || "");
-  const [mobileOpen, setMobileOpen] = useState(false);
   const { data: categories = [] } = useRecipeCategories();
   const { data: ingredientOptions = [] } = useRecipeIngredientOptions();
-  const activeFilterCount = [filters.type, filters.status, filters.categoryId, filters.ingredientFilters?.length ? "ingredients" : undefined].filter(Boolean).length;
-  const applySearch = useEffectEvent((value: string) => {
-    const normalized = value.trim();
-    if (normalized !== (filters.search || "")) {
-      onChange({ ...filters, search: normalized || undefined, page: 1 });
-    }
-  });
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      applySearch(search);
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search]);
-
-  const selectClass =
-    "w-full rounded-lg border bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand";
+  const active = Object.values(filters).filter(Boolean).length;
 
   return (
-    <aside
-      className="w-full shrink-0 border-b bg-white md:w-72 md:border-b-0 md:border-r"
-      style={{ borderColor: "var(--dt-border)" }}>
-      <div className="hidden border-b px-4 py-4 md:block" style={{ borderColor: "var(--dt-border)" }}>
-        <div className="flex items-center gap-2">
-          <Filter className="h-5 w-5 text-brand" />
-          <h2 className="font-semibold">Bộ lọc công thức</h2>
-        </div>
+    <aside className="w-64 border m-4 rounded-xl custom-sidebar-scroll bg-white shadow-xl flex flex-col">
+      <div className="flex items-center justify-between px-4 pt-4 pb-2">
+        <h2 className="font-semibold">Bộ lọc</h2>
+        {active > 0 && (
+          <button type="button" onClick={() => onChange({})} className="text-xs text-brand hover:underline">
+            Xóa tất cả ({active})
+          </button>
+        )}
       </div>
-      <div className="flex gap-2 p-3 md:hidden">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-           <input
-             value={search}
-             onChange={(e) => setSearch(e.target.value)}
-             onKeyDown={(e) => { if (e.key === "Escape") setSearch(""); }}
-             aria-label="Tìm công thức theo mã hoặc tên"
-             placeholder="Tìm mã hoặc tên..."
-             className={`${selectClass} pl-8 pr-9`}
-             style={{ borderColor: "var(--dt-border)" }}
-           />
-           {search && <button type="button" onClick={() => setSearch("")} aria-label="Xóa tìm kiếm" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>}
+      <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-4">
+        <FilterChips
+          label="Trạng thái"
+          options={STATUS_OPTIONS}
+          value={filters.status}
+          onChange={(value) => onChange({ ...filters, status: value as RecipeStatus | undefined })}
+        />
+        <FilterChips
+          label="Loại"
+          options={TYPE_OPTIONS}
+          value={filters.type}
+          onChange={(value) => onChange({ ...filters, type: value as RecipeType | undefined })}
+        />
+        <div>
+          <span className="block text-sm font-medium text-gray-700 mb-2">Nhóm</span>
+          <FilterSearchableSelect
+            options={categories.map((category) => ({ value: String(category.id), label: category.name }))}
+            value={filters.categoryId ? String(filters.categoryId) : ""}
+            onChange={(value) => onChange({ ...filters, categoryId: value ? Number(value) : undefined })}
+            placeholder="Tất cả nhóm"
+            searchPlaceholder="Tìm nhóm..."
+          />
         </div>
-        <button
-          type="button"
-          onClick={() => setMobileOpen((open) => !open)}
-          aria-expanded={mobileOpen}
-          aria-controls="recipe-mobile-filters"
-          className="relative flex min-h-11 items-center gap-2 rounded-lg border px-3 text-sm font-medium text-brand-dark hover:bg-cyan-bg"
-          style={{ borderColor: "var(--dt-border)" }}>
-          <Filter className="h-4 w-4" /> Bộ lọc
-          {activeFilterCount > 0 && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-brand px-1 text-[11px] text-white">{activeFilterCount}</span>}
-          <ChevronDown className={`h-4 w-4 transition-transform ${mobileOpen ? "rotate-180" : ""}`} />
-        </button>
-      </div>
-      <div id="recipe-mobile-filters" className={`${mobileOpen ? "grid" : "hidden"} grid-cols-2 gap-3 border-t p-3 md:flex md:flex-col md:border-t-0 md:p-4`} style={{ borderColor: "var(--dt-border)" }}>
-        <div className="relative col-span-2 hidden md:block">
-          <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-          <input value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") setSearch(""); }} aria-label="Tìm công thức theo mã hoặc tên" placeholder="Tìm mã hoặc tên..." className={`${selectClass} pl-8 pr-9`} style={{ borderColor: "var(--dt-border)" }} />
-          {search && <button type="button" onClick={() => setSearch("")} aria-label="Xóa tìm kiếm" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"><X className="h-4 w-4" /></button>}
-        </div>
-        <div className="col-span-2">
+        <div>
+          <span className="block text-sm font-medium text-gray-700 mb-2">Có nguyên liệu</span>
           <FilterMultiSelect
             options={ingredientOptions}
             values={filters.ingredientFilters || []}
-            onChange={(values) => onChange({ ...filters, ingredientFilters: values.length ? values : undefined, page: 1 })}
-            placeholder="Lọc theo nguyên liệu"
+            onChange={(values) => onChange({ ...filters, ingredientFilters: values.length ? values : undefined })}
+            placeholder="Tất cả nguyên liệu"
             searchPlaceholder="Tìm nguyên liệu..."
-            multiLabel={(count) => `Chứa bất kỳ ${count} nguyên liệu`}
+            multiLabel={(count) => `Có 1 trong ${count} nguyên liệu`}
             panelWidth={440}
           />
         </div>
-        <select
-          value={filters.type || ""}
-          onChange={(e) => onChange({ ...filters, type: (e.target.value || undefined) as RecipeQueryParams["type"], page: 1 })}
-          className={selectClass}
-          style={{ borderColor: "var(--dt-border)" }}>
-          <option value="">Tất cả loại</option>
-          <option value="FINISHED_PRODUCT">Thành phẩm</option>
-          <option value="SEMI_FINISHED">Bán thành phẩm</option>
-        </select>
-        <select
-          value={filters.status || ""}
-          onChange={(e) => onChange({ ...filters, status: (e.target.value || undefined) as RecipeQueryParams["status"], page: 1 })}
-          className={selectClass}
-          style={{ borderColor: "var(--dt-border)" }}>
-          <option value="">Tất cả trạng thái</option>
-          <option value="DRAFT">Bản nháp</option>
-          <option value="PUBLISHED">Đã publish</option>
-          <option value="ARCHIVED">Đã lưu trữ</option>
-        </select>
-        <select
-          value={filters.categoryId || ""}
-          onChange={(e) => onChange({ ...filters, categoryId: e.target.value ? Number(e.target.value) : undefined, page: 1 })}
-          className={`${selectClass} col-span-2`}
-          style={{ borderColor: "var(--dt-border)" }}>
-          <option value="">Tất cả nhóm</option>
-          {categories.map((category) => (
-            <option key={category.id} value={category.id}>{category.name}</option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => {
-            setSearch("");
-            onChange({ page: 1, limit: 15, orderBy: "updatedAt", orderDirection: "desc" });
-          }}
-          className="col-span-2 flex min-h-11 items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm text-gray-600 hover:bg-gray-50"
-          style={{ borderColor: "var(--dt-border)" }}>
-          {activeFilterCount || filters.search ? <RotateCcw className="h-4 w-4" /> : <X className="h-4 w-4" />} Đặt lại
-        </button>
       </div>
     </aside>
+  );
+}
+
+/** Bộ lọc trên điện thoại (bottom sheet), cùng nội dung với sidebar. */
+export function RecipeMobileFilters({
+  filters,
+  onApply,
+  onClose,
+}: {
+  filters: RecipeFilters;
+  onApply: (filters: RecipeFilters) => void;
+  onClose: () => void;
+}) {
+  const { data: categories = [] } = useRecipeCategories();
+  const { data: ingredientOptions = [] } = useRecipeIngredientOptions();
+  const [draft, setDraft] = useState(filters);
+  const pick = (current: string | undefined, next: string[]) => (next[0] === current ? undefined : next[0]);
+
+  return (
+    <MobileFilterSheet
+      activeCount={Object.values(draft).filter(Boolean).length}
+      onReset={() => setDraft({})}
+      onApply={() => onApply(draft)}
+      onClose={onClose}>
+      <FilterSection label="Trạng thái" defaultOpen>
+        <ChipGroup
+          multiple={false}
+          options={STATUS_OPTIONS}
+          values={draft.status ? [draft.status] : []}
+          onChange={(values) => setDraft({ ...draft, status: pick(draft.status, values) as RecipeStatus | undefined })}
+        />
+      </FilterSection>
+      <FilterSection label="Loại" defaultOpen>
+        <ChipGroup
+          multiple={false}
+          options={TYPE_OPTIONS}
+          values={draft.type ? [draft.type] : []}
+          onChange={(values) => setDraft({ ...draft, type: pick(draft.type, values) as RecipeType | undefined })}
+        />
+      </FilterSection>
+      <FilterSection label="Nhóm" defaultOpen>
+        <ChipGroup
+          multiple={false}
+          options={categories.map((category) => ({ value: String(category.id), label: category.name }))}
+          values={draft.categoryId ? [String(draft.categoryId)] : []}
+          onChange={(values) => setDraft({ ...draft, categoryId: values[0] ? Number(values[0]) : undefined })}
+        />
+      </FilterSection>
+      <FilterSection
+        label="Có nguyên liệu"
+        summary={draft.ingredientFilters?.length ? `${draft.ingredientFilters.length} nguyên liệu` : undefined}>
+        <SearchableChecklist
+          options={ingredientOptions}
+          values={draft.ingredientFilters || []}
+          searchPlaceholder="Tìm nguyên liệu..."
+          onChange={(values) => setDraft({ ...draft, ingredientFilters: values.length ? values : undefined })}
+        />
+      </FilterSection>
+    </MobileFilterSheet>
   );
 }

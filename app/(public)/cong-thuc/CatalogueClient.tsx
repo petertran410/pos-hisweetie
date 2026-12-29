@@ -1,25 +1,206 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import * as Dialog from "@radix-ui/react-dialog";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Search, X } from "lucide-react";
+import { DrinkArt } from "@/components/recipes/DrinkArt";
+import { RecipeCard } from "@/components/public-recipes/RecipeCard";
+import { TablePagination } from "@/components/shared/TablePagination";
+import { garnishOf, layersFromName, recipeDisplayName, vesselOf } from "@/lib/recipes/drink";
 import type { RecipeListResponse } from "@/lib/public-recipes/types";
-import styles from "./feature.module.css";
+import styles from "@/components/public-recipes/recipes.module.css";
 
-const typeLabel = (type: string) => type === "FINISHED_PRODUCT" ? "Thành phẩm" : "Bán thành phẩm";
+export type CatalogueQuery = {
+  search: string;
+  type: string;
+  categoryId: string;
+  sort: "newest" | "name" | "cost";
+  page: number;
+};
 
-export default function CatalogueClient({ result, query }: { result: RecipeListResponse; query: { search: string; type: string; categoryId: string; sort: "newest" | "name" | "cost"; page: number } }) {
+const SORTS: Array<{ value: CatalogueQuery["sort"]; label: string }> = [
+  { value: "newest", label: "Mới nhất" },
+  { value: "name", label: "Tên A–Z" },
+  { value: "cost", label: "Giá nguyên liệu thấp" },
+];
+
+const TYPE_LABEL: Record<string, string> = { FINISHED_PRODUCT: "Món hoàn chỉnh", SEMI_FINISHED: "Phần chuẩn bị sẵn" };
+
+export default function CatalogueClient({ result, query }: { result: RecipeListResponse; query: CatalogueQuery }) {
   const router = useRouter();
+  const [pending, startTransition] = useTransition();
   const [search, setSearch] = useState(query.search);
-  const [filterOpen, setFilterOpen] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
-  const update = (next: Partial<typeof query>) => { const values = { ...query, ...next }; const qs = new URLSearchParams(); Object.entries(values).forEach(([key, value]) => { if (value && value !== "newest" && value !== 1) qs.set(key, String(value)); }); router.push(`/cong-thuc${qs.toString() ? `?${qs}` : ""}`); setFilterOpen(false); };
-  useEffect(() => { const handle = (event: KeyboardEvent) => { if (event.key === "/" && document.activeElement !== searchRef.current) { event.preventDefault(); searchRef.current?.focus(); } }; document.addEventListener("keydown", handle); return () => document.removeEventListener("keydown", handle); }, []);
-  const clear = () => { setSearch(""); update({ search: "", type: "", categoryId: "", page: 1 }); };
-  return <main className={styles.main}><section className={`${styles.hero} ${styles.wrap}`}><div><h1>Để mỗi ly trà bắt đầu từ một nền tảng tốt.</h1><p>Thư viện công thức pha chế dành cho đối tác F&amp;B. Từ nền trà, bán thành phẩm đến ly hoàn thiện, mọi thông tin được trình bày để đội ngũ dễ thử nghiệm và chuyển giao.</p></div><div className={styles.heroNote}><strong>Tra cứu nhanh, pha chế nhất quán.</strong>Chọn một công thức để xem định lượng, quy trình và tài liệu tải về.</div></section>
-    <section className={`${styles.toolbar} ${styles.wrap}`}><div className={styles.chips}>{[{ value: "", label: "Tất cả" }, { value: "FINISHED_PRODUCT", label: "Thành phẩm" }, { value: "SEMI_FINISHED", label: "Bán thành phẩm" }].map(type => <button key={type.value || "all"} className={styles.chip} aria-pressed={query.type === type.value} onClick={() => update({ type: type.value, page: 1 })}>{type.label}</button>)}</div><div className={styles.toolbarRight}><form onSubmit={event => { event.preventDefault(); update({ search, page: 1 }); }}><label htmlFor="recipe-search" className="sr-only">Tìm công thức</label><input ref={searchRef} id="recipe-search" className={styles.select} type="search" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); setSearch(""); update({ search: "", page: 1 }); searchRef.current?.blur(); } }} placeholder="Tìm công thức…" aria-label="Tìm công thức" /></form><button className={`${styles.button} ${styles.mobileFilterButton}`} onClick={() => setFilterOpen(true)}>Bộ lọc</button><span>{result.total} công thức</span><label htmlFor="recipe-sort" className="sr-only">Sắp xếp</label><select id="recipe-sort" className={styles.select} value={query.sort} onChange={event => update({ sort: event.target.value as typeof query.sort, page: 1 })}><option value="newest">Mới nhất</option><option value="name">A–Z</option><option value="cost">Chi phí thấp đến cao</option></select></div></section>
-    <section className={`${styles.catalogue} ${styles.wrap}`}><div className={styles.resultsHead}><h2>{query.categoryId ? result.categories.find(category => String(category.id) === query.categoryId)?.name || "Công thức" : "Tất cả công thức"}</h2><span className={styles.resultHint}>{query.search ? `Kết quả cho “${query.search}”` : "Cập nhật theo mùa và nhu cầu quầy"}</span></div>{result.data.length ? <><div className={styles.grid}>{result.data.map(recipe => <article className={styles.card} key={recipe.slug}><Link href={`/cong-thuc/${recipe.slug}`} aria-label={`Xem công thức ${recipe.name}`}><div className={styles.cardImage}>{recipe.thumbnail ? <Image src={recipe.thumbnail} alt={recipe.name} fill sizes="(max-width: 800px) 100vw, 33vw" unoptimized /> : <div className={styles.fallback}>Ảnh công thức đang được cập nhật</div>}</div><div className={styles.kicker}><span className={styles.dot} />{typeLabel(recipe.type)}{recipe.category ? ` · ${recipe.category.name}` : ""}</div><h3>{recipe.name}</h3><p>{recipe.description || "Công thức chuẩn hóa dành cho vận hành quầy pha chế."}</p><div className={styles.mediaMeta} role="list" aria-label={`Media của ${recipe.name}`}><span className={styles.mediaItem} role="listitem">Ảnh {recipe.mediaCounts.images}</span>{recipe.mediaCounts.videos > 0 && <span className={styles.mediaItem} role="listitem">Video {recipe.mediaCounts.videos}</span>}<span className={styles.mediaItem} role="listitem">PDF</span></div></Link></article>)}</div><nav className={styles.pagination} aria-label="Phân trang catalogue">{result.page > 1 && <button className={styles.button} onClick={() => update({ page: result.page - 1 })}>Trang trước</button>}<span>Trang {result.page}</span>{result.page * result.limit < result.total && <button className={styles.button} onClick={() => update({ page: result.page + 1 })}>Trang tiếp theo</button>}</nav></> : <div className={styles.empty}><h3>Chưa có công thức phù hợp</h3><p>Thử xóa từ khóa hoặc chọn lại bộ lọc để xem thêm.</p><button className={styles.button} onClick={clear}>Xóa bộ lọc</button></div>}</section>
-    <Dialog.Root open={filterOpen} onOpenChange={setFilterOpen}><Dialog.Portal><Dialog.Overlay className={styles.filterOverlay} /><Dialog.Content className={styles.filterSheet} aria-describedby={undefined}><Dialog.Title id="filter-heading">Bộ lọc catalogue</Dialog.Title><label htmlFor="mobile-category">Nhóm công thức</label><select id="mobile-category" className={styles.select} value={query.categoryId} onChange={event => update({ categoryId: event.target.value, page: 1 })}><option value="">Mọi nhóm</option>{result.categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select><div className={styles.actions}><Dialog.Close className={`${styles.button} ${styles.primary}`}>Xem kết quả</Dialog.Close><button className={styles.button} onClick={clear}>Xóa bộ lọc</button></div></Dialog.Content></Dialog.Portal></Dialog.Root></main>;
+  const listRef = useRef<HTMLElement>(null);
+
+  const go = (next: Partial<CatalogueQuery>) => {
+    const values = { ...query, page: 1, ...next };
+    const params = new URLSearchParams();
+    if (values.search) params.set("search", values.search);
+    if (values.type) params.set("type", values.type);
+    if (values.categoryId) params.set("categoryId", values.categoryId);
+    if (values.sort !== "newest") params.set("sort", values.sort);
+    if (values.page > 1) params.set("page", String(values.page));
+    startTransition(() => router.push(`/cong-thuc${params.size ? `?${params}` : ""}`, { scroll: false }));
+  };
+
+  // Phím "/" nhảy vào ô tìm
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      if (event.key !== "/" || target.closest("input, textarea")) return;
+      event.preventDefault();
+      searchRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
+
+  const filtered = !!(query.search || query.categoryId || query.type);
+  const clear = () => {
+    setSearch("");
+    go({ search: "", type: "", categoryId: "" });
+  };
+
+  // Món uống trước, phần chuẩn bị sẵn (trà ủ, thạch, foam) sau
+  const categories = [...result.categories].sort(
+    (a, b) => Number(a.type === "SEMI_FINISHED") - Number(b.type === "SEMI_FINISHED"),
+  );
+  const activeCategory = categories.find((category) => String(category.id) === query.categoryId);
+
+  // 4 ly khác màu xếp trên quầy ở đầu trang
+  const shelf: Array<{ slug: string; name: string; layers: ReturnType<typeof layersFromName> }> = [];
+  for (const recipe of result.data) {
+    const name = recipeDisplayName(recipe.name, recipe.category?.name);
+    if (vesselOf(recipe.category?.name, name) !== "glass") continue;
+    const layers = layersFromName(name, "glass");
+    if (shelf.some((item) => item.layers[0].color === layers[0].color)) continue;
+    shelf.push({ slug: recipe.slug, name, layers });
+    if (shelf.length === 4) break;
+  }
+  const showShelf = !filtered && query.page === 1 && shelf.length >= 3;
+
+  return (
+    <main>
+      <section className={styles.hero}>
+        <div className={`public-wrap ${styles.heroInner} ${showShelf ? "" : styles.heroCompact}`}>
+          <div className={styles.heroCopy}>
+            <h1>Công thức pha chế cho quán của bạn</h1>
+            {showShelf && <p>Định lượng rõ ràng, làm theo từng bước, tải về in dán quầy được ngay.</p>}
+            <form
+              role="search"
+              className={styles.search}
+              onSubmit={(event) => {
+                event.preventDefault();
+                go({ search: search.trim() });
+              }}>
+              <Search aria-hidden="true" />
+              <input
+                ref={searchRef}
+                type="search"
+                enterKeyHint="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                aria-label="Tìm công thức"
+                placeholder="Tên món, nguyên liệu"
+              />
+              {search && (
+                <button
+                  type="button"
+                  className={styles.searchClear}
+                  aria-label="Xóa chữ đang tìm"
+                  onClick={() => {
+                    setSearch("");
+                    if (query.search) go({ search: "" });
+                    searchRef.current?.focus();
+                  }}>
+                  <X aria-hidden="true" />
+                </button>
+              )}
+              <button type="submit" className={styles.searchSubmit}>
+                Tìm
+              </button>
+            </form>
+          </div>
+          {showShelf && (
+            <ul className={styles.shelf} aria-label="Công thức mới">
+              {shelf.map((item) => (
+                <li key={item.slug}>
+                  <Link href={`/cong-thuc/${item.slug}`} aria-label={item.name} title={item.name}>
+                    <DrinkArt vessel="glass" layers={item.layers} garnish={garnishOf(item.name)} />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      <section ref={listRef} className={`public-wrap ${styles.list}`} aria-busy={pending}>
+        <div className={styles.filters}>
+          <div className={styles.chips} role="group" aria-label="Nhóm công thức">
+            <button type="button" aria-pressed={!query.categoryId && !query.type} onClick={() => go({ categoryId: "", type: "" })}>
+              Tất cả
+            </button>
+            {categories.map((category) => (
+              <button
+                key={category.id}
+                type="button"
+                aria-pressed={String(category.id) === query.categoryId}
+                onClick={() => go({ categoryId: String(category.id), type: "" })}>
+                {category.name}
+              </button>
+            ))}
+          </div>
+          <div className={styles.sort} role="group" aria-label="Sắp xếp">
+            {SORTS.map((sort) => (
+              <button key={sort.value} type="button" aria-pressed={query.sort === sort.value} onClick={() => go({ sort: sort.value })}>
+                {sort.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <h2 className={styles.listTitle} aria-live="polite">
+          {result.total} công thức
+          {activeCategory ? ` ${activeCategory.name.toLowerCase()}` : TYPE_LABEL[query.type] ? `, ${TYPE_LABEL[query.type].toLowerCase()}` : ""}
+          {query.search && ` cho “${query.search}”`}
+        </h2>
+
+        {result.data.length ? (
+          <>
+            <div className={`${styles.grid} ${pending ? styles.pending : ""}`}>
+              {result.data.map((recipe) => (
+                <RecipeCard key={recipe.slug} recipe={recipe} showCost={query.sort === "cost"} />
+              ))}
+            </div>
+            <div className={styles.pager}>
+              <TablePagination
+                framed={false}
+                hideOnSinglePage
+                page={result.page}
+                total={result.total}
+                limit={result.limit}
+                unit="công thức"
+                loading={pending}
+                onPageChange={(page) => {
+                  go({ page });
+                  listRef.current?.scrollIntoView({ block: "start" });
+                }}
+              />
+            </div>
+          </>
+        ) : (
+          <div className={styles.empty}>
+            <h3>Chưa có công thức nào khớp</h3>
+            <p>Thử tên nguyên liệu ngắn hơn, ví dụ “đào” hoặc “chanh leo”.</p>
+            <button type="button" className={styles.button} onClick={clear}>
+              Xem tất cả công thức
+            </button>
+          </div>
+        )}
+      </section>
+    </main>
+  );
 }

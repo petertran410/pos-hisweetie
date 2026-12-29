@@ -141,9 +141,9 @@ export function usePublishRecipe() {
       client.setQueryData(["recipes", "detail", recipe.id], recipe);
       client.invalidateQueries({ queryKey: ["recipes"] });
       client.invalidateQueries({ queryKey: ["recipe-ingredient-options"] });
-      toast.success("Đã publish công thức");
+      toast.success("Đã công khai công thức");
     },
-    onError: (e) => toast.error(errorMessage(e, "Không thể publish công thức")),
+    onError: (e) => toast.error(errorMessage(e, "Không thể công khai công thức")),
   });
 }
 
@@ -155,9 +155,9 @@ export function useUnpublishRecipe() {
       client.setQueryData(["recipes", "detail", recipe.id], recipe);
       client.invalidateQueries({ queryKey: ["recipes"] });
       client.invalidateQueries({ queryKey: ["recipes", "detail", recipe.id] });
-      toast.success("Đã bỏ phiên bản công khai");
+      toast.success("Đã ngừng công khai");
     },
-    onError: (e) => toast.error(errorMessage(e, "Không thể bỏ phiên bản công khai")),
+    onError: (e) => toast.error(errorMessage(e, "Không thể ngừng công khai")),
   });
 }
 

@@ -1,5 +1,16 @@
-import styles from "./feature.module.css";
+import styles from "@/components/public-recipes/recipes.module.css";
 
 export default function Loading() {
-  return <main className={styles.main}><section className={`${styles.catalogue} ${styles.wrap}`} aria-busy="true" aria-label="Đang tải catalogue"><div className={styles.grid}>{Array.from({ length: 6 }, (_, index) => <div className={styles.skeleton} key={index} />)}</div></section></main>;
+  return (
+    <main aria-busy="true" aria-label="Đang tải công thức">
+      <div className={`${styles.hero} ${styles.heroSkeleton}`} />
+      <div className={`public-wrap ${styles.list}`}>
+        <div className={styles.grid}>
+          {Array.from({ length: 8 }, (_, index) => (
+            <div className={styles.skeleton} key={index} />
+          ))}
+        </div>
+      </div>
+    </main>
+  );
 }

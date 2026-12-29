@@ -10,8 +10,8 @@ type Params = Promise<{ slug: string }>;
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const { slug } = await params;
   const recipe = await getPublicRecipe(slug);
-  if (!recipe) return { title: "Không tìm thấy công thức | Diệp Trà" };
-  return { title: `${recipe.name} | Diệp Trà`, description: recipe.description || `Công thức ${recipe.name} từ Diệp Trà.`, alternates: { canonical: `/cong-thuc/${recipe.slug}` }, openGraph: { title: recipe.name, description: recipe.description || undefined, images: recipe.thumbnail ? [recipe.thumbnail] : [] } };
+  if (!recipe) return { title: { absolute: "Không tìm thấy công thức | LerMao & Trà Phượng Hoàng" } };
+  return { title: { absolute: `${recipe.name} | LerMao & Trà Phượng Hoàng` }, description: recipe.description || `Công thức ${recipe.name} cho quán: định lượng và các bước làm.`, alternates: { canonical: `/cong-thuc/${recipe.slug}` }, openGraph: { title: recipe.name, description: recipe.description || undefined, images: recipe.thumbnail ? [recipe.thumbnail] : [] } };
 }
 
 export default async function RecipeDetailPage({ params }: { params: Params }) {
