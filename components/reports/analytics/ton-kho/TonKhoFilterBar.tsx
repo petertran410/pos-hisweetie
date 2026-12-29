@@ -2,7 +2,6 @@
 
 import type { ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
-import { DatePickerInput } from "@/components/ui/DatePickerInput";
 import {
   FilterMultiSelect,
   FilterSearchableSelect,
@@ -13,7 +12,7 @@ import type {
   TonKhoFilters,
 } from "@/lib/api/analytics-ton-kho";
 import { optionLabel } from "../mua-hang/muaHangFormat";
-import { endOfLastMonth, shiftDay, todayVn } from "./tonKhoDate";
+import { StockDateFilter } from "./StockDateFilter";
 
 const STOCK_OPTIONS: { value: StockState; label: string }[] = [
   { value: "positive", label: "Còn hàng" },
@@ -41,15 +40,6 @@ export function TonKhoFilterBar({
 }) {
   const set = (patch: Partial<TonKhoFilters>) =>
     onChange({ ...filters, ...patch });
-  const today = todayVn();
-  const date = filters.date ?? today;
-  // Hôm nay = không gửi ngày, để mở trang qua nửa đêm vẫn là ngày hiện tại.
-  const setDate = (d: string) => set({ date: d && d < today ? d : undefined });
-  const presets = [
-    { label: "Hôm nay", date: today },
-    { label: "Hôm qua", date: shiftDay(today, -1) },
-    { label: "Cuối tháng trước", date: endOfLastMonth(today) },
-  ];
 
   const list = (values: string[] = []) =>
     values.map((v) => ({ value: v, label: optionLabel(v, options?.blank) }));
@@ -74,30 +64,11 @@ export function TonKhoFilterBar({
   return (
     <div className="dt-panel p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2.5">
-        <span
-          className="text-[13px] font-medium"
-          style={{ color: "var(--dt-text-secondary)" }}>
-          Tồn đến hết ngày
-        </span>
-        <div className="w-36">
-          <DatePickerInput
-            value={date}
-            onChange={setDate}
-            minDate={minDate}
-            maxDate={today}
-          />
-        </div>
-        <div className="dt-seg dt-seg-sm">
-          {presets.map((p) => (
-            <button
-              key={p.label}
-              type="button"
-              data-on={date === p.date}
-              onClick={() => setDate(p.date)}>
-              {p.label}
-            </button>
-          ))}
-        </div>
+        <StockDateFilter
+          value={filters.date}
+          onChange={(date) => set({ date })}
+          minDate={minDate}
+        />
         <div className="flex-1" />
         {dirty && (
           <button

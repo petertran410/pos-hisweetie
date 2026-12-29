@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/config/api";
+import type { StockState } from "@/lib/api/analytics-ton-kho";
 
 // Báo cáo Phân tích › Kế Toán (thay Power BI "Báo Cáo Kế Toán", accounting_dataset).
 // Backend: /reports/analytics/ke-toan/*
@@ -10,6 +11,10 @@ export const KE_TOAN_BLANK = "__blank__";
 
 // ── Mapping Misa ────────────────────────────────────────────────────────────
 export interface MisaFilters {
+  /** Tồn đến hết ngày này (YYYY-MM-DD). Bỏ trống = hôm nay. */
+  date?: string;
+  /** Bỏ trống = mọi sản phẩm. */
+  stock?: StockState;
   productTypes?: string[];
   productNames?: string[];
 }
@@ -20,16 +25,21 @@ export interface MisaRow {
   productType: string | null;
   category: string | null;
   origin: string | null;
-  misaCode: string;
-  misaName: string;
-  misaUnit: string;
-  onhandHn: number | null;
-  onhandSg: number | null;
+  misaCode: string | null;
+  misaName: string | null;
+  misaUnit: string | null;
+  /** Tồn POS đến hết ngày xem. */
+  onhandHn: number;
+  onhandSg: number;
 }
 
 export interface MisaReport {
+  date: string;
+  today: string;
+  /** Ngày sớm nhất có đủ thẻ kho. */
+  minDate: string;
   rows: MisaRow[];
-  totals: { onhandHn: number | null; onhandSg: number | null };
+  totals: { onhandHn: number; onhandSg: number };
   options: { productTypes: string[]; productNames: string[] };
   updatedAt: string;
 }
