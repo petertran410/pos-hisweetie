@@ -4,7 +4,9 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { ShieldCheck, X } from "lucide-react";
 import { LoadingButton } from "@/components/ui/LoadingButton";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 import { usePcActions } from "@/lib/hooks/usePriceChange";
+import { sendBackOptions } from "@/lib/price-change/constants";
 import type { PcDecision, PcTicketDetail } from "@/lib/types/price-change";
 import { PriceChangeItemsTable } from "./PriceChangeItemsTable";
 
@@ -28,6 +30,11 @@ export function PriceChangeDecisionModal({
   const mutation = kind === "KTT" ? actions.kttDecision : actions.ceoDecision;
   const [note, setNote] = useState("");
   const [end, setEnd] = useState(false);
+  // CEO từ chối: chọn phòng nhận lại phiếu
+  const targets = ticket.access.sendBackTargets;
+  const [toStage, setToStage] = useState<string>(
+    targets.includes("PROPOSAL") ? "PROPOSAL" : (targets[0] ?? ""),
+  );
   const [error, setError] = useState<string | null>(null);
   const pending = (d: PcDecision) =>
     mutation.isPending && mutation.variables?.decision === d;
@@ -43,6 +50,10 @@ export function PriceChangeDecisionModal({
         decision,
         note: text || undefined,
         end: decision === "REJECTED" ? end : undefined,
+        toStage:
+          kind === "CEO" && decision === "REJECTED" && !end
+            ? toStage
+            : undefined,
       },
       { onSuccess: onClose },
     );
@@ -106,6 +117,20 @@ export function PriceChangeDecisionModal({
             />
             {error && <p className="mt-1 text-xs text-red-600">{error}</p>}
           </div>
+          {kind === "CEO" && !end && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Khi từ chối, trả phiếu về
+              </label>
+              <SearchableSelect
+                variant="form"
+                options={sendBackOptions(targets)}
+                value={toStage}
+                onChange={setToStage}
+                placeholder="Chọn phòng nhận lại phiếu"
+              />
+            </div>
+          )}
           <label className="flex items-center gap-2 text-sm text-gray-700">
             <input
               type="checkbox"

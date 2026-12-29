@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
+  BellRing,
   ClipboardCheck,
   CornerUpLeft,
   Loader2,
@@ -14,7 +15,9 @@ import {
 import {
   useNewProductPrice,
   useNppActions,
+  useNppReviewCandidates,
 } from "@/lib/hooks/useNewProductPrice";
+import { ReviewRequestModal } from "@/components/shared/ReviewRequestModal";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { JourneyStepper } from "@/components/journey/JourneyStepper";
 import {
@@ -23,6 +26,7 @@ import {
   NPP_STATUS_COLOR,
   NPP_STATUS_LABEL,
   fmtDateTime,
+  sendBackOptions,
 } from "@/lib/new-product-price/constants";
 import type { NppTicketDetail } from "@/lib/types/new-product-price";
 import { stageMilestones } from "./stage-milestones";
@@ -255,13 +259,22 @@ function ActionFooter({
     autoOpen ? primary : null,
   );
   const [reason, setReason] = useState<ReasonKind | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const candidates = useNppReviewCandidates(reviewing);
   useEffect(() => {
     if (autoOpen) onAutoOpened?.();
     // Chỉ chạy lúc mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!primary && !editOnly && !can("END") && !can("SEND_BACK")) return null;
+  if (
+    !primary &&
+    !editOnly &&
+    !can("END") &&
+    !can("SEND_BACK") &&
+    !can("REQUEST_REVIEW")
+  )
+    return null;
   const close = () => setModal(null);
 
   return (
@@ -276,7 +289,12 @@ function ActionFooter({
           <button
             onClick={() => setReason("sendBack")}
             className={BTN_SECONDARY}>
-            <CornerUpLeft className="w-3.5 h-3.5" /> Trả về Thu Mua
+            <CornerUpLeft className="w-3.5 h-3.5" /> Trả về
+          </button>
+        )}
+        {can("REQUEST_REVIEW") && (
+          <button onClick={() => setReviewing(true)} className={BTN_SECONDARY}>
+            <BellRing className="w-3.5 h-3.5" /> Nhắc xem lại
           </button>
         )}
       </div>
@@ -333,13 +351,31 @@ function ActionFooter({
       )}
       {reason === "sendBack" && (
         <NewProductPriceReasonModal
-          title="Trả về Phòng Thu Mua"
+          title="Trả phiếu về"
+          targets={sendBackOptions(ticket.access.sendBackTargets)}
           label="Lý do / thông tin cần bổ sung"
           confirmText="Trả về"
           loading={actions.sendBack.isPending}
           onClose={() => setReason(null)}
-          onSubmit={(r) =>
-            actions.sendBack.mutate(r, { onSuccess: () => setReason(null) })
+          onSubmit={(r, _, toStage) =>
+            actions.sendBack.mutate(
+              { reason: r, toStage },
+              { onSuccess: () => setReason(null) },
+            )
+          }
+        />
+      )}
+      {reviewing && (
+        <ReviewRequestModal
+          subtitle={`${ticket.code} · ${ticket.productName}`}
+          candidates={candidates.data ?? []}
+          loadingCandidates={candidates.isLoading}
+          loading={actions.requestReview.isPending}
+          onClose={() => setReviewing(false)}
+          onSubmit={(v) =>
+            actions.requestReview.mutate(v, {
+              onSuccess: () => setReviewing(false),
+            })
           }
         />
       )}

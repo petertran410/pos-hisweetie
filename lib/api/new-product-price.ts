@@ -1,4 +1,5 @@
 import { apiClient } from "@/lib/config/api";
+import type { ReviewCandidate } from "@/components/shared/ReviewRequestModal";
 import type { MisaInventoryItem } from "@/lib/api/misa";
 import type {
   NppApplyInput,
@@ -78,8 +79,23 @@ export const newProductPriceApi = {
     apiClient.patch<NppTicketDetail>(`${BASE}/${id}`, body),
   complete: (id: number) =>
     apiClient.post<NppTicketDetail>(`${BASE}/${id}/complete`),
-  sendBack: (id: number, reason: string) =>
-    apiClient.post<NppTicketDetail>(`${BASE}/${id}/send-back`, { reason }),
+  sendBack: (id: number, reason: string, toStage: string) =>
+    apiClient.post<NppTicketDetail>(`${BASE}/${id}/send-back`, {
+      reason,
+      toStage,
+    }),
+  reviewCandidates: () =>
+    apiClient.get<ReviewCandidate[]>(`${BASE}/review-candidates`),
+  requestReview: (
+    id: number,
+    body: { content: string; mentionUserIds: number[] },
+  ) =>
+    apiClient.post<{
+      ticket: NppTicketDetail;
+      sent: number;
+      failed: number;
+      groupError: string | null;
+    }>(`${BASE}/${id}/review-requests`, body, 60_000),
   sendKtt: (id: number) =>
     apiClient.post<NppTicketDetail>(`${BASE}/${id}/chief-accountant/send`),
   kttDecision: (id: number, decision: NppDecision, note?: string) =>
@@ -92,11 +108,13 @@ export const newProductPriceApi = {
     decision: NppDecision,
     note?: string,
     end?: boolean,
+    toStage?: string,
   ) =>
     apiClient.post<NppTicketDetail>(`${BASE}/${id}/ceo/decision`, {
       decision,
       note,
       end,
+      toStage,
     }),
   applyPreview: (id: number, productCode?: string) =>
     apiClient.get<NppApplyPreview>(

@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { priceChangeApi } from "@/lib/api/price-change";
 import { useAuthStore } from "@/lib/store/auth";
-import { PC_STAGE_LABEL } from "@/lib/price-change/constants";
+import { PC_STAGE_LABEL, sendBackOptions } from "@/lib/price-change/constants";
 import type {
   PcConfigInput,
   PcDecision,
@@ -163,6 +163,15 @@ export function useSavePriceChange(id: number | null) {
   });
 }
 
+/** Người có thể tag xem lại phiếu (chỉ tải khi mở modal). */
+export function usePcReviewCandidates(enabled: boolean) {
+  return useQuery({
+    queryKey: ["price-change-review-candidates"],
+    queryFn: () => priceChangeApi.reviewCandidates(),
+    enabled,
+  });
+}
+
 /** Các thao tác chuyển bước trên 1 phiếu (mỗi hàm 1 mutation). */
 export function usePcActions(id: number) {
   const refresh = useRefresh();
@@ -172,7 +181,12 @@ export function usePcActions(id: number) {
     qc.invalidateQueries({ queryKey: [PREVIEW_KEY, id] });
     toast.success(msg);
   };
-  type DecisionVars = { decision: PcDecision; note?: string; end?: boolean };
+  type DecisionVars = {
+    decision: PcDecision;
+    note?: string;
+    end?: boolean;
+    toStage?: string;
+  };
   return {
     submit: useMutation({
       mutationFn: () => priceChangeApi.submit(id),
@@ -187,19 +201,36 @@ export function usePcActions(id: number) {
     }),
     ceoDecision: useMutation({
       mutationFn: (v: DecisionVars) =>
-        priceChangeApi.ceoDecision(id, v.decision, v.note, v.end),
+        priceChangeApi.ceoDecision(id, v.decision, v.note, v.end, v.toStage),
       onSuccess: done("Đã ghi quyết định của CEO"),
       onError: errorToast("Không ghi được"),
     }),
     sendBack: useMutation({
-      mutationFn: (reason: string) => priceChangeApi.sendBack(id, reason),
-      onSuccess: done("Đã trả về người đề xuất"),
+      mutationFn: (v: { reason: string; toStage: string }) =>
+        priceChangeApi.sendBack(id, v.reason, v.toStage),
+      onSuccess: (d) =>
+        done(`Đã trả về ${sendBackOptions([d.stage])[0].label}`)(d),
       onError: errorToast("Không trả về được"),
     }),
     apply: useMutation({
       mutationFn: () => priceChangeApi.apply(id),
       onSuccess: done("Đã áp dụng giá mới lên POS"),
       onError: errorToast("Không áp dụng được"),
+    }),
+    requestReview: useMutation({
+      mutationFn: (v: { content: string; mentionUserIds: number[] }) =>
+        priceChangeApi.requestReview(id, v),
+      onSuccess: (r) => {
+        refresh(r.ticket);
+        if (r.failed || r.groupError) {
+          toast.warning(
+            `Đã gửi ${r.sent} tin riêng${r.failed ? `, ${r.failed} tin lỗi` : ""}${r.groupError ? "; chưa gửi được vào nhóm Lark" : ""} — xem ở Trao đổi & lịch sử`,
+          );
+        } else {
+          toast.success(`Đã nhắc ${r.sent} người xem lại`);
+        }
+      },
+      onError: errorToast("Không gửi được"),
     }),
     end: useMutation({
       mutationFn: (reason: string) => priceChangeApi.end(id, reason),

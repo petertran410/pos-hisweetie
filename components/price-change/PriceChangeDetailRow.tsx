@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  BellRing,
   ClipboardCheck,
   CornerUpLeft,
   FileText,
@@ -10,7 +11,12 @@ import {
   Tags,
   XCircle,
 } from "lucide-react";
-import { usePcActions, usePriceChange } from "@/lib/hooks/usePriceChange";
+import {
+  usePcActions,
+  usePcReviewCandidates,
+  usePriceChange,
+} from "@/lib/hooks/usePriceChange";
+import { ReviewRequestModal } from "@/components/shared/ReviewRequestModal";
 import { CodeLink } from "@/components/shared/CodeLink";
 import { JourneyStepper } from "@/components/journey/JourneyStepper";
 import { NewProductPriceReasonModal } from "@/components/new-product-price/NewProductPriceReasonModal";
@@ -20,6 +26,7 @@ import {
   PC_STATUS_COLOR,
   PC_STATUS_LABEL,
   fmtDateTime,
+  sendBackOptions,
   shownStatus,
 } from "@/lib/price-change/constants";
 import type { PcTicketDetail } from "@/lib/types/price-change";
@@ -288,13 +295,21 @@ function ActionFooter({
     autoOpen ? primary : null,
   );
   const [reason, setReason] = useState<ReasonKind | null>(null);
+  const [reviewing, setReviewing] = useState(false);
+  const candidates = usePcReviewCandidates(reviewing);
   useEffect(() => {
     if (autoOpen) onAutoOpened?.();
     // Chỉ chạy lúc mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  if (!primary && !can("END") && !can("SEND_BACK")) return null;
+  if (
+    !primary &&
+    !can("END") &&
+    !can("SEND_BACK") &&
+    !can("REQUEST_REVIEW")
+  )
+    return null;
   const close = () => setModal(null);
 
   return (
@@ -309,7 +324,12 @@ function ActionFooter({
           <button
             onClick={() => setReason("sendBack")}
             className={BTN_SECONDARY}>
-            <CornerUpLeft className="w-3.5 h-3.5" /> Trả về người đề xuất
+            <CornerUpLeft className="w-3.5 h-3.5" /> Trả về
+          </button>
+        )}
+        {can("REQUEST_REVIEW") && (
+          <button onClick={() => setReviewing(true)} className={BTN_SECONDARY}>
+            <BellRing className="w-3.5 h-3.5" /> Nhắc xem lại
           </button>
         )}
       </div>
@@ -353,13 +373,31 @@ function ActionFooter({
       )}
       {reason === "sendBack" && (
         <NewProductPriceReasonModal
-          title="Trả về người đề xuất"
+          title="Trả phiếu về"
+          targets={sendBackOptions(ticket.access.sendBackTargets)}
           label="Lý do trả về"
           confirmText="Trả về"
           loading={actions.sendBack.isPending}
           onClose={() => setReason(null)}
-          onSubmit={(r) =>
-            actions.sendBack.mutate(r, { onSuccess: () => setReason(null) })
+          onSubmit={(r, _, toStage) =>
+            actions.sendBack.mutate(
+              { reason: r, toStage },
+              { onSuccess: () => setReason(null) },
+            )
+          }
+        />
+      )}
+      {reviewing && (
+        <ReviewRequestModal
+          subtitle={`${ticket.code} · ${ticket.summary.productCount} sản phẩm`}
+          candidates={candidates.data ?? []}
+          loadingCandidates={candidates.isLoading}
+          loading={actions.requestReview.isPending}
+          onClose={() => setReviewing(false)}
+          onSubmit={(v) =>
+            actions.requestReview.mutate(v, {
+              onSuccess: () => setReviewing(false),
+            })
           }
         />
       )}

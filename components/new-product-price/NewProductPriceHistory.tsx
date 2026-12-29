@@ -35,6 +35,7 @@ const EVENT_LABEL: Record<string, string> = {
   APPLIED: "Áp dụng vào hàng hóa",
   ENDED: "Kết thúc phiếu",
   COMMENT: "Bình luận",
+  REVIEW_REQUESTED: "Nhắc xem lại",
   IMPORTED: "Nhập từ Lark",
   NOTIFY: "Gửi thông báo",
 };
@@ -130,7 +131,7 @@ function EventBody({ e }: { e: NppEvent }) {
       </ul>
     );
   }
-  if (e.type === "NOTIFY") {
+  if (e.type === "NOTIFY" || e.type === "REVIEW_REQUESTED") {
     const recipients = (data.recipients as NppDelivery[]) ?? [];
     const intended = (data.intended as { name: string }[] | undefined) ?? [];
     const group = data.group as NppGroupDelivery | undefined;

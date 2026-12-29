@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import { MessageSquareWarning, X } from "lucide-react";
 import { LoadingButton } from "@/components/ui/LoadingButton";
+import { SearchableSelect } from "@/components/ui/SearchableSelect";
 
 /** Modal nhập lý do (trả về, từ chối, kết thúc phiếu). */
 export function NewProductPriceReasonModal({
@@ -12,6 +13,7 @@ export function NewProductPriceReasonModal({
   confirmText,
   danger = false,
   checkboxLabel,
+  targets,
   loading,
   onClose,
   onSubmit,
@@ -21,13 +23,19 @@ export function NewProductPriceReasonModal({
   confirmText: string;
   danger?: boolean;
   checkboxLabel?: string;
+  /** Các bước có thể trả phiếu về; có thì bắt buộc chọn. */
+  targets?: { value: string; label: string }[];
   loading?: boolean;
   onClose: () => void;
-  onSubmit: (reason: string, checked: boolean) => void;
+  onSubmit: (reason: string, checked: boolean, target: string) => void;
 }) {
   const [reason, setReason] = useState("");
   const [checked, setChecked] = useState(false);
-  const ok = reason.trim().length > 0;
+  // Chỉ có 1 lựa chọn thì chọn sẵn
+  const [target, setTarget] = useState(
+    targets?.length === 1 ? targets[0].value : "",
+  );
+  const ok = reason.trim().length > 0 && (!targets || !!target);
 
   return createPortal(
     <div
@@ -48,6 +56,23 @@ export function NewProductPriceReasonModal({
           </button>
         </div>
         <div className="flex-1 overflow-auto p-5 space-y-4">
+          {targets && (
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Trả về <span className="text-red-500">*</span>
+              </label>
+              <SearchableSelect
+                variant="form"
+                options={targets}
+                value={target}
+                onChange={setTarget}
+                placeholder="Chọn phòng nhận lại phiếu"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Phòng này sửa xong thì phiếu đi lại tuần tự qua các bước sau.
+              </p>
+            </div>
+          )}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">
               {label} <span className="text-red-500">*</span>
@@ -81,7 +106,7 @@ export function NewProductPriceReasonModal({
           <LoadingButton
             loading={loading}
             disabled={!ok}
-            onClick={() => onSubmit(reason.trim(), checked)}
+            onClick={() => onSubmit(reason.trim(), checked, target)}
             className={`px-3 py-1.5 rounded-lg text-sm font-medium text-white disabled:opacity-50 ${
               danger
                 ? "bg-red-600 hover:bg-red-700"
