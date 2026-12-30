@@ -16,6 +16,12 @@ function useInvalidateFactoryProducts() {
   return () => {
     queryClient.invalidateQueries({ queryKey: ["factory-products"] });
     queryClient.invalidateQueries({ queryKey: ["factories"] });
+    // Danh sách SP được phép tìm theo NCC (useSupplierProductIdsWithFactory).
+    queryClient.invalidateQueries({
+      predicate: ({ queryKey }) =>
+        queryKey[0] === "supplier" &&
+        queryKey[2] === "product-ids-with-factory",
+    });
   };
 }
 
