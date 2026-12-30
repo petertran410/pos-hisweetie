@@ -34,6 +34,7 @@ import {
   useReferencePrices,
   useFactoryCandidates,
 } from "@/lib/hooks/useFactoryProducts";
+import { useFactoriesBySupplier } from "@/lib/hooks/useFactories";
 import type { ReferencePriceInfo } from "@/lib/api/factory-products";
 import { checkMoq } from "@/lib/utils/moq-check";
 import { FactoryLineSelect } from "./FactoryLineSelect";
@@ -651,9 +652,27 @@ export function OrderSupplierForm({
 
   // Nhà máy ứng viên cho từng dòng, đã lọc theo NCC của phiếu. Một sản phẩm
   // có thể gia công ở nhiều nhà máy của cùng NCC nên phải chọn theo dòng.
-  const { candidatesByProduct } = useFactoryCandidates(productIds, {
-    supplierId: supplierId || undefined,
-  });
+  const { candidatesByProduct, isLoading: isLoadingCandidates } =
+    useFactoryCandidates(productIds, {
+      supplierId: supplierId || undefined,
+    });
+  const { data: supplierFactories, isLoading: isLoadingSupplierFactories } =
+    useFactoriesBySupplier(supplierId || undefined);
+  const canAttachFactory = useCan("factories", "create");
+
+  // Dòng chưa gắn nhà máy nào thuộc NCC của phiếu (đã tải xong ứng viên).
+  const missingFactoryItems = supplierId
+    ? products.filter(
+        (item) =>
+          item.factoryId == null &&
+          candidatesByProduct[item.productId]?.length === 0
+      )
+    : [];
+  // Chỉ bắt buộc khi người dùng tự gắn được ngay: NCC có nhà máy và có quyền.
+  // Phiếu hủy không cần nhà máy.
+  const isFactoryRequired =
+    canAttachFactory && (supplierFactories?.length ?? 0) > 0 && status !== 4;
+  const isFactoryBlocking = isFactoryRequired && missingFactoryItems.length > 0;
 
   /**
    * Tự gán nhà máy khi chỉ có đúng 1 ứng viên, và bỏ gán khi nhà máy đang chọn
@@ -1163,6 +1182,31 @@ export function OrderSupplierForm({
       return;
     }
 
+    // Chưa tải xong thì chưa biết dòng nào thiếu nhà máy → không cho lọt.
+    if (
+      canAttachFactory &&
+      status !== 4 &&
+      (isLoadingCandidates || isLoadingSupplierFactories)
+    ) {
+      toast.error("Đang kiểm tra nhà máy của sản phẩm, vui lòng thử lại");
+      return;
+    }
+
+    if (isFactoryBlocking) {
+      const names = missingFactoryItems
+        .slice(0, 3)
+        .map((item) => item.productName)
+        .join(", ");
+      const rest = missingFactoryItems.length - 3;
+      toast.error(
+        `Vui lòng gắn nhà máy cho: ${names}${rest > 0 ? ` và ${rest} sản phẩm khác` : ""}`
+      );
+      document
+        .getElementById(`order-supplier-line-${missingFactoryItems[0].productId}`)
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+
     const orderSupplierData: any = {
       supplierId,
       branchId,
@@ -1267,15 +1311,28 @@ export function OrderSupplierForm({
         </div>
 
         <div className="flex-1 overflow-y-auto px-6 py-4">
-          {(moqViolations.length > 0 || unassignedCount > 0) && (
+          {(moqViolations.length > 0 ||
+            unassignedCount > 0 ||
+            missingFactoryItems.length > 0) && (
             <div className="mb-3 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-amber-900">
                 <AlertTriangle className="w-4 h-4" aria-hidden="true" />
                 {moqViolations.length > 0
                   ? "Chưa đạt số lượng đặt tối thiểu (MOQ)"
-                  : "Chưa chọn nhà máy"}
+                  : missingFactoryItems.length > 0
+                    ? "Chưa gắn nhà máy"
+                    : "Chưa chọn nhà máy"}
               </div>
               <ul className="mt-2 space-y-1 text-sm text-amber-800 list-disc pl-6">
+                {missingFactoryItems.length > 0 && (
+                  <li>
+                    {missingFactoryItems.length} sản phẩm chưa gắn nhà máy của
+                    nhà cung cấp này
+                    {isFactoryBlocking && !isFormDisabled
+                      ? " — chọn ở cột Nhà máy để gắn."
+                      : "."}
+                  </li>
+                )}
                 {unassignedCount > 0 && (
                   <li>
                     {unassignedCount} sản phẩm chưa chọn nhà máy — chưa kiểm tra
@@ -1289,7 +1346,9 @@ export function OrderSupplierForm({
                 ))}
               </ul>
               <p className="mt-2 text-xs text-amber-700">
-                Đây chỉ là cảnh báo — phiếu vẫn lưu được bình thường.
+                {isFactoryBlocking
+                  ? "Cần gắn nhà máy cho đủ sản phẩm mới lưu được phiếu."
+                  : "Đây chỉ là cảnh báo — phiếu vẫn lưu được bình thường."}
               </p>
             </div>
           )}
@@ -1350,7 +1409,12 @@ export function OrderSupplierForm({
                 {products.map((item, index) => (
                   <tr
                     key={index}
-                    className="hover:bg-gray-50 transition-colors">
+                    id={`order-supplier-line-${item.productId}`}
+                    className={`transition-colors ${
+                      missingFactoryItems.includes(item)
+                        ? "bg-amber-50"
+                        : "hover:bg-gray-50"
+                    }`}>
                     <td className="px-[10px] py-2 align-middle text-center text-sm text-gray-900">
                       {index + 1}
                     </td>
@@ -1367,10 +1431,14 @@ export function OrderSupplierForm({
                     </td>
                     <td className="px-[10px] py-2 align-middle">
                       <FactoryLineSelect
+                        key={`${supplierId}-${item.productId}`}
+                        productId={item.productId}
                         value={item.factoryId ?? null}
                         candidates={candidatesByProduct[item.productId]}
                         disabled={!!isFormDisabled}
-                        hasSupplier={!!supplierId}
+                        supplierId={supplierId}
+                        supplierFactories={supplierFactories}
+                        canAttach={canAttachFactory}
                         onChange={(factoryId) =>
                           handleFactoryChange(index, factoryId)
                         }
